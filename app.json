@@ -12,6 +12,12 @@
         "projectId": "705e9c61-150b-4153-aabb-8a9097ee976c"
       }
     },
-    "owner": "chrisgaona"
+    "owner": "chrisgaona",
+    "runtimeVersion": "1.0.0",
+    "updates": {
+      "url": "https://u.expo.dev/705e9c61-150b-4153-aabb-8a9097ee976c"
+    },
+    "android": {},
+    "ios": {}
   }
 }
