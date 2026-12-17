@@ -141,4 +141,9 @@ function main() {
   process.exit(1)
 }
 
-main()
+// Only run the CLI when executed directly, so tests can import bumpVersion.
+if (require.main === module) {
+  main()
+}
+
+module.exports = { bumpVersion }

@@ -12,6 +12,8 @@
     "scheme:ios": "npx uri-scheme open reflectyah://test --ios",
     "version:bump": "node scripts/version.js bump",
     "release": "node scripts/release.js",
+    "test": "jest",
+    "test:watch": "jest --watch",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "expo lint",
@@ -36,11 +38,18 @@
       "./android/gradlew"
     ]
   },
+  "jest": {
+    "preset": "jest-expo"
+  },
   "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "30.0.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
+    "jest": "~30.5.2",
+    "jest-expo": "~58.0.17",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3"
   }

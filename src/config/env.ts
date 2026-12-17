@@ -2,7 +2,7 @@ export type AppEnv = 'development' | 'preview' | 'production'
 
 const APP_ENVS: readonly AppEnv[] = ['development', 'preview', 'production']
 
-function resolveAppEnv(value: string | undefined): AppEnv {
+export function resolveAppEnv(value: string | undefined): AppEnv {
   // Local runs without EAS may not set this, so default to development.
   if (value === undefined || value === '') {
     return 'development'
