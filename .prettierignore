@@ -1,0 +1,9 @@
+node_modules
+.expo
+dist
+web-build
+coverage
+.claude-tmp
+android
+ios
+package-lock.json

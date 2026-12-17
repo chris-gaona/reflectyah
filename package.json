@@ -10,6 +10,9 @@
     "web": "expo start --web",
     "scheme:android": "npx uri-scheme open reflectyah://test --android",
     "scheme:ios": "npx uri-scheme open reflectyah://test --ios",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "expo lint",
     "android-studio": "cd ./android && ./gradlew --stop && open -a \"Android Studio\""
   },
   "dependencies": {
@@ -31,6 +34,11 @@
     ]
   },
   "devDependencies": {
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.4",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-prettier": "^5.5.7",
+    "prettier": "^3.10.3",
     "typescript": "~6.0.3"
   }
 }
