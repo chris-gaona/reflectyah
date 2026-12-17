@@ -20,6 +20,8 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 
 Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
 
+Agent sessions cannot run `npx` commands in this repo, because `.claude/settings.json` denies them. Agents should tell the developer which command to run and wait for the result. The developer runs these commands personally.
+
 ```bash
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
 npx expo start              # start the dev server
@@ -29,7 +31,7 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Before declaring any task done, ask the developer to run lint and typecheck, and report the results.
 
 ## Navigation & Routing
 
