@@ -6,6 +6,12 @@
     "scheme": "reflectyah",
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "705e9c61-150b-4153-aabb-8a9097ee976c"
+      }
+    },
+    "owner": "chrisgaona"
   }
 }
