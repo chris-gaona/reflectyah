@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower backup rules. Docs: https://developer.android.com/identity/data/autobackup -->
+<full-backup-content>
+  <include domain="file" path="." />
+  <include domain="database" path="." />
+  <include domain="sharedpref" path="." />
+</full-backup-content>
