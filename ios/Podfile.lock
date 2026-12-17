@@ -92,6 +92,8 @@ PODS:
   - ExpoRouter (58.1.1):
     - ExpoModulesCore
     - RNScreens
+  - ExpoSQLite (58.0.19):
+    - ExpoModulesCore
   - ExpoStatusBar (58.0.6):
     - ExpoModulesCore
   - EXStructuredHeaders (58.0.1)
@@ -2214,6 +2216,7 @@ DEPENDENCIES:
   - ExpoModulesWorklets (from `../node_modules/expo-modules-core/ExpoModulesWorklets.podspec`)
   - ExpoModulesWorkletsAdapter (from `../node_modules/expo-modules-core`)
   - ExpoRouter (from `../node_modules/expo-router/ios`)
+  - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
   - ExpoStatusBar (from `../node_modules/expo-status-bar/ios`)
   - EXStructuredHeaders (from `../node_modules/expo-structured-headers/ios`)
   - EXUpdates (from `../node_modules/expo-updates/ios`)
@@ -2354,6 +2357,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-modules-core"
   ExpoRouter:
     :path: "../node_modules/expo-router/ios"
+  ExpoSQLite:
+    :path: "../node_modules/expo-sqlite/ios"
   ExpoStatusBar:
     :path: "../node_modules/expo-status-bar/ios"
   EXStructuredHeaders:
@@ -2563,6 +2568,7 @@ SPEC CHECKSUMS:
   ExpoModulesWorklets: cbf1f681d196eeda8b23f1f3285645433cebfb2f
   ExpoModulesWorkletsAdapter: c360d4e5d20d1b611b1da241d84d5d827db4627c
   ExpoRouter: 6aaeaab058f537cb916c80b646c88abec9484bb0
+  ExpoSQLite: ab8bf5403a510847899328c1447da8338a14f838
   ExpoStatusBar: 2c483956629695fe37c84629ba590c7e5025a8b0
   EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
   EXUpdates: d5982103aeb3faa838f1f77d5221c9e8db3af26d
