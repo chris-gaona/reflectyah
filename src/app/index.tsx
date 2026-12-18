@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar'
 import { StyleSheet, Text, View } from 'react-native'
 
+import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
 export default function Home() {
@@ -8,7 +9,7 @@ export default function Home() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Text style={{ color: colors.text }}>
+      <Text style={{ color: colors.text, fontFamily: fontFamily.body }}>
         Open up src/app/index.tsx to start working on your app!
       </Text>
       <StatusBar style="auto" />
