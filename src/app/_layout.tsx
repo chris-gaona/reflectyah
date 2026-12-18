@@ -28,5 +28,10 @@ export default function RootLayout() {
       }
     : { headerTitleStyle: { fontFamily: fontFamily.title } }
 
-  return <Stack screenOptions={headerOptions} />
+  return (
+    <Stack screenOptions={headerOptions}>
+      {/* Tabs draw their own landing screen, so the root header stays hidden there. */}
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+    </Stack>
+  )
 }

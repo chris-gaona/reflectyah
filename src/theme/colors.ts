@@ -35,6 +35,31 @@ export const darkColors: ThemeColors = {
   border: '#2A3E5C',
 }
 
+// Decorative background circles. Purely visual, so they never carry text or meaning.
+export type CircleTint = {
+  color: string
+  opacity: number
+}
+
+export const circleTints: { light: CircleTint[]; dark: CircleTint[] } = {
+  light: [
+    { color: brand.sun, opacity: 0.22 },
+    { color: '#FCE7C4', opacity: 0.9 },
+    { color: '#F6C978', opacity: 0.3 },
+  ],
+  dark: [
+    { color: '#1E3A5F', opacity: 0.7 },
+    { color: '#22406A', opacity: 0.6 },
+    { color: '#2A4A78', opacity: 0.5 },
+  ],
+}
+
+// Multiplier on the glow ring opacity. Light tints are paler, so light mode gets more glow.
+export const glowBoost: { light: number; dark: number } = {
+  light: 1.5,
+  dark: 1,
+}
+
 // Anything that isn't explicitly dark uses the light palette.
 export function getThemeColors(scheme: 'light' | 'dark' | null | undefined) {
   return scheme === 'dark' ? darkColors : lightColors
