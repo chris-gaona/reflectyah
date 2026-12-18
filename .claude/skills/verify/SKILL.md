@@ -27,13 +27,13 @@ Run the project's checks from the repo root, with the environment rules in `AGEN
 
 Always invoke the Node binary directly with the quoted path. Never use `npx`.
 
-| Check | Command |
-|---|---|
-| Typecheck | `"$NODE_BIN" node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` |
-| Tests | `"$NODE_BIN" node_modules/jest/bin/jest.js --cacheDirectory=./.claude-tmp/jest --watchman=false` |
-| Tests with coverage | add `--coverage --coverageDirectory=./.claude-tmp/coverage` to the Jest command |
-| Lint | `"$NODE_BIN" node_modules/eslint/bin/eslint.js --cache-location ./.claude-tmp/eslint.cache .` |
-| Format check | `"$NODE_BIN" node_modules/prettier/bin/prettier.cjs --check .` |
+| Check               | Command                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| Typecheck           | `"$NODE_BIN" node_modules/typescript/bin/tsc --noEmit -p tsconfig.json`                          |
+| Tests               | `"$NODE_BIN" node_modules/jest/bin/jest.js --cacheDirectory=./.claude-tmp/jest --watchman=false` |
+| Tests with coverage | add `--coverage --coverageDirectory=./.claude-tmp/coverage` to the Jest command                  |
+| Lint                | `"$NODE_BIN" node_modules/eslint/bin/eslint.js --cache-location ./.claude-tmp/eslint.cache .`    |
+| Format check        | `"$NODE_BIN" node_modules/prettier/bin/prettier.cjs --check .`                                   |
 
 Run the checks you need. A task that touched code usually needs all four.
 

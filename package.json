@@ -18,6 +18,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "expo lint",
+    "pair": "adb pair 10.0.0.23:38167",
+    "setup": "adb -s R5CXA0JM51A reverse tcp:8081 tcp:8081",
     "android-studio": "cd ./android && ./gradlew --stop && open -a \"Android Studio\""
   },
   "dependencies": {
