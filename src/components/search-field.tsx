@@ -10,6 +10,7 @@ import {
 
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
+import { ListeningPulse } from './listening-pulse'
 
 // Longest query the field accepts. The server should enforce the same limit.
 export const SEARCH_MAX_LENGTH = 300
@@ -20,6 +21,8 @@ const BODY_FONT_SIZE = 17
 const LINE_HEIGHT_RATIO = 1.4
 const MAX_VISIBLE_LINES = 4
 const VERTICAL_PADDING = 16
+// Matches the 48 pt control box below.
+const CONTROL_SIZE = 48
 
 type SearchFieldProps = {
   value: string
@@ -27,15 +30,22 @@ type SearchFieldProps = {
   onSubmit: () => void
   // When set, a mic button sits inside the field while it is empty.
   onVoicePress?: () => void
+  // While voice input is running, the control becomes a stop button.
+  isListening?: boolean
+  // Dims the mic and marks it disabled, but it stays tappable so the caller can explain why.
+  voiceUnavailable?: boolean
 }
 
 // Search text input. Grows with the text up to four lines, then scrolls.
 // Return submits. When there is text, a send button replaces the mic.
+// While listening, a stop button takes the control's place.
 export function SearchField({
   value,
   onChangeText,
   onSubmit,
   onVoicePress,
+  isListening = false,
+  voiceUnavailable = false,
 }: SearchFieldProps) {
   const colors = useThemeColors()
   const hasText = value.trim().length > 0
@@ -74,7 +84,28 @@ export function SearchField({
             },
           ]}
         />
-        {hasText ? (
+        {isListening ? (
+          <>
+            <ListeningPulse
+              active
+              size={CONTROL_SIZE}
+              color={colors.accent}
+              style={styles.controlPulse}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Stop voice search"
+              accessibilityHint="Double tap to stop listening"
+              onPress={onVoicePress}
+              style={({ pressed }) => [
+                styles.control,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Ionicons name="stop-circle" size={36} color={colors.accent} />
+            </Pressable>
+          </>
+        ) : hasText ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send search"
@@ -90,11 +121,16 @@ export function SearchField({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Voice search"
-            accessibilityHint="Double tap, then speak your question"
+            accessibilityHint={
+              voiceUnavailable
+                ? 'Unavailable until you are back online'
+                : 'Double tap, then speak your question'
+            }
+            accessibilityState={{ disabled: voiceUnavailable }}
             onPress={onVoicePress}
             style={({ pressed }) => [
               styles.control,
-              { opacity: pressed ? 0.6 : 1 },
+              { opacity: voiceUnavailable ? 0.4 : pressed ? 0.6 : 1 },
             ]}
           >
             <Ionicons name="mic" size={24} color={colors.accent} />
@@ -131,6 +167,11 @@ const styles = StyleSheet.create({
   // Leaves room on the right so typed text never runs under the control.
   inputWithControl: {
     paddingRight: 60,
+  },
+  // Same anchor as the control, so the pulse centers on it.
+  controlPulse: {
+    bottom: 4,
+    right: 4,
   },
   // 48 pt touch target, anchored to the bottom-right so it stays put as the field grows.
   control: {
