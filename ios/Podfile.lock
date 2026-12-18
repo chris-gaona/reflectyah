@@ -89,6 +89,8 @@ PODS:
     - ExpoModulesJSI
     - ExpoModulesWorklets
     - RNWorklets
+  - ExpoNetwork (58.0.6):
+    - ExpoModulesCore
   - ExpoRouter (58.1.1):
     - ExpoModulesCore
     - RNScreens
@@ -2270,6 +2272,7 @@ DEPENDENCIES:
   - ExpoModulesJSI (from `../node_modules/expo-modules-jsi/apple`)
   - ExpoModulesWorklets (from `../node_modules/expo-modules-core/ExpoModulesWorklets.podspec`)
   - ExpoModulesWorkletsAdapter (from `../node_modules/expo-modules-core`)
+  - ExpoNetwork (from `../node_modules/expo-network/ios`)
   - ExpoRouter (from `../node_modules/expo-router/ios`)
   - ExpoSpeechRecognition (from `../node_modules/expo-speech-recognition/ios`)
   - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
@@ -2414,6 +2417,8 @@ EXTERNAL SOURCES:
     :podspec: "../node_modules/expo-modules-core/ExpoModulesWorklets.podspec"
   ExpoModulesWorkletsAdapter:
     :path: "../node_modules/expo-modules-core"
+  ExpoNetwork:
+    :path: "../node_modules/expo-network/ios"
   ExpoRouter:
     :path: "../node_modules/expo-router/ios"
   ExpoSpeechRecognition:
@@ -2634,6 +2639,7 @@ SPEC CHECKSUMS:
   ExpoModulesJSI: e773ce22fa7cc9fb677dc70a6d31833e8c7f11c6
   ExpoModulesWorklets: cbf1f681d196eeda8b23f1f3285645433cebfb2f
   ExpoModulesWorkletsAdapter: c360d4e5d20d1b611b1da241d84d5d827db4627c
+  ExpoNetwork: cfb7231304e44a4962719a17cc1fbc1f6bf31b56
   ExpoRouter: 6aaeaab058f537cb916c80b646c88abec9484bb0
   ExpoSpeechRecognition: fe5034b710eaeec7f856b1b59257b70b3ecf73e3
   ExpoSQLite: ab8bf5403a510847899328c1447da8338a14f838
