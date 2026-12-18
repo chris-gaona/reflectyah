@@ -4,6 +4,7 @@
     "slug": "reflectyah",
     "version": "1.0.0",
     "scheme": "reflectyah",
+    "userInterfaceStyle": "automatic",
     "experiments": {
       "typedRoutes": true
     },

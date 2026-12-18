@@ -1,6 +1,11 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-  <item android:drawable="@color/splashscreen_background"/>
-  <item>
-    <bitmap android:gravity="center" android:src="@drawable/splashscreen_logo"/>
-  </item>
-</layer-list>
+<?xml version="1.0" encoding="utf-8"?>
+<vector
+    android:height="108dp"
+    android:width="108dp"
+    android:viewportHeight="108"
+    android:viewportWidth="108"
+    xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Brand cream (#FFF8EE). Matches assets/brand/icon.png background. -->
+    <path android:fillColor="#FFF8EE"
+          android:pathData="M0,0h108v108h-108z"/>
+</vector>
