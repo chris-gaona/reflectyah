@@ -1,23 +1,32 @@
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
+import { useColorScheme } from 'react-native'
 
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
+import { darkColors } from '../theme/colors'
 import { appFonts, fontFamily } from '../theme/typography'
 
 export default function RootLayout() {
   useSupabaseAutoRefresh()
 
   const [fontsLoaded, fontError] = useFonts(appFonts)
+  const isDark = useColorScheme() === 'dark'
 
   if (!fontsLoaded && !fontError) {
     return null
   }
 
-  return (
-    <Stack
-      screenOptions={{
-        headerTitleStyle: { fontFamily: fontFamily.title },
-      }}
-    />
-  )
+  // Dark mode header sits on the navy surface token; light mode keeps the default header.
+  const headerOptions = isDark
+    ? {
+        headerStyle: { backgroundColor: darkColors.surface },
+        headerTintColor: darkColors.text,
+        headerTitleStyle: {
+          fontFamily: fontFamily.title,
+          color: darkColors.text,
+        },
+      }
+    : { headerTitleStyle: { fontFamily: fontFamily.title } }
+
+  return <Stack screenOptions={headerOptions} />
 }
