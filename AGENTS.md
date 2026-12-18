@@ -80,7 +80,7 @@ We want to maintain accessibility standards across iOS, Android, and web as much
 - Give interactive elements an `accessibilityRole` and a meaningful `accessibilityLabel`; use `accessibilityHint` or `accessibilityState` where the action or state isn't obvious.
 - Keep touch targets at least 44×44 pt (iOS) and 48×48 dp (Android).
 - Meet WCAG AA color contrast for text and essential UI, and don't rely on color alone to convey meaning.
-- Support system text scaling (Dynamic Type / font scale) without clipping or breaking layouts.
+- Support system text scaling (Dynamic Type / font scale) without clipping or breaking layouts. Allow scaling on all text users need to read: titles, headers, body, labels, buttons, inputs, and errors. Let layouts grow with the text (flexible heights, wrapping, no fixed-height text containers). Only cap scaling with `maxFontSizeMultiplier` where a fixed-size container can't grow, such as a tab bar label or a badge, and use a generous cap (around 1.5–2×) rather than turning scaling off. Don't scale decorative glyphs, or text baked into images such as logos.
 - Respect reduce-motion settings for non-essential animation.
 - Verify screen reader behavior (VoiceOver on iOS, TalkBack on Android), with Android as the highest priority.
 - On web (react-native-web or Expo web output), ensure full keyboard operability with a visible focus indicator, use semantic elements and ARIA roles where native roles don't map cleanly, and keep the same labels and roles as native so behavior stays consistent across platforms. Target WCAG 2.2 AA.
