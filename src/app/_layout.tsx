@@ -1,6 +1,7 @@
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import { useColorScheme } from 'react-native'
+import { KeyboardProvider } from 'react-native-keyboard-controller'
 
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import { darkColors } from '../theme/colors'
@@ -29,9 +30,11 @@ export default function RootLayout() {
     : { headerTitleStyle: { fontFamily: fontFamily.title } }
 
   return (
-    <Stack screenOptions={headerOptions}>
-      {/* Tabs draw their own landing screen, so the root header stays hidden there. */}
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-    </Stack>
+    <KeyboardProvider>
+      <Stack screenOptions={headerOptions}>
+        {/* Tabs draw their own landing screen, so the root header stays hidden there. */}
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      </Stack>
+    </KeyboardProvider>
   )
 }

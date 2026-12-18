@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { Tabs } from 'expo-router'
+import { Tabs } from 'expo-router/js-tabs'
 import { Text, type ColorValue } from 'react-native'
 
 import { fontFamily } from '../../theme/typography'
