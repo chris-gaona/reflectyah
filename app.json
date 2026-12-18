@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "reflectyah",
+    "name": "ReflectYah",
     "slug": "reflectyah",
     "version": "1.0.0",
     "scheme": "reflectyah",
@@ -19,6 +19,9 @@
       "url": "https://u.expo.dev/705e9c61-150b-4153-aabb-8a9097ee976c"
     },
     "android": {},
-    "ios": {}
+    "ios": {},
+    "web": {
+      "favicon": "./assets/brand/favicon.png"
+    }
   }
 }
