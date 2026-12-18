@@ -3,6 +3,8 @@ export const brand = {
   sun: '#F2A93B',
   navy: '#1E3A5F',
   cream: '#FFF8EE',
+  // Brick red for errors and warnings. Cream text on it is about 6.3:1 contrast (WCAG AA).
+  red: '#B42318',
 } as const
 
 export type ThemeColors = {
@@ -13,6 +15,8 @@ export type ThemeColors = {
   accent: string
   onAccent: string
   border: string
+  danger: string
+  onDanger: string
 }
 
 export const lightColors: ThemeColors = {
@@ -23,6 +27,8 @@ export const lightColors: ThemeColors = {
   accent: brand.sun,
   onAccent: brand.navy,
   border: '#E4DCCD',
+  danger: brand.red,
+  onDanger: brand.cream,
 }
 
 export const darkColors: ThemeColors = {
@@ -33,6 +39,8 @@ export const darkColors: ThemeColors = {
   accent: brand.sun,
   onAccent: brand.navy,
   border: '#2A3E5C',
+  danger: brand.red,
+  onDanger: brand.cream,
 }
 
 // Decorative background circles. Purely visual, so they never carry text or meaning.
