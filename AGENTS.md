@@ -50,6 +50,16 @@ Docs: https://docs.expo.dev/eas/index.md
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 
+## Native UI with `@expo/ui`
+
+Use `@expo/ui` for controls it is built for: `BottomSheet`, `Switch`, `Slider`, `Picker`, `Collapsible`, `FieldGroup`/`List` for settings-style forms, and the date/time picker. Before adopting one:
+
+- **Keep React Native when the design is custom.** Pill inputs, overlaid or absolutely positioned controls, and anything wrapped in Reanimated or `react-native-keyboard-controller` stay on React Native. `@expo/ui` views are native nodes that are hard to style and overlay.
+- **Check the installed types, not memory.** Confirm the prop you need exists in `node_modules/@expo/ui` (for example, `TextInput` has no `accessibilityHint`). Confirm the component is universal; `Menu` is not, and exists only in the `swift-ui` and `jetpack-compose` layers.
+- **Wrap with `Host`, and test sizing.** Universal components must sit inside `Host` from `@expo/ui`. Check the layout on Android first, because it is the highest-priority platform.
+- **Keep lists small.** `List` renders every row natively. Use `FlatList` or `FlashList` for large or unknown-length data.
+- **Don't add a dependency just for an icon.** On Android, `Icon` needs `@expo/material-symbols`, so use `@expo/vector-icons` unless that package is already installed.
+
 # Local checks and temporary files
 
 - These rules apply to verification runs performed by agents. Keep `.claude-tmp/` overrides in the agent's invocation; do not bake them into npm scripts or default tool configuration. Normal developer commands should use the tool's normal paths, including `coverage/` for Jest coverage reports.
