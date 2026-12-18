@@ -73,6 +73,18 @@ Docs: https://docs.expo.dev/eas/index.md
 
 - Never create git commits for the developer. The developer reviews all code changes personally and commits them themselves. Leave changes in the working tree, and don't stage, commit, amend, or push unless the developer explicitly asks for that specific action.
 
+# Accessibility
+
+We want to maintain accessibility standards across iOS, Android, and web as much as possible. When building or changing UI:
+
+- Give interactive elements an `accessibilityRole` and a meaningful `accessibilityLabel`; use `accessibilityHint` or `accessibilityState` where the action or state isn't obvious.
+- Keep touch targets at least 44×44 pt (iOS) and 48×48 dp (Android).
+- Meet WCAG AA color contrast for text and essential UI, and don't rely on color alone to convey meaning.
+- Support system text scaling (Dynamic Type / font scale) without clipping or breaking layouts.
+- Respect reduce-motion settings for non-essential animation.
+- Verify screen reader behavior (VoiceOver on iOS, TalkBack on Android), with Android as the highest priority.
+- On web (react-native-web or Expo web output), ensure full keyboard operability with a visible focus indicator, use semantic elements and ARIA roles where native roles don't map cleanly, and keep the same labels and roles as native so behavior stays consistent across platforms. Target WCAG 2.2 AA.
+
 # Code style
 
 - Leave a blank line before and after React hook blocks (`useEffect`, `useCallback`, and similar) for readability. Don't reformat unrelated code just to add spacing.
