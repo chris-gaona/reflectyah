@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Image,
   Pressable,
@@ -25,8 +25,13 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { DecorativeCircles } from '../../components/decorative-circles'
+import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
+import { Toast } from '../../components/toast'
 import { VoiceSearchButton } from '../../components/voice-search-button'
+import { useIsOnline } from '../../hooks/use-is-online'
+import { joinVoiceText, useVoiceSearch } from '../../hooks/use-voice-search'
+import { useToast } from '../../hooks/use-toast'
 import { fontFamily } from '../../theme/typography'
 import { useThemeColors } from '../../theme/use-theme-colors'
 
@@ -37,6 +42,16 @@ const HERO_LOGO_SIZE = 280
 const VOICE_BUTTON_SIZE = 96
 const CONTENT_GAP = 20
 const SWAP_DURATION_MS = 300
+// Gap between the toast and the top of the bottom tabs.
+const TOAST_BOTTOM_GAP = 12
+
+const SEARCH_OFFLINE_MESSAGE =
+  'Search needs an internet connection. Your text is still here.'
+const SUGGESTION_OFFLINE_MESSAGE =
+  'Suggested searches need an internet connection.'
+const VOICE_OFFLINE_MESSAGE = 'Voice search needs an internet connection.'
+const VOICE_STOPPED_OFFLINE_MESSAGE =
+  'Voice search stopped because you went offline.'
 
 export default function SearchScreen() {
   const colors = useThemeColors()
@@ -47,6 +62,29 @@ export default function SearchScreen() {
 
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState<string | null>(null)
+
+  // Speech is appended after whatever was typed when the voice session started.
+  const voiceBaseRef = useRef('')
+  const voice = useVoiceSearch({
+    onTranscript: transcript =>
+      setQuery(joinVoiceText(voiceBaseRef.current, transcript)),
+    // Silence (or a manual stop) submits the search.
+    onSubmit: transcript =>
+      runSearch(joinVoiceText(voiceBaseRef.current, transcript)),
+  })
+
+  const isOnline = useIsOnline()
+  const toast = useToast()
+  const { show: showToast } = toast
+  const { cancel: cancelVoice } = voice
+
+  // Going offline mid-listen ends the session without submitting what was said.
+  useEffect(() => {
+    if (!isOnline && voice.isListening) {
+      cancelVoice()
+      showToast(VOICE_STOPPED_OFFLINE_MESSAGE)
+    }
+  }, [isOnline, voice.isListening, cancelVoice, showToast])
 
   // Once the first search is submitted, the hero logo and big voice button fade out,
   // the small header logo fades in, and the input moves to the bottom with the mic inside.
@@ -90,13 +128,36 @@ export default function SearchScreen() {
     if (!trimmed) {
       return
     }
+    // Keep the text in the field so the user can retry once they're back online.
+    if (!isOnline) {
+      toast.show(SEARCH_OFFLINE_MESSAGE)
+      return
+    }
+    // A late voice result must not refill the field after submit.
+    voice.cancel()
     // Search needs the server (RAG), which isn't connected yet.
     setSubmittedQuery(trimmed)
     setQuery('')
   }
 
   function handleVoicePress() {
-    // Wired to expo-speech-recognition once the package is installed.
+    if (voice.isListening) {
+      voice.stop()
+      return
+    }
+    if (!isOnline) {
+      toast.show(VOICE_OFFLINE_MESSAGE)
+      return
+    }
+    voiceBaseRef.current = query
+    void voice.start()
+  }
+
+  // Clears the current search and returns to the start screen. Earlier searches are not kept.
+  function startNewSearch() {
+    voice.cancel()
+    setSubmittedQuery(null)
+    setQuery('')
   }
 
   return (
@@ -121,22 +182,39 @@ export default function SearchScreen() {
             />
           </Animated.View>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Account and sign in"
-          onPress={() => router.push('/account')}
-          style={({ pressed }) => [
-            styles.accountButton,
-            { opacity: pressed ? 0.6 : 1 },
-          ]}
-        >
-          <Ionicons
-            name="person-circle-outline"
-            size={32}
-            color={colors.text}
-          />
-        </Pressable>
+        <View style={styles.headerActions}>
+          {hasSearched ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Start new search"
+              accessibilityHint="Clears this search and returns to the start"
+              onPress={startNewSearch}
+              style={({ pressed }) => [
+                styles.accountButton,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Ionicons name="create-outline" size={28} color={colors.text} />
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Account and sign in"
+            onPress={() => router.push('/account')}
+            style={({ pressed }) => [
+              styles.accountButton,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Ionicons
+              name="person-circle-outline"
+              size={32}
+              color={colors.text}
+            />
+          </Pressable>
+        </View>
       </View>
+      {!isOnline ? <OfflineBanner /> : null}
       <KeyboardAwareScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -170,7 +248,11 @@ export default function SearchScreen() {
             hasSearched ? 'no-hide-descendants' : 'auto'
           }
         >
-          <VoiceSearchButton onPress={handleVoicePress} />
+          <VoiceSearchButton
+            onPress={handleVoicePress}
+            isListening={voice.isListening}
+            unavailable={!isOnline}
+          />
         </Animated.View>
 
         {!hasSearched ? (
@@ -188,13 +270,23 @@ export default function SearchScreen() {
                 key={example}
                 accessibilityRole="button"
                 accessibilityLabel={`Search for ${example}`}
-                onPress={() => runSearch(example)}
+                accessibilityHint={
+                  isOnline ? undefined : 'Unavailable until you are back online'
+                }
+                accessibilityState={{ disabled: !isOnline }}
+                onPress={() => {
+                  if (!isOnline) {
+                    toast.show(SUGGESTION_OFFLINE_MESSAGE)
+                    return
+                  }
+                  runSearch(example)
+                }}
                 style={({ pressed }) => [
                   styles.chip,
                   {
                     borderColor: colors.border,
                     backgroundColor: colors.surface,
-                    opacity: pressed ? 0.7 : 1,
+                    opacity: !isOnline ? 0.4 : pressed ? 0.7 : 1,
                   },
                 ]}
               >
@@ -245,9 +337,14 @@ export default function SearchScreen() {
               onChangeText={setQuery}
               onSubmit={() => runSearch(query)}
               onVoicePress={handleVoicePress}
+              isListening={voice.isListening}
+              voiceUnavailable={!isOnline}
             />
           </Animated.View>
         </KeyboardStickyView>
+      ) : null}
+      {toast.message !== null ? (
+        <Toast message={toast.message} bottomOffset={TOAST_BOTTOM_GAP} />
       ) : null}
     </View>
   )
@@ -295,15 +392,21 @@ const styles = StyleSheet.create({
     width: HERO_LOGO_SIZE,
     height: HERO_LOGO_SIZE,
   },
+  // Visible overflow lets the listening pulse extend past the button. The collapse
+  // still hides the button, since it fades out as the frame shrinks.
   voiceFrame: {
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   composer: {
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 12,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   accountButton: {
     width: 48,
