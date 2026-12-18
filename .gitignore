@@ -36,3 +36,6 @@ yarn-error.*
 *.tsbuildinfo
 
 .claude-tmp
+
+# Local handoff notes for agent sessions
+.handoffs/
