@@ -1,15 +1,81 @@
-import type { Session } from '@supabase/supabase-js'
+import type { Session, User } from '@supabase/supabase-js'
 
 import { supabase } from './supabase'
 
 // Auth functions throw the Supabase error on failure, so callers can show a
-// message. Add new sign-in methods (Apple, Google, ...) alongside these.
+// message. Converting an anonymous user always goes through updateUser (or
+// linkIdentity for OAuth), never signUp or signInWithOAuth, because those
+// create a second user and orphan the anonymous account's data.
 
-export async function signUpWithEmail(email: string, password: string) {
-  const { data, error } = await supabase.auth.signUp({ email, password })
+// Shared by the lazy sign-in and the conversion steps, so two concurrent
+// searches cannot each create their own anonymous account.
+let anonymousSignIn: Promise<User> | null = null
+
+export function isAnonymousUser(user: User | null | undefined): boolean {
+  return user?.is_anonymous === true
+}
+
+// Creates an anonymous account the first time it is needed (for example, the
+// first search). Returns the existing user when a session is already stored.
+export async function ensureSession(): Promise<User> {
+  const session = await getSession()
+  if (session?.user) {
+    return session.user
+  }
+
+  if (anonymousSignIn === null) {
+    anonymousSignIn = signInAnonymously().finally(() => {
+      anonymousSignIn = null
+    })
+  }
+
+  return anonymousSignIn
+}
+
+async function signInAnonymously(): Promise<User> {
+  const { data, error } = await supabase.auth.signInAnonymously()
   if (error) {
     throw error
   }
+  if (!data.user) {
+    throw new Error('Anonymous sign-in returned no user')
+  }
+  return data.user
+}
+
+// Step 1 of converting an anonymous account. Supabase emails a 6-digit code
+// to the address. The account stays anonymous until verifyEmailCode succeeds.
+// Throws with code 'email_exists' when another account already uses the email.
+export async function linkEmail(email: string) {
+  const { data, error } = await supabase.auth.updateUser({ email })
+  if (error) {
+    throw error
+  }
+  return data
+}
+
+// Step 2: confirms the emailed code. Supabase may return a new session, so the
+// caller should then call setPassword.
+export async function verifyEmailCode(email: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: 'email_change',
+  })
+  if (error) {
+    throw error
+  }
+  return data
+}
+
+// Step 3: sets the password on the converted account. Requires a verified
+// email, so this only succeeds after verifyEmailCode.
+export async function setPassword(password: string) {
+  const { data, error } = await supabase.auth.updateUser({ password })
+  if (error) {
+    throw error
+  }
+  await refreshSession()
   return data
 }
 
@@ -24,8 +90,17 @@ export async function signInWithEmail(email: string, password: string) {
   return data
 }
 
+// Local sign-out only: clears this device's session and leaves other devices
+// signed in. Anonymous users cannot sign out, because they have no account
+// to return to. Once a real user signs out, ensureSession creates a new
+// anonymous session on the next search.
 export async function signOut() {
-  const { error } = await supabase.auth.signOut()
+  const user = await getCurrentUser()
+  if (isAnonymousUser(user)) {
+    throw new Error('Anonymous users cannot sign out')
+  }
+
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
   if (error) {
     throw error
   }
@@ -33,6 +108,19 @@ export async function signOut() {
 
 export async function getSession(): Promise<Session | null> {
   const { data, error } = await supabase.auth.getSession()
+  if (error) {
+    throw error
+  }
+  return data.session
+}
+
+export async function getCurrentUser(): Promise<User | null> {
+  const session = await getSession()
+  return session?.user ?? null
+}
+
+export async function refreshSession(): Promise<Session | null> {
+  const { data, error } = await supabase.auth.refreshSession()
   if (error) {
     throw error
   }
