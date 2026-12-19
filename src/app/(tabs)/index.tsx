@@ -25,6 +25,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { DecorativeCircles } from '../../components/decorative-circles'
+import { ensureSession } from '../../lib/auth'
 import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
 import { Toast } from '../../components/toast'
@@ -52,6 +53,8 @@ const SUGGESTION_OFFLINE_MESSAGE =
 const VOICE_OFFLINE_MESSAGE = 'Voice search needs an internet connection.'
 const VOICE_STOPPED_OFFLINE_MESSAGE =
   'Voice search stopped because you went offline.'
+const SEARCH_START_FAILED_MESSAGE =
+  "Couldn't start your search. Check your connection and try again."
 
 export default function SearchScreen() {
   const colors = useThemeColors()
@@ -123,7 +126,7 @@ export default function SearchScreen() {
     ? require('../../../assets/brand/icon-foreground-dark.png')
     : require('../../../assets/brand/icon-foreground.png')
 
-  function runSearch(text: string) {
+  async function runSearch(text: string) {
     const trimmed = text.trim()
     if (!trimmed) {
       return
@@ -135,6 +138,13 @@ export default function SearchScreen() {
     }
     // A late voice result must not refill the field after submit.
     voice.cancel()
+    // The first search creates the anonymous account. Keep the text if that fails.
+    try {
+      await ensureSession()
+    } catch {
+      toast.show(SEARCH_START_FAILED_MESSAGE)
+      return
+    }
     // Search needs the server (RAG), which isn't connected yet.
     setSubmittedQuery(trimmed)
     setQuery('')
