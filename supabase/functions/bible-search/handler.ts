@@ -14,7 +14,7 @@ export const REFERENCE_TOOL_NAME = 'return_references'
 
 // Outcome of one API.Bible passage lookup. Only 'ok' produces a passage in the response.
 export type PassageResult =
-  | { status: 'ok'; reference: string; text: string }
+  | { status: 'ok'; reference: string; text: string; copyright: string }
   | { status: 'not_found' }
   | { status: 'error' }
 
@@ -37,6 +37,7 @@ export type SearchConfig = {
 
 // One passage as the app receives it. translation and credit are repeated on each passage
 // so the app can show the required attribution without a separate lookup.
+// credit is the copyright text API.Bible returned for that passage, or the configured fallback.
 export type PassageOut = {
   reference: string
   text: string
@@ -155,7 +156,8 @@ export async function handleSearch(
         reference: result.value.reference,
         text: result.value.text,
         translation: config.translation,
-        credit: config.credit,
+        // Prefer the copyright API.Bible sent with this passage. Fall back to the configured credit if it sent none.
+        credit: result.value.copyright || config.credit,
       })
     } else {
       // Not found, upstream error, or a rejected promise: the passage is dropped.

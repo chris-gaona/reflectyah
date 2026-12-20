@@ -164,12 +164,17 @@ function buildDeps(authHeader: string): SearchDeps {
         typeof payload?.data?.reference === 'string'
           ? payload.data.reference
           : passageId
+      // The copyright line for this passage, as API.Bible provides it. Empty if not sent.
+      const copyright =
+        typeof payload?.data?.copyright === 'string'
+          ? payload.data.copyright.trim()
+          : ''
 
       if (text.length === 0) {
         return { status: 'error' }
       }
 
-      return { status: 'ok', reference, text }
+      return { status: 'ok', reference, text, copyright }
     },
   }
 }

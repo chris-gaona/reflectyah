@@ -241,6 +241,65 @@ describe('handleSearch', () => {
     expect(result.body.passages).toHaveLength(1)
   })
 
+  it('uses the copyright API.Bible sent for each passage', async () => {
+    const deps = makeDeps({
+      askModel: jest.fn().mockResolvedValue(
+        modelReply([
+          { book: 'PSA', chapter: 23, start: 1 },
+          { book: 'JHN', chapter: 3, start: 16 },
+        ]),
+      ),
+      fetchPassage: jest
+        .fn()
+        .mockResolvedValueOnce({
+          status: 'ok',
+          reference: 'Psalm 23:1',
+          text: 'text one',
+          copyright: 'Copyright A',
+        })
+        .mockResolvedValueOnce({
+          status: 'ok',
+          reference: 'John 3:16',
+          text: 'text two',
+          copyright: 'Copyright B',
+        }),
+    })
+
+    const result = await handleSearch(
+      { method: 'POST', body: validBody },
+      deps,
+      config,
+    )
+
+    expect(result.status).toBe(200)
+    if (result.status !== 200) return
+    expect(result.body.passages.map(p => p.credit)).toEqual([
+      'Copyright A',
+      'Copyright B',
+    ])
+  })
+
+  it('falls back to the configured credit when API.Bible sends no copyright', async () => {
+    const deps = makeDeps({
+      fetchPassage: jest.fn().mockResolvedValue({
+        status: 'ok',
+        reference: 'Psalm 23:1',
+        text: 'text',
+        copyright: '',
+      }),
+    })
+
+    const result = await handleSearch(
+      { method: 'POST', body: validBody },
+      deps,
+      config,
+    )
+
+    expect(result.status).toBe(200)
+    if (result.status !== 200) return
+    expect(result.body.passages[0].credit).toBe('Test credit')
+  })
+
   it('merges overlapping references before fetching', async () => {
     const deps = makeDeps({
       askModel: jest.fn().mockResolvedValue(
