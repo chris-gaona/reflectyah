@@ -1,0 +1,117 @@
+import { router } from 'expo-router'
+import { useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
+
+import { AuthButton, AuthField } from '../components/auth-form'
+import { authErrorMessage } from '../lib/auth-errors'
+import { signInWithEmail } from '../lib/auth'
+import { isValidEmail, normalizeEmail } from '../lib/auth-validation'
+import { fontFamily } from '../theme/typography'
+import { useThemeColors } from '../theme/use-theme-colors'
+
+export default function SignInScreen() {
+  const colors = useThemeColors()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [emailError, setEmailError] = useState<string>()
+  const [passwordError, setPasswordError] = useState<string>()
+  const [formError, setFormError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  async function submit() {
+    if (busy) {
+      return
+    }
+
+    setEmailError(undefined)
+    setPasswordError(undefined)
+    setFormError(undefined)
+
+    if (!isValidEmail(email)) {
+      setEmailError('Enter a valid email address.')
+      return
+    }
+    if (password.length === 0) {
+      setPasswordError('Enter your password.')
+      return
+    }
+
+    setBusy(true)
+    try {
+      await signInWithEmail(normalizeEmail(email), password)
+      // Back to wherever the user came from, such as the account screen.
+      router.back()
+    } catch (error) {
+      setFormError(authErrorMessage(error))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <KeyboardAwareScrollView
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={styles.form}>
+        <AuthField
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          error={emailError}
+          textContentType="emailAddress"
+          autoComplete="email"
+          keyboardType="email-address"
+        />
+        <AuthField
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          error={passwordError}
+          secureTextEntry
+          textContentType="password"
+          autoComplete="password"
+          returnKeyType="go"
+          onSubmitEditing={submit}
+        />
+        {formError !== undefined ? (
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={[styles.formError, { color: colors.danger }]}
+          >
+            {formError}
+          </Text>
+        ) : null}
+        <AuthButton
+          label="Sign in"
+          onPress={submit}
+          busy={busy}
+          accessibilityHint="Signs you in on this device"
+        />
+        <AuthButton
+          label="Create an account"
+          variant="secondary"
+          onPress={() => router.replace('/sign-up')}
+        />
+      </View>
+    </KeyboardAwareScrollView>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  content: {
+    padding: 24,
+  },
+  form: {
+    gap: 16,
+  },
+  formError: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+  },
+})

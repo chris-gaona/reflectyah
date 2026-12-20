@@ -3,6 +3,8 @@ import { Stack } from 'expo-router'
 import { useColorScheme } from 'react-native'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 
+import { AccountSheetProvider } from '../components/account-sheet-provider'
+import { DoneButton } from '../components/done-button'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import { darkColors } from '../theme/colors'
 import { appFonts, fontFamily } from '../theme/typography'
@@ -31,10 +33,28 @@ export default function RootLayout() {
 
   return (
     <KeyboardProvider>
-      <Stack screenOptions={headerOptions}>
-        {/* Tabs draw their own landing screen, so the root header stays hidden there. */}
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      </Stack>
+      <AccountSheetProvider>
+        <Stack screenOptions={headerOptions}>
+          {/* Tabs draw their own landing screen, so the root header stays hidden there. */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="sign-in"
+            options={{
+              presentation: 'modal',
+              title: 'Sign in',
+              headerLeft: () => <DoneButton />,
+            }}
+          />
+          <Stack.Screen
+            name="sign-up"
+            options={{
+              presentation: 'modal',
+              title: 'Create account',
+              headerLeft: () => <DoneButton />,
+            }}
+          />
+        </Stack>
+      </AccountSheetProvider>
     </KeyboardProvider>
   )
 }

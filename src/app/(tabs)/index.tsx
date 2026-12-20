@@ -28,12 +28,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { DecorativeCircles } from '../../components/decorative-circles'
 import { ensureSession } from '../../lib/auth'
 import { searchBible, type SearchOutcome } from '../../lib/bible-search'
+import { useAccountSheet } from '../../components/account-sheet-provider'
 import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
 import { RemainingSearchesPill } from '../../components/remaining-searches-pill'
 import { SearchResults } from '../../components/search-results'
 import { Toast } from '../../components/toast'
 import { VoiceSearchButton } from '../../components/voice-search-button'
+import { useAuth } from '../../hooks/use-auth'
 import { useIsOnline } from '../../hooks/use-is-online'
 import { joinVoiceText, useVoiceSearch } from '../../hooks/use-voice-search'
 import { useToast } from '../../hooks/use-toast'
@@ -77,6 +79,9 @@ export default function SearchScreen() {
     undefined,
   )
   const [isSearching, setIsSearching] = useState(false)
+  const { isReady, user, isAnonymous } = useAuth()
+  const accountSheet = useAccountSheet()
+
   // Height of the bottom input, so the floating pill can sit just above it.
   const [composerHeight, setComposerHeight] = useState(0)
   // The pill hides while the keyboard is open, since the input moves up then.
@@ -212,6 +217,15 @@ export default function SearchScreen() {
     void voice.start()
   }
 
+  // Signed-in users go to the account screen. Everyone else gets the sign-in sheet.
+  function handleAccountPress() {
+    if (isReady && user !== null && !isAnonymous) {
+      router.push('/account')
+      return
+    }
+    accountSheet.open()
+  }
+
   // Clears the current search and returns to the start screen. Earlier searches are not kept.
   function startNewSearch() {
     voice.cancel()
@@ -263,7 +277,7 @@ export default function SearchScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Account and sign in"
-            onPress={() => router.push('/account')}
+            onPress={handleAccountPress}
             style={({ pressed }) => [
               styles.accountButton,
               { opacity: pressed ? 0.6 : 1 },
