@@ -1,10 +1,14 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 
 import type { SearchErrorCode, SearchOutcome } from '../lib/bible-search'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
 import { SearchPassageItem } from './search-passage'
+
+// Results fade in as they replace the loading card. Long enough to notice, but not slow.
+const RESULTS_FADE_IN_MS = 900
 
 // User-facing copy for each failure. Kept here so the lib stays free of UI text.
 const ERROR_MESSAGES: Record<SearchErrorCode, string> = {
@@ -39,10 +43,16 @@ export function SearchResults({
   isSearching,
 }: SearchResultsProps) {
   const colors = useThemeColors()
+  const reduceMotion = useReducedMotion()
+  // Each state mounts a new root view, so the entering fade plays on every change.
+  const entering = reduceMotion
+    ? undefined
+    : FadeIn.duration(RESULTS_FADE_IN_MS)
 
   if (isSearching) {
     return (
-      <View
+      <Animated.View
+        entering={entering}
         style={[
           styles.card,
           { backgroundColor: colors.surface, borderColor: colors.border },
@@ -53,7 +63,7 @@ export function SearchResults({
         <Text style={[styles.body, styles.centered, { color: colors.text }]}>
           Searching…
         </Text>
-      </View>
+      </Animated.View>
     )
   }
 
@@ -63,7 +73,8 @@ export function SearchResults({
 
   if (!outcome.ok) {
     return (
-      <View
+      <Animated.View
+        entering={entering}
         accessibilityRole="alert"
         style={[
           styles.card,
@@ -75,7 +86,7 @@ export function SearchResults({
         >
           {messageForSearchError(outcome.code)}
         </Text>
-      </View>
+      </Animated.View>
     )
   }
 
@@ -86,7 +97,8 @@ export function SearchResults({
   ).filter(credit => credit.length > 0)
 
   return (
-    <View
+    <Animated.View
+      entering={entering}
       style={[
         styles.card,
         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -137,8 +149,12 @@ export function SearchResults({
             Passages
           </Text>
           <View style={styles.passages}>
-            {passages.map(passage => (
-              <SearchPassageItem key={passage.reference} passage={passage} />
+            {passages.map((passage, index) => (
+              <SearchPassageItem
+                key={passage.reference}
+                passage={passage}
+                index={index}
+              />
             ))}
           </View>
         </View>
@@ -155,7 +171,7 @@ export function SearchResults({
           {credit}
         </Text>
       ))}
-    </View>
+    </Animated.View>
   )
 }
 

@@ -2,6 +2,22 @@ import type { SearchErrorCode } from '../../lib/bible-search'
 import { AI_DISCLAIMER, messageForSearchError } from '../search-results'
 import { remainingSearchesMessage } from '../remaining-searches-pill'
 
+// Reanimated's native worklets don't start under Jest. This stub covers only what
+// the components use, so these text-only tests can load them.
+jest.mock('react-native-reanimated', () => {
+  const { View } = require('react-native')
+  const fade = {
+    duration: () => fade,
+    delay: () => fade,
+  }
+  return {
+    __esModule: true,
+    default: { View },
+    FadeIn: fade,
+    useReducedMotion: () => false,
+  }
+})
+
 describe('remainingSearchesMessage', () => {
   it('is hidden while plenty of searches are left', () => {
     expect(remainingSearchesMessage(4)).toBeNull()

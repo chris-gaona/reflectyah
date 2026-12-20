@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text } from 'react-native'
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 
 import type { SearchPassage } from '../lib/bible-search'
 import { fontFamily } from '../theme/typography'
@@ -8,19 +9,29 @@ import { useThemeColors } from '../theme/use-theme-colors'
 // Passages longer than this start collapsed behind "Show more".
 const COLLAPSE_AFTER_CHARS = 280
 const COLLAPSED_LINES = 6
+// Each passage fades in a little after the one above it. Capped so long lists don't wait forever.
+const STAGGER_MS = 150
+const MAX_STAGGERED_INDEX = 4
+const PASSAGE_FADE_IN_MS = 750
 
 type SearchPassageProps = {
   passage: SearchPassage
+  index: number
 }
 
 // One passage: its reference as a heading, then its text. Long text collapses.
-export function SearchPassageItem({ passage }: SearchPassageProps) {
+export function SearchPassageItem({ passage, index }: SearchPassageProps) {
   const colors = useThemeColors()
+  const reduceMotion = useReducedMotion()
   const [expanded, setExpanded] = useState(false)
   const isLong = passage.text.length > COLLAPSE_AFTER_CHARS
+  const delay = Math.min(index, MAX_STAGGERED_INDEX) * STAGGER_MS
+  const entering = reduceMotion
+    ? undefined
+    : FadeIn.delay(delay).duration(PASSAGE_FADE_IN_MS)
 
   return (
-    <View style={styles.passage}>
+    <Animated.View entering={entering} style={styles.passage}>
       <Text
         accessibilityRole="header"
         style={[styles.reference, { color: colors.text }]}
@@ -49,7 +60,7 @@ export function SearchPassageItem({ passage }: SearchPassageProps) {
           </Text>
         </Pressable>
       ) : null}
-    </View>
+    </Animated.View>
   )
 }
 
