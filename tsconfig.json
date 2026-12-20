@@ -2,6 +2,8 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    // Deno needs .ts extensions on relative imports. Allowed here because this project only typechecks (noEmit).
+    "allowImportingTsExtensions": true,
     "types": ["jest", "node"]
   },
   "include": [
@@ -10,5 +12,6 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
-  ]
+  ],
+  "exclude": ["node_modules", "supabase/functions/bible-search/index.ts"]
 }
