@@ -20,25 +20,6 @@ export function messageForSearchError(code: SearchErrorCode): string {
   return ERROR_MESSAGES[code]
 }
 
-// Show the remaining-searches line only when this many or fewer are left, so it doesn't crowd every search.
-const LOW_REMAINING_THRESHOLD = 3
-
-// Returns the low-count line, or null when there are plenty left or the count is unknown.
-export function remainingSearchesMessage(
-  remaining: number | undefined,
-): string | null {
-  if (remaining === undefined || remaining > LOW_REMAINING_THRESHOLD) {
-    return null
-  }
-  if (remaining <= 0) {
-    return 'No searches left today.'
-  }
-  if (remaining === 1) {
-    return '1 search left today.'
-  }
-  return `${remaining} searches left today.`
-}
-
 // Shown under the commentary. The commentary is AI text, so it can be wrong.
 export const AI_DISCLAIMER =
   'Commentary is written by AI and can make mistakes. Check the passages against your Bible.'
@@ -98,8 +79,7 @@ export function SearchResults({
     )
   }
 
-  const { commentary, passages, dropped, remaining } = outcome.data
-  const remainingMessage = remainingSearchesMessage(remaining)
+  const { commentary, passages, dropped } = outcome.data
   // API.Bible repeats the same credit on each passage, so show each distinct line once.
   const credits = Array.from(
     new Set(passages.map(passage => passage.credit)),
@@ -163,12 +143,6 @@ export function SearchResults({
           </View>
         </View>
       )}
-
-      {remainingMessage !== null ? (
-        <Text style={[styles.note, { color: colors.textMuted }]}>
-          {remainingMessage}
-        </Text>
-      ) : null}
 
       {dropped > 0 ? (
         <Text style={[styles.note, { color: colors.textMuted }]}>

@@ -13,6 +13,7 @@ import {
 import {
   KeyboardAwareScrollView,
   KeyboardStickyView,
+  useKeyboardState,
 } from 'react-native-keyboard-controller'
 import Animated, {
   FadeIn,
@@ -29,6 +30,7 @@ import { ensureSession } from '../../lib/auth'
 import { searchBible, type SearchOutcome } from '../../lib/bible-search'
 import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
+import { RemainingSearchesPill } from '../../components/remaining-searches-pill'
 import { SearchResults } from '../../components/search-results'
 import { Toast } from '../../components/toast'
 import { VoiceSearchButton } from '../../components/voice-search-button'
@@ -45,6 +47,8 @@ const HERO_LOGO_SIZE = 280
 const VOICE_BUTTON_SIZE = 96
 const CONTENT_GAP = 20
 const SWAP_DURATION_MS = 300
+// Pill fades in once the keyboard has closed. Short, so it doesn't lag behind the input.
+const PILL_FADE_IN_MS = 250
 // Gap between the toast and the top of the bottom tabs.
 const TOAST_BOTTOM_GAP = 12
 
@@ -68,7 +72,16 @@ export default function SearchScreen() {
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState<string | null>(null)
   const [outcome, setOutcome] = useState<SearchOutcome | null>(null)
+  // Last count the server reported. Not cleared by "new search", and not saved between launches.
+  const [remainingCount, setRemainingCount] = useState<number | undefined>(
+    undefined,
+  )
   const [isSearching, setIsSearching] = useState(false)
+  // Height of the bottom input, so the floating pill can sit just above it.
+  const [composerHeight, setComposerHeight] = useState(0)
+  // The pill hides while the keyboard is open, since the input moves up then.
+  const keyboardVisible = useKeyboardState(state => state.isVisible)
+  const keyboardHeight = useKeyboardState(state => state.height)
   // Each search gets an id. A reply for an older search (or after "new search") is ignored.
   const searchIdRef = useRef(0)
 
@@ -98,6 +111,14 @@ export default function SearchScreen() {
   // Once the first search is submitted, the hero logo and big voice button fade out,
   // the small header logo fades in, and the input moves to the bottom with the mic inside.
   const hasSearched = submittedQuery !== null
+
+  // The scroll view ends above the tab bar, but the keyboard height runs to the screen bottom.
+  // So with results and the keyboard open, the bottom space is the keyboard height minus the
+  // tab bar, plus the normal 24. Otherwise the space is just the normal 24.
+  const scrollBottomPadding =
+    hasSearched && keyboardVisible
+      ? Math.max(keyboardHeight - tabBarHeight, 0) + 24
+      : 24
   const searched = useSharedValue(hasSearched ? 1 : 0)
 
   useEffect(() => {
@@ -117,6 +138,12 @@ export default function SearchScreen() {
     height: interpolate(searched.value, [0, 1], [VOICE_BUTTON_SIZE, 0]),
     marginBottom: interpolate(searched.value, [0, 1], [0, -CONTENT_GAP]),
     opacity: 1 - searched.value,
+  }))
+
+  // After the first search the header gives back some vertical space to the results.
+  const headerStyle = useAnimatedStyle(() => ({
+    paddingTop: insets.top + interpolate(searched.value, [0, 1], [8, 4]),
+    paddingBottom: interpolate(searched.value, [0, 1], [8, 0]),
   }))
 
   const headerLogoStyle = useAnimatedStyle(() => ({
@@ -163,6 +190,13 @@ export default function SearchScreen() {
     }
     setOutcome(result)
     setIsSearching(false)
+
+    // Keep the last known count so the start screen can show it after "new search".
+    if (result.ok && result.data.remaining !== undefined) {
+      setRemainingCount(result.data.remaining)
+    } else if (!result.ok && result.code === 'quota_exceeded') {
+      setRemainingCount(0)
+    }
   }
 
   function handleVoicePress() {
@@ -192,7 +226,7 @@ export default function SearchScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <DecorativeCircles />
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <Animated.View style={[styles.header, headerStyle]}>
         <View style={styles.headerLogoSlot}>
           <Animated.View
             style={headerLogoStyle}
@@ -242,16 +276,19 @@ export default function SearchScreen() {
             />
           </Pressable>
         </View>
-      </View>
+      </Animated.View>
       {!isOnline ? <OfflineBanner /> : null}
       <KeyboardAwareScrollView
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: 8, paddingBottom: 24 },
+          { paddingTop: 8, paddingBottom: scrollBottomPadding },
         ]}
         bottomOffset={16}
         keyboardShouldPersistTaps="handled"
+        // With results showing, the input sits in the composer, not in this scroll view.
+        // The library's own keyboard padding would be too tall, so it is turned off then.
+        enabled={!(hasSearched && keyboardVisible)}
       >
         <Animated.View
           style={[styles.heroLogoFrame, heroLogoStyle]}
@@ -283,6 +320,10 @@ export default function SearchScreen() {
             unavailable={!isOnline}
           />
         </Animated.View>
+
+        {!hasSearched ? (
+          <RemainingSearchesPill placement="start" remaining={remainingCount} />
+        ) : null}
 
         {!hasSearched ? (
           <SearchField
@@ -350,6 +391,9 @@ export default function SearchScreen() {
               reduceMotion ? undefined : FadeIn.duration(SWAP_DURATION_MS)
             }
             style={styles.composer}
+            onLayout={event =>
+              setComposerHeight(event.nativeEvent.layout.height)
+            }
           >
             <SearchField
               value={query}
@@ -361,6 +405,21 @@ export default function SearchScreen() {
             />
           </Animated.View>
         </KeyboardStickyView>
+      ) : null}
+      {hasSearched && !keyboardVisible ? (
+        // An overlay above the input, not part of its layout. Results stay visible around it,
+        // and touches pass through the empty space.
+        // Mounts when the keyboard closes, so the entering fade plays then.
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeIn.duration(PILL_FADE_IN_MS)}
+          pointerEvents="box-none"
+          style={[styles.pillLayer, { bottom: composerHeight }]}
+        >
+          <RemainingSearchesPill
+            placement="floating"
+            remaining={remainingCount}
+          />
+        </Animated.View>
       ) : null}
       {toast.message !== null ? (
         <Toast message={toast.message} bottomOffset={TOAST_BOTTOM_GAP} />
@@ -416,6 +475,13 @@ const styles = StyleSheet.create({
   voiceFrame: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Full width, above the input. Taller content underneath stays visible around the pill.
+  pillLayer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
   },
   composer: {
     paddingHorizontal: 20,
