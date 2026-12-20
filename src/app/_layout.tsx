@@ -55,6 +55,14 @@ export default function RootLayout() {
                 headerLeft: () => <DoneButton />,
               }}
             />
+            <Stack.Screen
+              name="forgot-password"
+              options={{
+                presentation: 'modal',
+                title: 'Reset password',
+                headerLeft: () => <DoneButton />,
+              }}
+            />
             {/* Pushed from the tabs, so iOS would otherwise label the back button "(tabs)". */}
             <Stack.Screen
               name="account"

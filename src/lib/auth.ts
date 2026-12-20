@@ -79,6 +79,30 @@ export async function setPassword(password: string) {
   return data
 }
 
+// Emails a 6-digit reset code. Supabase returns no error for unknown addresses, so the
+// screen can't tell whether an account exists. Needs the recovery template to contain {{ .Token }}.
+export async function sendPasswordResetCode(email: string) {
+  const { data, error } = await supabase.auth.resetPasswordForEmail(email)
+  if (error) {
+    throw error
+  }
+  return data
+}
+
+// Confirms the reset code. Supabase signs the user in with the new session, so the
+// caller should then call setPassword to choose the new password.
+export async function verifyPasswordResetCode(email: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: 'recovery',
+  })
+  if (error) {
+    throw error
+  }
+  return data
+}
+
 export async function signInWithEmail(email: string, password: string) {
   const { data, error } = await supabase.auth.signInWithPassword({
     email,

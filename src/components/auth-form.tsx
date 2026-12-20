@@ -135,9 +135,43 @@ export function AuthButton({
   )
 }
 
+type AuthLinkProps = {
+  label: string
+  onPress: () => void
+  accessibilityHint?: string
+}
+
+// Text-only action for a secondary path. It keeps a 48 dp touch target but reads as a link, not a button.
+export function AuthLink({ label, onPress, accessibilityHint }: AuthLinkProps) {
+  const colors = useThemeColors()
+
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
+      onPress={onPress}
+      style={({ pressed }) => [styles.link, { opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Text style={[styles.linkText, { color: colors.text }]}>{label}</Text>
+    </Pressable>
+  )
+}
+
 const styles = StyleSheet.create({
   field: {
     gap: 6,
+  },
+  link: {
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linkText: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+    textDecorationLine: 'underline',
+    textAlign: 'center',
   },
   label: {
     fontFamily: fontFamily.body,

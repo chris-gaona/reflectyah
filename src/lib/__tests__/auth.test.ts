@@ -3,10 +3,12 @@ import {
   getSession,
   isAnonymousUser,
   linkEmail,
+  sendPasswordResetCode,
   setPassword,
   signInWithEmail,
   signOut,
   verifyEmailCode,
+  verifyPasswordResetCode,
 } from '../auth'
 import { supabase } from '../supabase'
 
@@ -21,6 +23,7 @@ jest.mock('../supabase', () => ({
       refreshSession: jest.fn(),
       updateUser: jest.fn(),
       verifyOtp: jest.fn(),
+      resetPasswordForEmail: jest.fn(),
     },
   },
 }))
@@ -171,6 +174,49 @@ describe('auth', () => {
 
       await expect(setPassword('x')).rejects.toBe(error)
       expect(auth.refreshSession).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('sendPasswordResetCode', () => {
+    it('asks Supabase to email the reset code for the address', async () => {
+      auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null })
+
+      await sendPasswordResetCode('a@b.co')
+
+      expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('a@b.co')
+    })
+
+    it('throws the Supabase error on failure', async () => {
+      const error = new Error('Email rate limit exceeded')
+      auth.resetPasswordForEmail.mockResolvedValue({ data: null, error })
+
+      await expect(sendPasswordResetCode('a@b.co')).rejects.toBe(error)
+    })
+  })
+
+  describe('verifyPasswordResetCode', () => {
+    it('verifies the 6-digit code as a recovery', async () => {
+      auth.verifyOtp.mockResolvedValue({
+        data: { user: REAL_USER },
+        error: null,
+      })
+
+      await verifyPasswordResetCode('a@b.co', '123456')
+
+      expect(auth.verifyOtp).toHaveBeenCalledWith({
+        email: 'a@b.co',
+        token: '123456',
+        type: 'recovery',
+      })
+    })
+
+    it('throws the Supabase error for a wrong or expired code', async () => {
+      const error = new Error('Token has expired or is invalid')
+      auth.verifyOtp.mockResolvedValue({ data: null, error })
+
+      await expect(verifyPasswordResetCode('a@b.co', '000000')).rejects.toBe(
+        error,
+      )
     })
   })
 

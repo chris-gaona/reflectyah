@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
-import { AuthButton, AuthField } from '../components/auth-form'
+import { AuthButton, AuthField, AuthLink } from '../components/auth-form'
 import { authErrorMessage } from '../lib/auth-errors'
 import { signInWithEmail } from '../lib/auth'
 import { isValidEmail, normalizeEmail } from '../lib/auth-validation'
@@ -91,8 +91,13 @@ export default function SignInScreen() {
           accessibilityHint="Signs you in on this device"
         />
         <AuthButton
-          label="Create an account"
+          label="Forgot password?"
           variant="secondary"
+          onPress={() => router.push('/forgot-password')}
+          accessibilityHint="Emails you a code to reset your password"
+        />
+        <AuthLink
+          label="Create an account"
           onPress={() => router.replace('/sign-up')}
         />
       </View>

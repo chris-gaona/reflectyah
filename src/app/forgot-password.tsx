@@ -1,0 +1,300 @@
+import { router, Stack } from 'expo-router'
+import { useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
+
+import { useAppToast } from '../components/app-toast-provider'
+import { AuthButton, AuthField } from '../components/auth-form'
+import {
+  sendPasswordResetCode,
+  setPassword as savePassword,
+  verifyPasswordResetCode,
+} from '../lib/auth'
+import { authErrorMessage } from '../lib/auth-errors'
+import {
+  isValidCode,
+  isValidEmail,
+  isValidPassword,
+  normalizeEmail,
+  PASSWORD_MIN_LENGTH,
+} from '../lib/auth-validation'
+import { fontFamily } from '../theme/typography'
+import { useThemeColors } from '../theme/use-theme-colors'
+
+type Step = 'email' | 'code' | 'password'
+
+// Resets a forgotten password with a 6-digit code sent to the email. Confirming the code
+// signs the user in, so the last step only sets the new password.
+export default function ForgotPasswordScreen() {
+  const colors = useThemeColors()
+  const showAppToast = useAppToast()
+
+  const [step, setStep] = useState<Step>('email')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [fieldError, setFieldError] = useState<string>()
+  const [confirmError, setConfirmError] = useState<string>()
+  const [formError, setFormError] = useState<string>()
+  const [notice, setNotice] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  function clearErrors() {
+    setFieldError(undefined)
+    setConfirmError(undefined)
+    setFormError(undefined)
+    setNotice(undefined)
+  }
+
+  function showFormError(error: unknown) {
+    setFormError(authErrorMessage(error))
+  }
+
+  // Step 1: email the code. The same message shows whether or not the account exists.
+  async function submitEmail() {
+    if (busy) {
+      return
+    }
+    clearErrors()
+
+    if (!isValidEmail(email)) {
+      setFieldError('Enter a valid email address.')
+      return
+    }
+
+    const address = normalizeEmail(email)
+    setBusy(true)
+    try {
+      await sendPasswordResetCode(address)
+      setEmail(address)
+      setStep('code')
+    } catch (error) {
+      showFormError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Step 2: check the code. This signs the user in.
+  async function submitCode() {
+    if (busy) {
+      return
+    }
+    clearErrors()
+
+    if (!isValidCode(code)) {
+      setFieldError('Enter the 6-digit code from your email.')
+      return
+    }
+
+    setBusy(true)
+    try {
+      await verifyPasswordResetCode(email, code.trim())
+      setCode('')
+      setStep('password')
+    } catch (error) {
+      showFormError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resendCode() {
+    if (busy) {
+      return
+    }
+    clearErrors()
+
+    setBusy(true)
+    try {
+      await sendPasswordResetCode(email)
+      setNotice('A new code is on its way.')
+    } catch (error) {
+      showFormError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function useDifferentEmail() {
+    clearErrors()
+    setCode('')
+    setStep('email')
+  }
+
+  // Step 3: set the new password, then close the reset screens and go back to the search landing.
+  async function submitPassword() {
+    if (busy) {
+      return
+    }
+    clearErrors()
+
+    if (!isValidPassword(password)) {
+      setFieldError(`Use at least ${PASSWORD_MIN_LENGTH} characters.`)
+      return
+    }
+    if (password !== confirmPassword) {
+      setConfirmError("Passwords don't match.")
+      return
+    }
+
+    setBusy(true)
+    try {
+      await savePassword(password)
+      showAppToast("Password updated. You're signed in.", 'success')
+      router.dismissAll()
+    } catch (error) {
+      showFormError(error)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <Stack.Screen options={{ title: 'Reset password' }} />
+      <KeyboardAwareScrollView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.form}>
+          {step === 'email' ? (
+            <>
+              <Text style={[styles.intro, { color: colors.text }]}>
+                Enter your email and we’ll send you a code to reset your
+                password.
+              </Text>
+              <AuthField
+                label="Email"
+                value={email}
+                onChangeText={setEmail}
+                error={fieldError}
+                textContentType="emailAddress"
+                autoComplete="email"
+                keyboardType="email-address"
+                returnKeyType="send"
+                onSubmitEditing={submitEmail}
+              />
+              <AuthButton label="Send code" onPress={submitEmail} busy={busy} />
+            </>
+          ) : null}
+
+          {step === 'code' ? (
+            <>
+              <Text style={[styles.intro, { color: colors.text }]}>
+                {`Enter the 6-digit code we sent to ${email}.`}
+              </Text>
+              <AuthField
+                label="Code"
+                value={code}
+                onChangeText={setCode}
+                error={fieldError}
+                textContentType="oneTimeCode"
+                autoComplete="one-time-code"
+                keyboardType="number-pad"
+                returnKeyType="done"
+                onSubmitEditing={submitCode}
+              />
+              <AuthButton
+                label="Confirm code"
+                onPress={submitCode}
+                busy={busy}
+              />
+              <AuthButton
+                label="Send a new code"
+                variant="secondary"
+                onPress={resendCode}
+                disabled={busy}
+              />
+              <AuthButton
+                label="Use a different email"
+                variant="secondary"
+                onPress={useDifferentEmail}
+                disabled={busy}
+              />
+            </>
+          ) : null}
+
+          {step === 'password' ? (
+            <>
+              <Text style={[styles.intro, { color: colors.text }]}>
+                Choose a new password. You’ll be signed in on this device.
+              </Text>
+              <AuthField
+                label="New password"
+                value={password}
+                onChangeText={setPassword}
+                error={fieldError}
+                secureTextEntry
+                textContentType="newPassword"
+                autoComplete="new-password"
+              />
+              <AuthField
+                label="Confirm password"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                error={confirmError}
+                secureTextEntry
+                textContentType="newPassword"
+                autoComplete="new-password"
+                returnKeyType="done"
+                onSubmitEditing={submitPassword}
+              />
+              <AuthButton
+                label="Save password"
+                onPress={submitPassword}
+                busy={busy}
+              />
+            </>
+          ) : null}
+
+          {notice !== undefined ? (
+            <Text
+              accessibilityRole="text"
+              accessibilityLiveRegion="polite"
+              style={[styles.notice, { color: colors.textMuted }]}
+            >
+              {notice}
+            </Text>
+          ) : null}
+
+          {formError !== undefined ? (
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={[styles.formError, { color: colors.danger }]}
+            >
+              {formError}
+            </Text>
+          ) : null}
+        </View>
+      </KeyboardAwareScrollView>
+    </>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  content: {
+    padding: 24,
+  },
+  form: {
+    gap: 16,
+  },
+  intro: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  notice: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+  },
+  formError: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+  },
+})
