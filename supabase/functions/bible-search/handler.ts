@@ -19,8 +19,9 @@ export type PassageResult =
   | { status: 'error' }
 
 export type SearchDeps = {
-  // Counts one search for the caller. False means the daily limit is reached.
-  consumeQuota: () => Promise<boolean>
+  // Counts one search for the caller. Returns how many searches are left today,
+  // or null when the limit is already reached.
+  consumeQuota: () => Promise<number | null>
   // Returns the model's raw tool input: { references, commentary }. Throws if the model call fails.
   askModel: (question: string) => Promise<unknown>
   fetchPassage: (passageId: string) => Promise<PassageResult>
@@ -50,7 +51,13 @@ export type PassageOut = {
 export type SearchResponse =
   | {
       status: 200
-      body: { commentary: string; passages: PassageOut[]; dropped: number }
+      body: {
+        commentary: string
+        passages: PassageOut[]
+        dropped: number
+        // Searches left for this user today, after this one.
+        remaining: number
+      }
     }
   | { status: 400 | 405 | 429 | 503; body: { error: string } }
 
@@ -122,7 +129,9 @@ export async function handleSearch(
 
   // Quota is checked after input validation, so malformed requests don't use it.
   // Failures after this point still count against the quota, which stops retries from bypassing the limit.
-  if (!(await deps.consumeQuota())) {
+  const remaining = await deps.consumeQuota()
+
+  if (remaining === null) {
     return { status: 429, body: { error: 'quota_exceeded' } }
   }
 
@@ -165,7 +174,7 @@ export async function handleSearch(
     }
   }
 
-  return { status: 200, body: { commentary, passages, dropped } }
+  return { status: 200, body: { commentary, passages, dropped, remaining } }
 }
 
 // Returns the trimmed question, or null if it is missing, empty, or too long.

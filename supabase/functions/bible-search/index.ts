@@ -19,11 +19,12 @@ import {
   ANTHROPIC_VERSION,
   API_BIBLE_BASE_URL,
   CLAUDE_MAX_TOKENS,
-  DAILY_SEARCH_LIMIT,
+  ANONYMOUS_DAILY_SEARCH_LIMIT,
   MAX_COMMENTARY_LENGTH,
   MAX_PASSAGES,
   MAX_QUESTION_LENGTH,
   SEARCH_MODEL,
+  SIGNED_IN_DAILY_SEARCH_LIMIT,
   UPSTREAM_TIMEOUT_MS,
 } from './config.ts'
 
@@ -80,16 +81,34 @@ function buildDeps(authHeader: string): SearchDeps {
   return {
     // Calls the quota function from the migration. The RPC error is rethrown here
     // and caught by Deno.serve, which returns a 500 rather than a quota answer.
+    // Anonymous users get the smaller daily limit. Signed-in users get the larger one.
+    // The token is passed to getUser directly because this function has no stored session.
     consumeQuota: async () => {
+      const token = authHeader.replace(/^Bearer\s+/i, '')
+      const { data: userData, error: userError } =
+        await supabase.auth.getUser(token)
+
+      if (userError || !userData.user) {
+        throw new Error(
+          `user lookup failed: ${userError?.message ?? 'no user'}`,
+        )
+      }
+
+      const limit =
+        userData.user.is_anonymous === true
+          ? ANONYMOUS_DAILY_SEARCH_LIMIT
+          : SIGNED_IN_DAILY_SEARCH_LIMIT
+
       const { data, error } = await supabase.rpc('consume_search_quota', {
-        p_limit: DAILY_SEARCH_LIMIT,
+        p_limit: limit,
       })
 
       if (error) {
         throw new Error(`quota check failed: ${error.message}`)
       }
 
-      return data === true
+      // The function returns searches left, or null when the limit is reached.
+      return typeof data === 'number' ? data : null
     },
 
     // Sends the question to Claude with the reference tool, and returns only the tool's input.

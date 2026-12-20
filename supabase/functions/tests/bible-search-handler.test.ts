@@ -23,7 +23,8 @@ function modelReply(references: unknown, commentary = 'A short reply.') {
 
 function makeDeps(overrides: Partial<SearchDeps> = {}): SearchDeps {
   return {
-    consumeQuota: jest.fn().mockResolvedValue(true),
+    // Returns searches left after this one (a user with 3 of 5 used has 2 left).
+    consumeQuota: jest.fn().mockResolvedValue(2),
     askModel: jest
       .fn()
       .mockResolvedValue(
@@ -106,7 +107,7 @@ describe('handleSearch', () => {
   })
 
   it('returns 429 without calling the model when the quota is used up', async () => {
-    const deps = makeDeps({ consumeQuota: jest.fn().mockResolvedValue(false) })
+    const deps = makeDeps({ consumeQuota: jest.fn().mockResolvedValue(null) })
 
     const result = await handleSearch(
       { method: 'POST', body: validBody },
@@ -176,6 +177,7 @@ describe('handleSearch', () => {
           },
         ],
         dropped: 0,
+        remaining: 2,
       },
     })
   })
@@ -201,6 +203,7 @@ describe('handleSearch', () => {
         commentary: 'Nothing here fits well. Try asking another way.',
         passages: [],
         dropped: 0,
+        remaining: 2,
       },
     })
     expect(deps.fetchPassage).not.toHaveBeenCalled()

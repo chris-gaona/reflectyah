@@ -14,9 +14,11 @@ export const CLAUDE_MAX_TOKENS = 700
 // API.Bible REST base. Passage requests are built from this plus the Bible ID and passage ID.
 export const API_BIBLE_BASE_URL = 'https://rest.api.bible/v1'
 
-// Searches allowed per user per day. Checked by consume_search_quota in Postgres.
-// Placeholder until the product decision on search limits is made.
-export const DAILY_SEARCH_LIMIT = 20
+// Searches per user per day, checked by consume_search_quota in Postgres.
+// Anonymous users (the only sign-in so far) get the smaller limit.
+// Signed-in users get the larger one. Paid tiers are not built yet; see docs/bible-search-plan.md.
+export const ANONYMOUS_DAILY_SEARCH_LIMIT = 5
+export const SIGNED_IN_DAILY_SEARCH_LIMIT = 20
 // Longest question accepted, in characters, after trimming. Longer input gets a 400.
 export const MAX_QUESTION_LENGTH = 300
 // Longest commentary returned, in characters. Longer text is cut to this length.
