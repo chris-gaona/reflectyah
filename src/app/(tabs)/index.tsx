@@ -26,8 +26,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { DecorativeCircles } from '../../components/decorative-circles'
 import { ensureSession } from '../../lib/auth'
+import { searchBible, type SearchOutcome } from '../../lib/bible-search'
 import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
+import { SearchResults } from '../../components/search-results'
 import { Toast } from '../../components/toast'
 import { VoiceSearchButton } from '../../components/voice-search-button'
 import { useIsOnline } from '../../hooks/use-is-online'
@@ -65,6 +67,10 @@ export default function SearchScreen() {
 
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState<string | null>(null)
+  const [outcome, setOutcome] = useState<SearchOutcome | null>(null)
+  const [isSearching, setIsSearching] = useState(false)
+  // Each search gets an id. A reply for an older search (or after "new search") is ignored.
+  const searchIdRef = useRef(0)
 
   // Speech is appended after whatever was typed when the voice session started.
   const voiceBaseRef = useRef('')
@@ -145,9 +151,18 @@ export default function SearchScreen() {
       toast.show(SEARCH_START_FAILED_MESSAGE)
       return
     }
-    // Search needs the server (RAG), which isn't connected yet.
+    const searchId = ++searchIdRef.current
     setSubmittedQuery(trimmed)
     setQuery('')
+    setOutcome(null)
+    setIsSearching(true)
+
+    const result = await searchBible(trimmed)
+    if (searchId !== searchIdRef.current) {
+      return
+    }
+    setOutcome(result)
+    setIsSearching(false)
   }
 
   function handleVoicePress() {
@@ -166,7 +181,11 @@ export default function SearchScreen() {
   // Clears the current search and returns to the start screen. Earlier searches are not kept.
   function startNewSearch() {
     voice.cancel()
+    // Invalidates any search still in flight so its reply is ignored.
+    searchIdRef.current++
     setSubmittedQuery(null)
+    setOutcome(null)
+    setIsSearching(false)
     setQuery('')
   }
 
@@ -314,21 +333,11 @@ export default function SearchScreen() {
         ) : null}
 
         {submittedQuery !== null ? (
-          <View
-            style={[
-              styles.resultsCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Text
-              style={[
-                styles.resultsText,
-                { color: colors.text, fontFamily: fontFamily.body },
-              ]}
-            >
-              {`Results for "${submittedQuery}" will appear here once search is connected.`}
-            </Text>
-          </View>
+          <SearchResults
+            question={submittedQuery}
+            outcome={outcome}
+            isSearching={isSearching}
+          />
         ) : null}
       </KeyboardAwareScrollView>
 
@@ -441,16 +450,6 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 14,
-    textAlign: 'center',
-  },
-  resultsCard: {
-    width: '100%',
-    padding: 16,
-    borderWidth: 1,
-    borderRadius: 16,
-  },
-  resultsText: {
-    fontSize: 16,
     textAlign: 'center',
   },
 })
