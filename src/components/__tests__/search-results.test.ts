@@ -1,5 +1,26 @@
 import type { SearchErrorCode } from '../../lib/bible-search'
-import { AI_DISCLAIMER, messageForSearchError } from '../search-results'
+import {
+  AI_DISCLAIMER,
+  messageForSearchError,
+  remainingSearchesMessage,
+} from '../search-results'
+
+describe('remainingSearchesMessage', () => {
+  it('is hidden while plenty of searches are left', () => {
+    expect(remainingSearchesMessage(4)).toBeNull()
+    expect(remainingSearchesMessage(19)).toBeNull()
+  })
+
+  it('is hidden when the count is unknown', () => {
+    expect(remainingSearchesMessage(undefined)).toBeNull()
+  })
+
+  it('shows the count once it is low', () => {
+    expect(remainingSearchesMessage(3)).toBe('3 searches left today.')
+    expect(remainingSearchesMessage(1)).toBe('1 search left today.')
+    expect(remainingSearchesMessage(0)).toBe('No searches left today.')
+  })
+})
 
 describe('AI_DISCLAIMER', () => {
   it('says the commentary is AI and can be wrong', () => {

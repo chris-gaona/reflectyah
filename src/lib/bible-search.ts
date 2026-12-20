@@ -17,6 +17,8 @@ export type SearchResult = {
   commentary: string
   passages: SearchPassage[]
   dropped: number
+  // Searches left today after this one. Optional so an older function deploy still works.
+  remaining?: number
 }
 
 export type SearchErrorCode =

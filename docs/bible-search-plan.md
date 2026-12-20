@@ -11,7 +11,15 @@ Development can proceed without these answers. They must be settled before the a
 3. **Translation.** Confirm which translation(s) are allowed in a free app and in a paid app. NIV is not commercially available via API.Bible. ESV is not on API.Bible. Do not use Claude output as verse text under any circumstance.
 4. **Display.** Confirm the credit line and whether quotes shown on screen have a length limit. The app shows API.Bible's per-passage copyright once, below the passages.
 
-## 2. Open questions
+## 2. Search limits (daily)
+
+- Anonymous users: 5 searches a day (`ANONYMOUS_DAILY_SEARCH_LIMIT` in `supabase/functions/bible-search/config.ts`).
+- Signed-in users: 20 a day (`SIGNED_IN_DAILY_SEARCH_LIMIT`). Only anonymous sign-in exists so far, so nothing signed-in is tested yet.
+- Paid subscribers: not built. The plan is unlimited search for subscribers, with the subscription check done on the server. There are no subscriptions yet, so this is a note only.
+- The app shows the remaining count once 3 or fewer are left.
+- Open: the reset happens at midnight UTC (Postgres `current_date`), not the user's local midnight. Decide whether to keep UTC or switch to local days before the copy "resets tomorrow" is used in production.
+
+## 3. Open questions
 
 1. Free tier: which translation, and is it reference-only or text-displaying?
 2. Monetization: donations, subscription, or one-time purchase? (Deferred per project memory.)
