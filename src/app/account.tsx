@@ -1,8 +1,9 @@
-import { Stack } from 'expo-router'
+import { router, Stack } from 'expo-router'
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
 import { AuthButton } from '../components/auth-form'
+import { useAppToast } from '../components/app-toast-provider'
 import { ComingSoon } from '../components/coming-soon'
 import { useAuth } from '../hooks/use-auth'
 import { signOut } from '../lib/auth'
@@ -17,6 +18,7 @@ export default function AccountScreen() {
   const { isReady, user, isAnonymous } = useAuth()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string>()
+  const showAppToast = useAppToast()
 
   const signedIn = isReady && user !== null && !isAnonymous
 
@@ -28,7 +30,9 @@ export default function AccountScreen() {
     setBusy(true)
     try {
       await signOut()
-      setMessage('You are signed out on this device.')
+      showAppToast("You're signed out on this device.", 'neutral')
+      // Back to the search landing screen, which works signed out (it uses an anonymous session).
+      router.replace('/')
     } catch (error) {
       setMessage(authErrorMessage(error))
     } finally {

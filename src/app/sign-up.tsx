@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { AuthButton, AuthField } from '../components/auth-form'
+import { useAppToast } from '../components/app-toast-provider'
 import {
   ensureSession,
   linkEmail,
@@ -44,6 +45,7 @@ export default function SignUpScreen() {
   const [formErrorCode, setFormErrorCode] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const showAppToast = useAppToast()
 
   if (!isReady) {
     return (
@@ -56,7 +58,9 @@ export default function SignUpScreen() {
     )
   }
 
-  if (user !== null && !isAnonymous) {
+  // Only on the email step. Confirming the code converts the anonymous user, which makes
+  // isAnonymous false mid-flow, so this guard must not fire during the code or password steps.
+  if (step === 'email' && user !== null && !isAnonymous) {
     return (
       <>
         <Stack.Screen options={{ title: 'Create account' }} />
@@ -182,6 +186,7 @@ export default function SignUpScreen() {
     setBusy(true)
     try {
       await savePassword(password)
+      showAppToast('Account created. Welcome to ReflectYah!', 'success')
       router.back()
     } catch (error) {
       showFormError(error)
@@ -204,7 +209,7 @@ export default function SignUpScreen() {
           {step === 'email' ? (
             <>
               <Text style={[styles.intro, { color: colors.text }]}>
-                Enter your email. We’ll send a code to confirm it.
+                We’ll send a code to confirm your email.
               </Text>
               <AuthField
                 label="Email"
@@ -234,7 +239,7 @@ export default function SignUpScreen() {
                 textContentType="oneTimeCode"
                 autoComplete="one-time-code"
                 keyboardType="number-pad"
-                returnKeyType="go"
+                returnKeyType="done"
                 onSubmitEditing={submitCode}
               />
               <AuthButton

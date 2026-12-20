@@ -5,21 +5,49 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated'
 
+import type { ToastVariant } from '../hooks/use-toast'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
 const TOAST_FADE_MS = 200
 
-type ToastProps = {
-  message: string
+type ToastPlacement =
   // Distance from the bottom of the screen, set just above the bottom tabs.
-  bottomOffset: number
+  | { bottomOffset: number; topOffset?: never }
+  // Distance from the top of the screen, for messages that show on any screen.
+  | { topOffset: number; bottomOffset?: never }
+
+type ToastProps = ToastPlacement & {
+  message: string
+  variant?: ToastVariant
+}
+
+type ToastColors = ReturnType<typeof useThemeColors>
+
+// Neutral sits on the surface with a border, so it stands out from the background without implying good or bad news.
+function variantStyle(variant: ToastVariant, colors: ToastColors) {
+  switch (variant) {
+    case 'success':
+      return { background: colors.success, text: colors.onSuccess, border: 0 }
+    case 'neutral':
+      return { background: colors.surface, text: colors.text, border: 1 }
+    default:
+      return { background: colors.danger, text: colors.onDanger, border: 0 }
+  }
 }
 
 // Short, non-blocking message. It never takes touches, so controls underneath still work.
-export function Toast({ message, bottomOffset }: ToastProps) {
+export function Toast({
+  message,
+  variant = 'danger',
+  bottomOffset,
+  topOffset,
+}: ToastProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
+  const palette = variantStyle(variant, colors)
+  const placement =
+    topOffset !== undefined ? { top: topOffset } : { bottom: bottomOffset }
 
   return (
     <Animated.View
@@ -30,10 +58,15 @@ export function Toast({ message, bottomOffset }: ToastProps) {
       exiting={reduceMotion ? undefined : FadeOut.duration(TOAST_FADE_MS)}
       style={[
         styles.toast,
-        { bottom: bottomOffset, backgroundColor: colors.danger },
+        placement,
+        {
+          backgroundColor: palette.background,
+          borderColor: colors.border,
+          borderWidth: palette.border,
+        },
       ]}
     >
-      <Text style={[styles.text, { color: colors.onDanger }]}>{message}</Text>
+      <Text style={[styles.text, { color: palette.text }]}>{message}</Text>
     </Animated.View>
   )
 }

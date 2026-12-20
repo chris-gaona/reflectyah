@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const TOAST_DURATION_MS = 3000
 
+export type ToastVariant = 'danger' | 'success' | 'neutral'
+
 // Holds one short message at a time. A new message replaces the current one and restarts the timer.
 export function useToast() {
   const [message, setMessage] = useState<string | null>(null)
+  const [variant, setVariant] = useState<ToastVariant>('danger')
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const clearTimer = useCallback(() => {
@@ -15,9 +18,10 @@ export function useToast() {
   }, [])
 
   const show = useCallback(
-    (text: string) => {
+    (text: string, nextVariant: ToastVariant = 'danger') => {
       clearTimer()
       setMessage(text)
+      setVariant(nextVariant)
       timerRef.current = setTimeout(() => {
         timerRef.current = null
         setMessage(null)
@@ -30,5 +34,5 @@ export function useToast() {
     return clearTimer
   }, [clearTimer])
 
-  return { message, show }
+  return { message, variant, show }
 }

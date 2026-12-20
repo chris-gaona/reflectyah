@@ -4,6 +4,7 @@ import { Platform, Text, type ColorValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { fontFamily } from '../../theme/typography'
+import { TAB_BAR_BOTTOM_PADDING, tabBarHeight } from '../../theme/tab-bar'
 import { useThemeColors } from '../../theme/use-theme-colors'
 
 // Bottom tab icon sizes, both smaller than the navigator's default.
@@ -13,12 +14,6 @@ const WEB_TAB_ICON_SIZE = 18
 function tabIconSize() {
   return Platform.OS === 'web' ? WEB_TAB_ICON_SIZE : TAB_ICON_SIZE
 }
-
-// Expo Router's default tab bar content height (TABBAR_HEIGHT_UIKIT in expo-router).
-const TAB_BAR_CONTENT_HEIGHT = 49
-
-// Extra space below the tab icons and labels, on top of the system inset.
-const TAB_BAR_BOTTOM_PADDING = Platform.OS === 'android' ? 12 : 0
 
 // Tab labels are a fixed-size strip, so scaling is capped rather than disabled.
 function tabLabel(text: string) {
@@ -54,8 +49,7 @@ export default function TabLayout() {
           borderTopColor: colors.border,
           // The bar's height is fixed (content + inset), so grow it by the extra padding.
           // Otherwise the padding only squeezes the content and the icons barely move.
-          height:
-            TAB_BAR_CONTENT_HEIGHT + insets.bottom + TAB_BAR_BOTTOM_PADDING,
+          height: tabBarHeight(insets.bottom),
           paddingBottom: insets.bottom + TAB_BAR_BOTTOM_PADDING,
         },
       }}
