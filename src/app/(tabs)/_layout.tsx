@@ -42,6 +42,9 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // On web the library stacks the label under the icon in narrow windows. Pin it beside the icon.
+        // Native keeps the library default, which depends on orientation.
+        tabBarLabelPosition: Platform.OS === 'web' ? 'beside-icon' : undefined,
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {

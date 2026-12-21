@@ -5,15 +5,18 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { AuthButton, AuthField, AuthLink } from '../components/auth-form'
 import { useAuth } from '../hooks/use-auth'
+import { useAppToast } from '../components/app-toast-provider'
 import { authErrorMessage } from '../lib/auth-errors'
 import { signInWithEmail } from '../lib/auth'
 import { isValidEmail, normalizeEmail } from '../lib/auth-validation'
+import { returnToSearch } from '../lib/navigation'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
 export default function SignInScreen() {
   const colors = useThemeColors()
   const { isReady, user, isAnonymous } = useAuth()
+  const showAppToast = useAppToast()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [emailError, setEmailError] = useState<string>()
@@ -46,8 +49,8 @@ export default function SignInScreen() {
     setBusy(true)
     try {
       await signInWithEmail(normalizeEmail(email), password)
-      // Back to wherever the user came from, such as the account screen.
-      router.back()
+      showAppToast("You're signed in.", 'success')
+      returnToSearch()
     } catch (error) {
       setFormError(authErrorMessage(error))
       setBusy(false)

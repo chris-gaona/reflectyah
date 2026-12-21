@@ -1,9 +1,10 @@
-import { router, Stack } from 'expo-router'
+import { Stack } from 'expo-router'
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { useAppToast } from '../components/app-toast-provider'
+import { returnToSearch } from '../lib/navigation'
 import { AuthButton, AuthField } from '../components/auth-form'
 import {
   sendPasswordResetCode,
@@ -142,12 +143,12 @@ export default function ForgotPasswordScreen() {
     try {
       await savePassword(password)
       showAppToast("Password updated. You're signed in.", 'success')
-      router.dismissAll()
+      returnToSearch()
     } catch (error) {
       // Choosing the password the account already has still leaves the user signed in, so it counts as done.
       if (authErrorCode(error) === 'same_password') {
         showAppToast("You're signed in.", 'success')
-        router.dismissAll()
+        returnToSearch()
         return
       }
       showFormError(error)

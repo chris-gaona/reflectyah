@@ -18,6 +18,7 @@ import {
   verifyEmailCode,
 } from '../lib/auth'
 import { authErrorCode, authErrorMessage } from '../lib/auth-errors'
+import { returnToSearch } from '../lib/navigation'
 import {
   CODE_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -199,7 +200,7 @@ export default function SignUpScreen() {
     try {
       await savePassword(password)
       showAppToast('Account created. Welcome to ReflectYah!', 'success')
-      router.back()
+      returnToSearch()
     } catch (error) {
       showFormError(error)
       setBusy(false)
