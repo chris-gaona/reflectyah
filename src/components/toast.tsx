@@ -24,13 +24,13 @@ type ToastProps = ToastPlacement & {
 
 type ToastColors = ReturnType<typeof useThemeColors>
 
-// Neutral sits on the surface with a border, so it stands out from the background without implying good or bad news.
+// Neutral is the page's text colour, inverted, so it stands out from the background without implying good or bad news.
 function variantStyle(variant: ToastVariant, colors: ToastColors) {
   switch (variant) {
     case 'success':
       return { background: colors.success, text: colors.onSuccess, border: 0 }
     case 'neutral':
-      return { background: colors.surface, text: colors.text, border: 1 }
+      return { background: colors.text, text: colors.background, border: 0 }
     default:
       return { background: colors.danger, text: colors.onDanger, border: 0 }
   }
