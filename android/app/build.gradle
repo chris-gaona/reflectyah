@@ -180,3 +180,6 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Sentry: source map and native debug symbol upload. Release builds need SENTRY_AUTH_TOKEN, SENTRY_ORG, and SENTRY_PROJECT set in the environment.
+apply from: "../../node_modules/@sentry/react-native/sentry.gradle"
