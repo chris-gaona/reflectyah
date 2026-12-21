@@ -50,15 +50,18 @@ Docs: https://docs.expo.dev/eas/index.md
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 
-## Native UI with `@expo/ui`
+## Native UI: React Native first
 
-Use `@expo/ui` for controls it is built for: `BottomSheet`, `Switch`, `Slider`, `Picker`, `Collapsible`, `FieldGroup`/`List` for settings-style forms, and the date/time picker. Before adopting one:
+Build screens and controls in React Native by default. The app's auth screens, sheets, toasts, and settings screens are custom React Native so they share the theme tokens, fonts, and accessibility behavior. Don't reach for `@expo/ui` first.
 
-- **Keep React Native when the design is custom.** Pill inputs, overlaid or absolutely positioned controls, and anything wrapped in Reanimated or `react-native-keyboard-controller` stay on React Native. `@expo/ui` views are native nodes that are hard to style and overlay.
-- **Check the installed types, not memory.** Confirm the prop you need exists in `node_modules/@expo/ui` (for example, `TextInput` has no `accessibilityHint`). Confirm the component is universal; `Menu` is not, and exists only in the `swift-ui` and `jetpack-compose` layers.
-- **Wrap with `Host`, and test sizing.** Universal components must sit inside `Host` from `@expo/ui`. Check the layout on Android first, because it is the highest-priority platform.
-- **Keep lists small.** `List` renders every row natively. Use `FlatList` or `FlashList` for large or unknown-length data.
-- **Don't add a dependency just for an icon.** On Android, `Icon` needs `@expo/material-symbols`, so use `@expo/vector-icons` unless that package is already installed.
+- **Settings-style screens use the shared components** in `src/components/settings-group.tsx`: `SettingsGroup` for a card of rows with an optional title and footer, and `SettingsRow` for each row. Add new settings rows there rather than inventing a second pattern.
+- **Icons come from `@expo/vector-icons`**, which is already installed. On Android, `@expo/ui`'s `Icon` needs `@expo/material-symbols`, so don't add that dependency just for an icon.
+- **Use `@expo/ui` only for a control the platform look matters for**, such as a native `Switch`, `Picker`, `Slider`, `BottomSheet`, or date/time picker. Before adopting one:
+  - **Check the installed types, not memory.** Confirm the prop exists in `node_modules/@expo/ui` (for example, `TextInput` has no `accessibilityHint`). Confirm the component is universal; `Menu` is not, and exists only in the `swift-ui` and `jetpack-compose` layers.
+  - **Keep it out of custom layouts.** Pill inputs, overlaid or absolutely positioned controls, and anything wrapped in Reanimated or `react-native-keyboard-controller` stay on React Native. `@expo/ui` views are native nodes that are hard to style and overlay.
+  - **Wrap with `Host`, and test sizing.** Universal components must sit inside `Host` from `@expo/ui`. Check the layout on Android first, because it is the highest-priority platform.
+  - **Check native slot rules before passing content.** On iOS, section footers and row slots take SwiftUI nodes, not bare strings or raw layout that doesn't size itself. A crash there is easy to miss in review, so test on a device.
+- **Keep lists small in native components.** Native lists render every row. Use `FlatList` or `FlashList` for large or unknown-length data.
 
 # Local checks and temporary files
 
