@@ -1,6 +1,12 @@
 import { router, Stack } from 'expo-router'
-import { useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { useRef, useState } from 'react'
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
+  type TextInputInstance,
+} from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { AuthButton, AuthField } from '../components/auth-form'
@@ -13,6 +19,7 @@ import {
 } from '../lib/auth'
 import { authErrorCode, authErrorMessage } from '../lib/auth-errors'
 import {
+  CODE_LENGTH,
   PASSWORD_MIN_LENGTH,
   isValidCode,
   isValidEmail,
@@ -20,6 +27,7 @@ import {
   normalizeEmail,
 } from '../lib/auth-validation'
 import { useAuth } from '../hooks/use-auth'
+import { resendLabel, useResendCooldown } from '../hooks/use-resend-cooldown'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -46,6 +54,8 @@ export default function SignUpScreen() {
   const [notice, setNotice] = useState<string>()
   const [busy, setBusy] = useState(false)
   const showAppToast = useAppToast()
+  const resendCooldown = useResendCooldown()
+  const confirmPasswordRef = useRef<TextInputInstance>(null)
 
   if (!isReady) {
     return (
@@ -111,6 +121,7 @@ export default function SignUpScreen() {
     setBusy(true)
     try {
       await sendCode(address)
+      resendCooldown.start()
       setEmail(address)
       setStep('code')
     } catch (error) {
@@ -153,6 +164,7 @@ export default function SignUpScreen() {
     setBusy(true)
     try {
       await linkEmail(email)
+      resendCooldown.start()
       setNotice('A new code is on its way.')
     } catch (error) {
       showFormError(error)
@@ -221,6 +233,7 @@ export default function SignUpScreen() {
                 keyboardType="email-address"
                 returnKeyType="send"
                 onSubmitEditing={submitEmail}
+                autoFocus
               />
               <AuthButton label="Send code" onPress={submitEmail} busy={busy} />
             </>
@@ -241,6 +254,8 @@ export default function SignUpScreen() {
                 keyboardType="number-pad"
                 returnKeyType="done"
                 onSubmitEditing={submitCode}
+                autoFocus
+                maxLength={CODE_LENGTH}
               />
               <AuthButton
                 label="Confirm code"
@@ -248,10 +263,11 @@ export default function SignUpScreen() {
                 busy={busy}
               />
               <AuthButton
-                label="Send a new code"
+                label={resendLabel(resendCooldown.secondsLeft)}
                 variant="secondary"
                 onPress={resendCode}
-                disabled={busy}
+                disabled={busy || resendCooldown.secondsLeft > 0}
+                dimWhenDisabled={false}
               />
               <AuthButton
                 label="Use a different email"
@@ -275,8 +291,12 @@ export default function SignUpScreen() {
                 secureTextEntry
                 textContentType="newPassword"
                 autoComplete="new-password"
+                autoFocus
+                returnKeyType="next"
+                onSubmitEditing={() => confirmPasswordRef.current?.focus()}
               />
               <AuthField
+                ref={confirmPasswordRef}
                 label="Confirm password"
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}

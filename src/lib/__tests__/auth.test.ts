@@ -2,6 +2,7 @@ import {
   ensureSession,
   getSession,
   isAnonymousUser,
+  deleteAccount,
   linkEmail,
   sendPasswordResetCode,
   setPassword,
@@ -25,10 +26,14 @@ jest.mock('../supabase', () => ({
       verifyOtp: jest.fn(),
       resetPasswordForEmail: jest.fn(),
     },
+    functions: {
+      invoke: jest.fn(),
+    },
   },
 }))
 
 const auth = supabase.auth as unknown as Record<string, jest.Mock>
+const functions = supabase.functions as unknown as Record<string, jest.Mock>
 
 const ANON_USER = { id: 'anon-1', is_anonymous: true }
 const REAL_USER = { id: 'real-1', is_anonymous: false }
@@ -252,6 +257,29 @@ describe('auth', () => {
       auth.signOut.mockResolvedValue({ error })
 
       await expect(signOut()).rejects.toBe(error)
+    })
+  })
+
+  describe('deleteAccount', () => {
+    it('calls the delete-account function, then clears this device only', async () => {
+      functions.invoke.mockResolvedValue({
+        data: { deleted: true },
+        error: null,
+      })
+      auth.signOut.mockResolvedValue({ error: null })
+
+      await deleteAccount()
+
+      expect(functions.invoke).toHaveBeenCalledWith('delete-account')
+      expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    })
+
+    it('keeps the local session when the server delete fails', async () => {
+      const error = new Error('Edge Function returned a non-2xx status code')
+      functions.invoke.mockResolvedValue({ data: null, error })
+
+      await expect(deleteAccount()).rejects.toBe(error)
+      expect(auth.signOut).not.toHaveBeenCalled()
     })
   })
 

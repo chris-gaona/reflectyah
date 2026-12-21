@@ -10,12 +10,14 @@ import {
   setPassword as savePassword,
   verifyPasswordResetCode,
 } from '../lib/auth'
+import { resendLabel, useResendCooldown } from '../hooks/use-resend-cooldown'
 import { authErrorMessage } from '../lib/auth-errors'
 import {
   isValidCode,
   isValidEmail,
   isValidPassword,
   normalizeEmail,
+  CODE_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from '../lib/auth-validation'
 import { fontFamily } from '../theme/typography'
@@ -28,6 +30,7 @@ type Step = 'email' | 'code' | 'password'
 export default function ForgotPasswordScreen() {
   const colors = useThemeColors()
   const showAppToast = useAppToast()
+  const resendCooldown = useResendCooldown()
 
   const [step, setStep] = useState<Step>('email')
   const [email, setEmail] = useState('')
@@ -67,6 +70,7 @@ export default function ForgotPasswordScreen() {
     setBusy(true)
     try {
       await sendPasswordResetCode(address)
+      resendCooldown.start()
       setEmail(address)
       setStep('code')
     } catch (error) {
@@ -109,6 +113,7 @@ export default function ForgotPasswordScreen() {
     setBusy(true)
     try {
       await sendPasswordResetCode(email)
+      resendCooldown.start()
       setNotice('A new code is on its way.')
     } catch (error) {
       showFormError(error)
@@ -195,6 +200,8 @@ export default function ForgotPasswordScreen() {
                 keyboardType="number-pad"
                 returnKeyType="done"
                 onSubmitEditing={submitCode}
+                autoFocus
+                maxLength={CODE_LENGTH}
               />
               <AuthButton
                 label="Confirm code"
@@ -202,10 +209,11 @@ export default function ForgotPasswordScreen() {
                 busy={busy}
               />
               <AuthButton
-                label="Send a new code"
+                label={resendLabel(resendCooldown.secondsLeft)}
                 variant="secondary"
                 onPress={resendCode}
-                disabled={busy}
+                disabled={busy || resendCooldown.secondsLeft > 0}
+                dimWhenDisabled={false}
               />
               <AuthButton
                 label="Use a different email"

@@ -3,8 +3,11 @@
 // Keep in step with minimum_password_length in supabase/config.jsonc.
 export const PASSWORD_MIN_LENGTH = 8
 
+// Length of the emailed one-time code. The code fields cap input at this many characters.
+export const CODE_LENGTH = 6
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const CODE_PATTERN = /^\d{6}$/
+const CODE_PATTERN = new RegExp(`^\\d{${CODE_LENGTH}}$`)
 
 // Trim and lowercase, so the address typed at sign-up matches the one at sign-in.
 export function normalizeEmail(email: string): string {

@@ -63,6 +63,7 @@ export default function SignInScreen() {
           textContentType="emailAddress"
           autoComplete="email"
           keyboardType="email-address"
+          autoFocus
         />
         <AuthField
           label="Password"
