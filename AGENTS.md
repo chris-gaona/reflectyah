@@ -2,7 +2,7 @@
 
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
-This app uses the Expo **bare workflow**: `ios/` and `android/` are checked in and hand-maintained, and `app.config.ts` is intentionally minimal. Do not assume config plugins or `expo prebuild` apply. Native changes (permissions, `Info.plist`, `AndroidManifest.xml`, Podfile, Gradle) must be made directly in the native projects. Android is the highest-priority platform.
+This app uses the Expo **bare workflow**: `ios/` and `android/` are checked in and hand-maintained, and `app.config.ts` is intentionally minimal. Do not assume config plugins or `expo prebuild` apply. Native changes (permissions, `Info.plist`, `AndroidManifest.xml`, Podfile, Gradle) must be made directly in the native projects. iOS, Android, and web have equal priority for device testing.
 
 # Instruction compliance
 
@@ -57,7 +57,7 @@ Build screens and controls in React Native by default. The app's auth screens, s
 - **Use `@expo/ui` only for a control the platform look matters for**, such as a native `Switch`, `Picker`, `Slider`, `BottomSheet`, or date/time picker. Before adopting one:
   - **Check the installed types, not memory.** Confirm the prop exists in `node_modules/@expo/ui` (for example, `TextInput` has no `accessibilityHint`). Confirm the component is universal; `Menu` is not, and exists only in the `swift-ui` and `jetpack-compose` layers.
   - **Keep it out of custom layouts.** Pill inputs, overlaid or absolutely positioned controls, and anything wrapped in Reanimated or `react-native-keyboard-controller` stay on React Native. `@expo/ui` views are native nodes that are hard to style and overlay.
-  - **Wrap with `Host`, and test sizing.** Universal components must sit inside `Host` from `@expo/ui`. Check the layout on Android first, because it is the highest-priority platform.
+  - **Wrap with `Host`, and test sizing.** Universal components must sit inside `Host` from `@expo/ui`. Check the layout on iOS, Android, and web, which all have equal priority.
   - **Check native slot rules before passing content.** On iOS, section footers and row slots take SwiftUI nodes, not bare strings or raw layout that doesn't size itself. A crash there is easy to miss in review, so test on a device.
 - **Keep lists small in native components.** Native lists render every row. Use `FlatList` or `FlashList` for large or unknown-length data.
 
@@ -93,7 +93,7 @@ We want to maintain accessibility standards across iOS, Android, and web as much
 - Meet WCAG AA color contrast for text and essential UI, and don't rely on color alone to convey meaning.
 - Support system text scaling (Dynamic Type / font scale) without clipping or breaking layouts. Allow scaling on all text users need to read: titles, headers, body, labels, buttons, inputs, and errors. Let layouts grow with the text (flexible heights, wrapping, no fixed-height text containers). Only cap scaling with `maxFontSizeMultiplier` where a fixed-size container can't grow, such as a tab bar label or a badge, and use a generous cap (around 1.5–2×) rather than turning scaling off. Don't scale decorative glyphs, or text baked into images such as logos.
 - Respect reduce-motion settings for non-essential animation.
-- Verify screen reader behavior (VoiceOver on iOS, TalkBack on Android), with Android as the highest priority.
+- Verify screen reader behavior (VoiceOver on iOS, TalkBack on Android), with equal priority for each platform.
 - On web (react-native-web or Expo web output), ensure full keyboard operability with a visible focus indicator, use semantic elements and ARIA roles where native roles don't map cleanly, and keep the same labels and roles as native so behavior stays consistent across platforms. Target WCAG 2.2 AA.
 
 # Code style
