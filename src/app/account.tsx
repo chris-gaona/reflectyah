@@ -173,6 +173,21 @@ export default function AccountScreen() {
     )
   }
 
+  function confirmRemovePhoto() {
+    Alert.alert(
+      'Remove your profile photo?',
+      'Your photo will be removed from your profile. You can add a new one anytime.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove photo',
+          style: 'destructive',
+          onPress: () => void handleRemovePhoto(),
+        },
+      ],
+    )
+  }
+
   function confirmDeleteAccount() {
     Alert.alert(
       'Delete your account?',
@@ -355,7 +370,7 @@ export default function AccountScreen() {
         onClose={() => setPhotoOptionsOpen(false)}
         onTakePhoto={() => void openCropper(takeAvatarPhoto)}
         onChoosePhoto={() => void openCropper(chooseAvatarPhoto)}
-        onRemovePhoto={() => void handleRemovePhoto()}
+        onRemovePhoto={confirmRemovePhoto}
       />
     </>
   )
