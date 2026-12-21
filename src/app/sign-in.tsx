@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { AuthButton, AuthField, AuthLink } from '../components/auth-form'
+import { useAuth } from '../hooks/use-auth'
 import { authErrorMessage } from '../lib/auth-errors'
 import { signInWithEmail } from '../lib/auth'
 import { isValidEmail, normalizeEmail } from '../lib/auth-validation'
@@ -12,12 +13,17 @@ import { useThemeColors } from '../theme/use-theme-colors'
 
 export default function SignInScreen() {
   const colors = useThemeColors()
+  const { isReady, user, isAnonymous } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [emailError, setEmailError] = useState<string>()
   const [passwordError, setPasswordError] = useState<string>()
   const [formError, setFormError] = useState<string>()
   const [busy, setBusy] = useState(false)
+
+  // Already signed in, such as after the reset flow confirmed a code. The busy check keeps this
+  // from flashing during a successful sign-in, which navigates back on its own.
+  const alreadySignedIn = isReady && user !== null && !isAnonymous && !busy
 
   async function submit() {
     if (busy) {
@@ -46,6 +52,20 @@ export default function SignInScreen() {
       setFormError(authErrorMessage(error))
       setBusy(false)
     }
+  }
+
+  if (alreadySignedIn) {
+    return (
+      <KeyboardAwareScrollView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+        contentContainerStyle={styles.content}
+      >
+        <Text style={[styles.message, { color: colors.text }]}>
+          You’re already signed in.
+        </Text>
+        <AuthButton label="Done" onPress={() => router.back()} />
+      </KeyboardAwareScrollView>
+    )
   }
 
   return (
@@ -119,5 +139,11 @@ const styles = StyleSheet.create({
   formError: {
     fontFamily: fontFamily.body,
     fontSize: 15,
+  },
+  message: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+    lineHeight: 22,
+    marginBottom: 16,
   },
 })

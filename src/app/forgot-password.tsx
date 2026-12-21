@@ -11,7 +11,7 @@ import {
   verifyPasswordResetCode,
 } from '../lib/auth'
 import { resendLabel, useResendCooldown } from '../hooks/use-resend-cooldown'
-import { authErrorMessage } from '../lib/auth-errors'
+import { authErrorCode, authErrorMessage } from '../lib/auth-errors'
 import {
   isValidCode,
   isValidEmail,
@@ -122,12 +122,6 @@ export default function ForgotPasswordScreen() {
     }
   }
 
-  function useDifferentEmail() {
-    clearErrors()
-    setCode('')
-    setStep('email')
-  }
-
   // Step 3: set the new password, then close the reset screens and go back to the search landing.
   async function submitPassword() {
     if (busy) {
@@ -150,6 +144,12 @@ export default function ForgotPasswordScreen() {
       showAppToast("Password updated. You're signed in.", 'success')
       router.dismissAll()
     } catch (error) {
+      // Choosing the password the account already has still leaves the user signed in, so it counts as done.
+      if (authErrorCode(error) === 'same_password') {
+        showAppToast("You're signed in.", 'success')
+        router.dismissAll()
+        return
+      }
       showFormError(error)
       setBusy(false)
     }
@@ -214,12 +214,6 @@ export default function ForgotPasswordScreen() {
                 onPress={resendCode}
                 disabled={busy || resendCooldown.secondsLeft > 0}
                 dimWhenDisabled={false}
-              />
-              <AuthButton
-                label="Use a different email"
-                variant="secondary"
-                onPress={useDifferentEmail}
-                disabled={busy}
               />
             </>
           ) : null}
