@@ -16,6 +16,8 @@ Schema changes live in `supabase/migrations/` as SQL files, not in the dashboard
 - Don't create tables, policies, or buckets in the dashboard. Dashboard edits drift from the files and can't be reproduced.
 - Name files `<YYYYMMDDHHMMSS>_<short_description>.sql` with a timestamp later than every existing migration.
 - Only the developer runs `db push`. Agent sessions write the migration file and stop there.
+- Every new table needs a `grant` to the role that uses it (for example, `grant select, insert, update on public.<table> to authenticated;`). RLS policies only filter rows. Without a grant, Postgres rejects the query with `42501 permission denied`, even when the policies allow it.
+- Check existing migrations for the grant pattern before writing a new one. For example, `20261219120000_search_usage.sql` grants execute on a function to `authenticated`.
 
 ### One-time setup
 
