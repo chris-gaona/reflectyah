@@ -3,5 +3,6 @@
   "editor.defaultFormatter": "esbenp.prettier-vscode",
   "json.schemaDownload.trustedDomains": {
     "https://supabase.com/schemas/": true
-  }
+  },
+  "cSpell.words": ["Pressable"]
 }
