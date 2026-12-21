@@ -1,15 +1,24 @@
+import * as Sentry from '@sentry/react-native'
+import { Image } from 'expo-image'
+
 import { supabase } from './supabase'
 
 // Profile photos. The bucket is private, so every read goes through a signed URL.
 // Object layout and row rules are set in supabase/migrations/20261220130000_avatars.sql.
+// The blurhash column is added in supabase/migrations/20261221120000_avatar_blurhash.sql.
 
 const AVATAR_BUCKET = 'avatars'
 
 // One hour. The hook re-signs before this runs out.
 export const AVATAR_URL_TTL_SECONDS = 60 * 60
 
+// Blurhash detail: 4 across and 3 down. Small enough to store, detailed enough to hint at the photo.
+const AVATAR_BLURHASH_COMPONENTS: [number, number] = [4, 3]
+
 export type AvatarProfile = {
   avatarPath: string | null
+  // Null when the photo has no placeholder hash (for example, one saved before hashing existed).
+  avatarBlurhash: string | null
   updatedAt: string
 }
 
@@ -48,7 +57,7 @@ export async function fetchAvatarProfile(
 ): Promise<AvatarProfile | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('avatar_path, updated_at')
+    .select('avatar_path, avatar_blurhash, updated_at')
     .eq('id', userId)
     .maybeSingle()
 
@@ -58,7 +67,27 @@ export async function fetchAvatarProfile(
   if (!data) {
     return null
   }
-  return { avatarPath: data.avatar_path, updatedAt: data.updated_at }
+  return {
+    avatarPath: data.avatar_path,
+    avatarBlurhash: data.avatar_blurhash,
+    updatedAt: data.updated_at,
+  }
+}
+
+// Computes the placeholder hash on the device from the cropped photo's file URI.
+// It is optional: if hashing fails, the photo still uploads and the placeholder is skipped.
+export async function generateAvatarBlurhash(
+  fileUri: string,
+): Promise<string | null> {
+  try {
+    return await Image.generateBlurhashAsync(
+      fileUri,
+      AVATAR_BLURHASH_COMPONENTS,
+    )
+  } catch (error) {
+    Sentry.captureException(error, { tags: { feature: 'avatar-blurhash' } })
+    return null
+  }
 }
 
 export async function createAvatarSignedUrl(path: string): Promise<string> {
@@ -72,11 +101,12 @@ export async function createAvatarSignedUrl(path: string): Promise<string> {
   return data.signedUrl
 }
 
-// Uploads a 512 px JPEG (base64) and points the profile at it. The object goes up
-// first, so the profile never points at a file that doesn't exist.
+// Uploads a 512 px JPEG (base64) and points the profile at it, with its placeholder hash.
+// The object goes up first, so the profile never points at a file that doesn't exist.
 export async function uploadAvatar(
   userId: string,
   jpegBase64: string,
+  blurhash: string | null,
 ): Promise<AvatarProfile> {
   const path = avatarPathFor(userId)
 
@@ -92,7 +122,10 @@ export async function uploadAvatar(
 
   const { data, error } = await supabase
     .from('profiles')
-    .upsert({ id: userId, avatar_path: path }, { onConflict: 'id' })
+    .upsert(
+      { id: userId, avatar_path: path, avatar_blurhash: blurhash },
+      { onConflict: 'id' },
+    )
     .select('updated_at')
     .single()
   if (error) {
@@ -100,7 +133,11 @@ export async function uploadAvatar(
   }
 
   notifyAvatarChanged()
-  return { avatarPath: path, updatedAt: data.updated_at }
+  return {
+    avatarPath: path,
+    avatarBlurhash: blurhash,
+    updatedAt: data.updated_at,
+  }
 }
 
 // Clears the profile pointer first, then deletes the object. If the object delete
@@ -108,7 +145,7 @@ export async function uploadAvatar(
 export async function removeAvatar(userId: string): Promise<void> {
   const { error } = await supabase
     .from('profiles')
-    .update({ avatar_path: null })
+    .update({ avatar_path: null, avatar_blurhash: null })
     .eq('id', userId)
   if (error) {
     throw error

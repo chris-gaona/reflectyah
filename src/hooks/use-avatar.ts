@@ -15,24 +15,26 @@ const RESIGN_AFTER_MS = (AVATAR_URL_TTL_SECONDS - 5 * 60) * 1000
 // Stops a persistent image failure from re-signing in a loop.
 const MIN_REFRESH_INTERVAL_MS = 10 * 1000
 
-type AvatarState = {
+export type AvatarState = {
+  // Signed URL with a version suffix. Changes on every re-sign.
   url: string | null
+  // Placeholder hash shown while the image loads.
+  blurhash: string | null
+  // Stable across re-signs, so the image cache keeps the photo. Changes only when the photo changes.
+  cacheKey: string | null
 }
 
-// Signed-out and anonymous users have no avatar.
-const NO_AVATAR: AvatarState = { url: null }
+const EMPTY_AVATAR: AvatarState = { url: null, blurhash: null, cacheKey: null }
 
 function noop() {}
 
 // Loads the signed-in user's avatar. Pass null for anonymous or signed-out users.
-// `url` is a signed URL with a version suffix, so a new photo is not served from cache.
-// It is null when the user has no photo, while loading, or if loading failed.
+// It is empty (all fields null) when the user has no photo, while loading, or if loading failed.
 // Call `refresh` when the image fails to load, so the URL is signed again.
-export function useAvatar(userId: string | null | undefined): {
-  url: string | null
+export function useAvatar(userId: string | null | undefined): AvatarState & {
   refresh: () => void
 } {
-  const [state, setState] = useState<AvatarState>(NO_AVATAR)
+  const [state, setState] = useState<AvatarState>(EMPTY_AVATAR)
   // Bumped on every avatar change or re-sign, so the effect below runs again.
   const [revision, setRevision] = useState(0)
   const lastRefreshAt = useRef(0)
@@ -80,7 +82,7 @@ export function useAvatar(userId: string | null | undefined): {
           return
         }
         if (profile?.avatarPath == null) {
-          setState({ url: null })
+          setState(EMPTY_AVATAR)
           return
         }
         const signed = await createAvatarSignedUrl(profile.avatarPath)
@@ -89,7 +91,11 @@ export function useAvatar(userId: string | null | undefined): {
         }
         const separator = signed.includes('?') ? '&' : '?'
         const versioned = `${signed}${separator}v=${encodeURIComponent(profile.updatedAt)}`
-        setState({ url: versioned })
+        setState({
+          url: versioned,
+          blurhash: profile.avatarBlurhash,
+          cacheKey: `avatar:${profile.avatarPath}:${profile.updatedAt}`,
+        })
 
         resignTimer = setTimeout(() => {
           setRevision(value => value + 1)
@@ -100,7 +106,7 @@ export function useAvatar(userId: string | null | undefined): {
         }
         // Show the default icon rather than a broken image.
         Sentry.captureException(error, { tags: { feature: 'avatar-load' } })
-        setState({ url: null })
+        setState(EMPTY_AVATAR)
       }
     }
 
@@ -116,7 +122,7 @@ export function useAvatar(userId: string | null | undefined): {
 
   // Answer "no user" during render, not in an effect, so a signed-out user never sees a stale URL.
   if (userId == null) {
-    return { url: NO_AVATAR.url, refresh: noop }
+    return { ...EMPTY_AVATAR, refresh: noop }
   }
-  return { url: state.url, refresh }
+  return { ...state, refresh }
 }

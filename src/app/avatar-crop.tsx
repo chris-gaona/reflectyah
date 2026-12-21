@@ -20,7 +20,7 @@ import {
 import { useAppToast } from '../components/app-toast-provider'
 import { useAuth } from '../hooks/use-auth'
 import { AVATAR_OUTPUT_SIZE } from '../lib/avatar-crop'
-import { uploadAvatar } from '../lib/avatar'
+import { generateAvatarBlurhash, uploadAvatar } from '../lib/avatar'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -111,7 +111,11 @@ export default function AvatarCropScreen() {
         throw new Error('Image encoding returned no data')
       }
 
-      await uploadAvatar(user.id, output.base64)
+      // Hashed from the file we are about to upload, so the placeholder matches the photo.
+      const blurhash = output.uri
+        ? await generateAvatarBlurhash(output.uri)
+        : null
+      await uploadAvatar(user.id, output.base64, blurhash)
       showAppToast('Profile photo updated.', 'neutral')
       router.back()
     } catch (error) {
@@ -166,23 +170,34 @@ export default function AvatarCropScreen() {
           </View>
         ) : null}
 
+        {/* Floats over the top of the screen instead of joining the column, so the cropper doesn't move when an error appears. */}
+        {message !== undefined ? (
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={[
+              styles.messageBanner,
+              { color: colors.dangerText, backgroundColor: colors.background },
+            ]}
+          >
+            {message}
+          </Text>
+        ) : null}
+
+        {/* Covers the screen instead of joining the column, so the cropper doesn't move when saving starts. */}
         {phase === 'saving' ? (
-          <View style={styles.status} accessibilityLiveRegion="polite">
+          <View
+            style={[
+              styles.savingOverlay,
+              { backgroundColor: colors.background },
+            ]}
+            accessibilityLiveRegion="polite"
+          >
             <ActivityIndicator color={colors.text} />
             <Text style={[styles.statusText, { color: colors.textMuted }]}>
               Saving photo
             </Text>
           </View>
-        ) : null}
-
-        {message !== undefined ? (
-          <Text
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-            style={[styles.message, { color: colors.dangerText }]}
-          >
-            {message}
-          </Text>
         ) : null}
       </View>
     </>
@@ -212,11 +227,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  savingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
   statusText: {
     fontFamily: fontFamily.body,
     fontSize: 16,
   },
-  message: {
+  // Absolutely positioned, so it doesn't push the cropper. The height grows with the text, so text scaling still fits.
+  messageBanner: {
+    position: 'absolute',
+    top: SCREEN_MARGIN,
+    left: SCREEN_MARGIN,
+    right: SCREEN_MARGIN,
+    paddingVertical: 8,
     fontFamily: fontFamily.body,
     fontSize: 16,
     lineHeight: 22,

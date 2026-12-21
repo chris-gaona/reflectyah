@@ -290,7 +290,12 @@ export default function SearchScreen() {
             ]}
           >
             {/* Same 32 dp as the icon it replaces, so the header keeps its size. */}
-            <AvatarImage url={avatar.url} size={32} color={colors.text} />
+            <AvatarImage
+              avatar={avatar}
+              onError={avatar.refresh}
+              size={32}
+              color={colors.text}
+            />
           </Pressable>
         </View>
       </Animated.View>
