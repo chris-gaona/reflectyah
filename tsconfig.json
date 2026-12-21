@@ -13,5 +13,9 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ],
-  "exclude": ["node_modules", "supabase/functions/bible-search/index.ts"]
+  "exclude": [
+    "node_modules",
+    "supabase/functions/bible-search/index.ts",
+    "supabase/functions/delete-account/index.ts"
+  ]
 }

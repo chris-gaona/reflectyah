@@ -114,6 +114,17 @@ export async function signInWithEmail(email: string, password: string) {
   return data
 }
 
+// Deletes the signed-in account on the server. Only the server can remove the auth user,
+// so this calls the delete-account function. The local session is cleared only after the
+// server confirms, so a failed delete leaves the user signed in.
+export async function deleteAccount() {
+  const { error } = await supabase.functions.invoke('delete-account')
+  if (error) {
+    throw error
+  }
+  await supabase.auth.signOut({ scope: 'local' })
+}
+
 // Local sign-out only: clears this device's session and leaves other devices
 // signed in. Anonymous users cannot sign out, because they have no account
 // to return to. Once a real user signs out, ensureSession creates a new

@@ -1,0 +1,37 @@
+// Request handling for delete-account. No Deno APIs and no network code here:
+// the entry point passes in the real Supabase clients, and tests pass in fakes.
+// Order of work: method check, token check, look up the caller, delete the caller.
+
+export type DeleteAccountDeps = {
+  // Returns the user ID for a session token, or null if the token isn't a valid session.
+  userIdForToken: (token: string) => Promise<string | null>
+  // Deletes that auth user. Related rows such as search_usage cascade on delete.
+  deleteUser: (userId: string) => Promise<void>
+}
+
+export type DeleteAccountResponse =
+  | { status: 200; body: { deleted: true } }
+  | { status: 401 | 405; body: { error: string } }
+
+// Only the caller's own account is deleted: the ID comes from their verified token, never from the request body.
+export async function handleDeleteAccount(
+  input: { method: string; authHeader: string | null },
+  deps: DeleteAccountDeps,
+): Promise<DeleteAccountResponse> {
+  if (input.method !== 'POST') {
+    return { status: 405, body: { error: 'method_not_allowed' } }
+  }
+
+  const token = input.authHeader?.replace(/^Bearer\s+/i, '') ?? ''
+  if (token.length === 0) {
+    return { status: 401, body: { error: 'unauthorized' } }
+  }
+
+  const userId = await deps.userIdForToken(token)
+  if (userId === null) {
+    return { status: 401, body: { error: 'unauthorized' } }
+  }
+
+  await deps.deleteUser(userId)
+  return { status: 200, body: { deleted: true } }
+}
