@@ -6,13 +6,20 @@ import { Alert, ScrollView, StyleSheet, Text } from 'react-native'
 import { useAppToast } from '../components/app-toast-provider'
 import { SettingsGroup, SettingsRow } from '../components/settings-group'
 import { useAuth } from '../hooks/use-auth'
+import { useAvatar } from '../hooks/use-avatar'
+import { removeAvatar } from '../lib/avatar'
+import {
+  chooseAvatarPhoto,
+  takeAvatarPhoto,
+  type PickedPhoto,
+} from '../lib/avatar-picker'
 import { deleteAccount, signOut, signOutEverywhere } from '../lib/auth'
 import { authErrorMessage } from '../lib/auth-errors'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
 // Which action is running. Every row is disabled until it finishes, so only one runs at a time.
-type PendingAction = 'signOut' | 'signOutAll' | 'delete'
+type PendingAction = 'signOut' | 'signOutAll' | 'delete' | 'removePhoto'
 
 export default function AccountScreen() {
   const colors = useThemeColors()
@@ -28,6 +35,41 @@ export default function AccountScreen() {
   const showSignedIn = signedIn || leaving !== undefined
   const version = Constants.expoConfig?.version ?? 'Unknown'
   const isBusy = pending !== undefined
+  const avatar = useAvatar(signedIn ? (user?.id ?? null) : null)
+
+  // Opens the cropper with the chosen photo. Cancelling a picker does nothing.
+  async function openCropper(pick: () => Promise<PickedPhoto | null>) {
+    if (isBusy) {
+      return
+    }
+    setMessage(undefined)
+    try {
+      const photo = await pick()
+      if (photo !== null) {
+        router.push({ pathname: '/avatar-crop', params: { uri: photo.uri } })
+      }
+    } catch {
+      setMessage("We couldn't open the camera or photo library. Try again.")
+    }
+  }
+
+  async function handleRemovePhoto() {
+    if (isBusy || !signedIn || !user) {
+      return
+    }
+    setMessage(undefined)
+    setPending('removePhoto')
+    try {
+      await removeAvatar(user.id)
+      showAppToast('Profile photo removed.', 'neutral')
+    } catch {
+      setMessage(
+        "We couldn't remove your photo. Check your connection and try again.",
+      )
+    } finally {
+      setPending(undefined)
+    }
+  }
 
   async function handleSignOut() {
     if (isBusy) {
@@ -129,6 +171,37 @@ export default function AccountScreen() {
       >
         {showSignedIn ? (
           <>
+            <SettingsGroup
+              title="Profile photo"
+              footer="Only you can see your photo. It shows in the header."
+            >
+              <SettingsRow
+                title="Take photo"
+                icon="camera-outline"
+                disabled={isBusy}
+                onPress={() => void openCropper(takeAvatarPhoto)}
+                accessibilityHint="Opens the camera to take a new profile photo, then lets you crop it"
+              />
+              <SettingsRow
+                title="Choose from library"
+                icon="images-outline"
+                disabled={isBusy}
+                onPress={() => void openCropper(chooseAvatarPhoto)}
+                accessibilityHint="Opens your photos to pick a profile photo, then lets you crop it"
+              />
+              {avatar.url !== null ? (
+                <SettingsRow
+                  title="Remove photo"
+                  icon="trash-outline"
+                  destructive
+                  busy={pending === 'removePhoto'}
+                  disabled={isBusy}
+                  onPress={handleRemovePhoto}
+                  accessibilityHint="Removes your profile photo"
+                />
+              ) : null}
+            </SettingsGroup>
+
             <SettingsGroup title="Signed in">
               <SettingsRow
                 title="Email"
