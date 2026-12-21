@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
+import { getNetworkStateAsync } from 'expo-network'
 
 import {
   AVATAR_URL_TTL_SECONDS,
@@ -15,6 +16,9 @@ const RESIGN_AFTER_MS = (AVATAR_URL_TTL_SECONDS - 5 * 60) * 1000
 // Stops a persistent image failure from re-signing in a loop.
 const MIN_REFRESH_INTERVAL_MS = 10 * 1000
 
+// Prefix for the saved avatar in the expo-sqlite localStorage shim, one key per user.
+const STORAGE_PREFIX = 'avatar-cache:'
+
 export type AvatarState = {
   // Signed URL with a version suffix. Changes on every re-sign.
   url: string | null
@@ -26,14 +30,57 @@ export type AvatarState = {
 
 const EMPTY_AVATAR: AvatarState = { url: null, blurhash: null, cacheKey: null }
 
-// The last avatar loaded per user, kept in memory only. Remounting the account screen shows it at
-// once while the profile loads again. A stale URL is harmless: the image error path signs it again.
+// The last avatar loaded per user. It is kept in memory and saved locally, so the photo shows
+// at once on the account screen, including offline after a cold start. A stale URL is harmless:
+// the image uses its cache key, and the image error path signs the URL again.
 const avatarCache = new Map<string, AvatarState>()
+
+function readSavedAvatar(userId: string): AvatarState | undefined {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFIX + userId)
+    return raw ? (JSON.parse(raw) as AvatarState) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function getCachedAvatar(userId: string): AvatarState | undefined {
+  return avatarCache.get(userId) ?? readSavedAvatar(userId)
+}
+
+function saveAvatar(userId: string, avatar: AvatarState) {
+  avatarCache.set(userId, avatar)
+  try {
+    localStorage.setItem(STORAGE_PREFIX + userId, JSON.stringify(avatar))
+  } catch {
+    // Saving is best effort. The photo still shows for this session.
+  }
+}
+
+// Call when the user signs out or deletes the account, so their photo isn't left on a shared device.
+export function forgetAvatar(userId: string) {
+  avatarCache.delete(userId)
+  try {
+    localStorage.removeItem(STORAGE_PREFIX + userId)
+  } catch {
+    // Nothing to remove if storage is unavailable.
+  }
+}
+
+async function isOffline(): Promise<boolean> {
+  try {
+    const state = await getNetworkStateAsync()
+    return state.isConnected === false || state.isInternetReachable === false
+  } catch {
+    return false
+  }
+}
 
 function noop() {}
 
 // Loads the signed-in user's avatar. Pass null for anonymous or signed-out users.
-// It is empty (all fields null) when the user has no photo, while loading, or if loading failed.
+// It is empty (all fields null) when the user has no photo, while loading, or if loading failed
+// and nothing was saved earlier.
 // Call `refresh` when the image fails to load, so the URL is signed again.
 export function useAvatar(userId: string | null | undefined): AvatarState & {
   refresh: () => void
@@ -90,7 +137,7 @@ export function useAvatar(userId: string | null | undefined): AvatarState & {
           return
         }
         if (profile?.avatarPath == null) {
-          avatarCache.set(userId as string, EMPTY_AVATAR)
+          saveAvatar(userId as string, EMPTY_AVATAR)
           setLoaded({ userId: userId as string, avatar: EMPTY_AVATAR })
           return
         }
@@ -105,7 +152,7 @@ export function useAvatar(userId: string | null | undefined): AvatarState & {
           blurhash: profile.avatarBlurhash,
           cacheKey: `avatar:${profile.avatarPath}:${profile.updatedAt}`,
         }
-        avatarCache.set(userId as string, avatar)
+        saveAvatar(userId as string, avatar)
         setLoaded({ userId: userId as string, avatar })
 
         resignTimer = setTimeout(() => {
@@ -115,9 +162,12 @@ export function useAvatar(userId: string | null | undefined): AvatarState & {
         if (!active) {
           return
         }
-        Sentry.captureException(error, { tags: { feature: 'avatar-load' } })
+        // Offline errors are expected and would only add noise to Sentry.
+        if (!(await isOffline())) {
+          Sentry.captureException(error, { tags: { feature: 'avatar-load' } })
+        }
         // Offline or a failed request: keep the photo we already have, so it doesn't vanish.
-        if (avatarCache.has(userId as string)) {
+        if (getCachedAvatar(userId as string) !== undefined) {
           return
         }
         // Nothing to fall back to: show the default icon rather than a broken image.
@@ -142,6 +192,6 @@ export function useAvatar(userId: string | null | undefined): AvatarState & {
   const avatar =
     loaded?.userId === userId
       ? loaded.avatar
-      : (avatarCache.get(userId) ?? EMPTY_AVATAR)
+      : (getCachedAvatar(userId) ?? EMPTY_AVATAR)
   return { ...avatar, refresh }
 }

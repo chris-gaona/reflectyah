@@ -16,7 +16,7 @@ import { AvatarImage } from '../components/avatar-image'
 import { AvatarOptionsSheet } from '../components/avatar-options-sheet'
 import { SettingsGroup, SettingsRow } from '../components/settings-group'
 import { useAuth } from '../hooks/use-auth'
-import { useAvatar, type AvatarState } from '../hooks/use-avatar'
+import { forgetAvatar, useAvatar, type AvatarState } from '../hooks/use-avatar'
 import { removeAvatar } from '../lib/avatar'
 import {
   chooseAvatarPhoto,
@@ -106,6 +106,9 @@ export default function AccountScreen() {
     beginLeaving(user?.email ?? 'Your account')
     try {
       await signOut()
+      if (user) {
+        forgetAvatar(user.id)
+      }
       showAppToast("You're signed out on this device.", 'neutral')
       // Back to the search landing screen, which works signed out (it uses an anonymous session).
       router.replace('/')
@@ -126,6 +129,9 @@ export default function AccountScreen() {
     beginLeaving(user?.email ?? 'Your account')
     try {
       await signOutEverywhere()
+      if (user) {
+        forgetAvatar(user.id)
+      }
       showAppToast('You’re signed out on all devices.', 'neutral')
       router.replace('/')
     } catch (error) {
@@ -145,6 +151,9 @@ export default function AccountScreen() {
     beginLeaving(user?.email ?? 'Your account')
     try {
       await deleteAccount()
+      if (user) {
+        forgetAvatar(user.id)
+      }
       showAppToast('Your account was deleted.', 'neutral')
       router.replace('/')
     } catch {
