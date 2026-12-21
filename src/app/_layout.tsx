@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react-native'
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import * as ScreenOrientation from 'expo-screen-orientation'
@@ -9,10 +10,11 @@ import { AccountSheetProvider } from '../components/account-sheet-provider'
 import { AppToastProvider } from '../components/app-toast-provider'
 import { DoneButton } from '../components/done-button'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
+import '../lib/sentry'
 import { darkColors } from '../theme/colors'
 import { appFonts, fontFamily } from '../theme/typography'
 
-export default function RootLayout() {
+function RootLayout() {
   useSupabaseAutoRefresh()
 
   // Portrait everywhere by default. Camera and video screens unlock landscape themselves and call unlockAsync on exit.
@@ -91,3 +93,5 @@ export default function RootLayout() {
     </KeyboardProvider>
   )
 }
+
+export default Sentry.wrap(RootLayout)
