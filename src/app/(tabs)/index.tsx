@@ -26,7 +26,10 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { AvatarImage } from '../../components/avatar-image'
 import { DecorativeCircles } from '../../components/decorative-circles'
+import { useAuth } from '../../hooks/use-auth'
+import { useAvatar } from '../../hooks/use-avatar'
 import { ensureSession } from '../../lib/auth'
 import { searchBible, type SearchOutcome } from '../../lib/bible-search'
 import { OfflineBanner } from '../../components/offline-banner'
@@ -98,6 +101,11 @@ export default function SearchScreen() {
   })
 
   const isOnline = useIsOnline()
+  // Only signed-in accounts have a photo. Anonymous and signed-out users get the default icon.
+  const { isReady: isAuthReady, user, isAnonymous } = useAuth()
+  const avatar = useAvatar(
+    isAuthReady && !isAnonymous ? (user?.id ?? null) : null,
+  )
   const toast = useToast()
   const { show: showToast } = toast
   const { cancel: cancelVoice } = voice
@@ -270,18 +278,19 @@ export default function SearchScreen() {
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Account and sign in"
+            accessibilityLabel={
+              avatar.url !== null
+                ? 'Account, profile photo'
+                : 'Account and sign in'
+            }
             onPress={handleAccountPress}
             style={({ pressed }) => [
               styles.accountButton,
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Ionicons
-              name="person-circle-outline"
-              size={32}
-              color={colors.text}
-            />
+            {/* Same 32 dp as the icon it replaces, so the header keeps its size. */}
+            <AvatarImage url={avatar.url} size={32} color={colors.text} />
           </Pressable>
         </View>
       </Animated.View>
