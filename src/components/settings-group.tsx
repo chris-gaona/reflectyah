@@ -1,0 +1,177 @@
+import { Ionicons } from '@expo/vector-icons'
+import { Children, Fragment, type ComponentProps, type ReactNode } from 'react'
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
+
+import { fontFamily } from '../theme/typography'
+import { useThemeColors } from '../theme/use-theme-colors'
+
+type IconName = ComponentProps<typeof Ionicons>['name']
+
+type SettingsGroupProps = {
+  title?: string
+  footer?: string
+  children: ReactNode
+}
+
+// A rounded card of rows with an optional heading above and a short explanation below.
+// The explanation uses small, muted text so it reads as help, not as a row.
+export function SettingsGroup({ title, footer, children }: SettingsGroupProps) {
+  const colors = useThemeColors()
+  const rows = Children.toArray(children)
+
+  return (
+    <View style={styles.group}>
+      {title !== undefined ? (
+        <Text
+          accessibilityRole="header"
+          style={[styles.groupTitle, { color: colors.textMuted }]}
+        >
+          {title}
+        </Text>
+      ) : null}
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        {rows.map((row, index) => (
+          <Fragment key={index}>
+            {index > 0 ? (
+              <View
+                style={[styles.separator, { backgroundColor: colors.border }]}
+              />
+            ) : null}
+            {row}
+          </Fragment>
+        ))}
+      </View>
+      {footer !== undefined ? (
+        <Text style={[styles.footer, { color: colors.textMuted }]}>
+          {footer}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+type SettingsRowProps = {
+  title: string
+  icon: IconName
+  // Shown on the right, such as the signed-in email or the app version.
+  value?: string
+  onPress?: () => void
+  destructive?: boolean
+  // Shows a spinner in place of the icon's row end and blocks taps while an action runs.
+  busy?: boolean
+  disabled?: boolean
+  accessibilityHint?: string
+}
+
+// One row, at least 48 dp tall. With onPress it is a button; without it, it is plain text.
+export function SettingsRow({
+  title,
+  icon,
+  value,
+  onPress,
+  destructive = false,
+  busy = false,
+  disabled = false,
+  accessibilityHint,
+}: SettingsRowProps) {
+  const colors = useThemeColors()
+  const tint = destructive ? colors.dangerText : colors.text
+  const isInteractive = onPress !== undefined
+  const isDisabled = disabled || busy
+
+  const content = (
+    <>
+      <Ionicons name={icon} size={22} color={tint} />
+      <Text style={[styles.rowTitle, { color: tint }]}>{title}</Text>
+      {value !== undefined ? (
+        <Text style={[styles.rowValue, { color: colors.textMuted }]}>
+          {value}
+        </Text>
+      ) : null}
+      {busy ? <ActivityIndicator color={tint} /> : null}
+    </>
+  )
+
+  if (!isInteractive) {
+    return (
+      <View
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={value !== undefined ? `${title}, ${value}` : title}
+        style={styles.row}
+      >
+        {content}
+      </View>
+    )
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: isDisabled, busy }}
+      disabled={isDisabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
+    >
+      {content}
+    </Pressable>
+  )
+}
+
+const styles = StyleSheet.create({
+  group: {
+    gap: 8,
+  },
+  groupTitle: {
+    fontFamily: fontFamily.title,
+    fontSize: 14,
+    paddingHorizontal: 4,
+  },
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 50,
+  },
+  row: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  rowTitle: {
+    flex: 1,
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+  },
+  rowValue: {
+    flexShrink: 1,
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    textAlign: 'right',
+  },
+  footer: {
+    fontFamily: fontFamily.body,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 4,
+  },
+})

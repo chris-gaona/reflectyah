@@ -54,7 +54,7 @@ export function RemainingSearchesPill({
         accessibilityLiveRegion="polite"
         style={[
           styles.startText,
-          { color: isOut ? colors.danger : colors.textMuted },
+          { color: isOut ? colors.dangerText : colors.textMuted },
         ]}
       >
         {message}

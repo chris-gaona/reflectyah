@@ -78,7 +78,7 @@ export const AuthField = forwardRef<TextInputInstance, AuthFieldProps>(
             {
               color: colors.text,
               backgroundColor: colors.surface,
-              borderColor: hasError ? colors.danger : colors.border,
+              borderColor: hasError ? colors.dangerText : colors.border,
             },
           ]}
           placeholderTextColor={colors.textMuted}
@@ -87,7 +87,7 @@ export const AuthField = forwardRef<TextInputInstance, AuthFieldProps>(
           <Text
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            style={[styles.error, { color: colors.danger }]}
+            style={[styles.error, { color: colors.dangerText }]}
           >
             {error}
           </Text>

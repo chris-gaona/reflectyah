@@ -100,7 +100,7 @@ export default function SignInScreen() {
           <Text
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            style={[styles.formError, { color: colors.danger }]}
+            style={[styles.formError, { color: colors.dangerText }]}
           >
             {formError}
           </Text>

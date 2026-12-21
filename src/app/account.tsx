@@ -1,20 +1,18 @@
+import Constants from 'expo-constants'
 import { router, Stack } from 'expo-router'
 import { useState } from 'react'
-import { Alert, StyleSheet, Text, View } from 'react-native'
+import { Alert, ScrollView, StyleSheet, Text } from 'react-native'
 
 import { useAppToast } from '../components/app-toast-provider'
-import { AuthButton } from '../components/auth-form'
-import { ComingSoon } from '../components/coming-soon'
+import { SettingsGroup, SettingsRow } from '../components/settings-group'
 import { useAuth } from '../hooks/use-auth'
-import { deleteAccount, signOut } from '../lib/auth'
+import { deleteAccount, signOut, signOutEverywhere } from '../lib/auth'
 import { authErrorMessage } from '../lib/auth-errors'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
-// Signed-out users reach this screen only through the account sheet's fallback,
-// so it stays the original placeholder for them. Signed-in users get sign out here.
-// Which action is running. Only that button shows a spinner; both stay disabled until it finishes.
-type PendingAction = 'signOut' | 'delete'
+// Which action is running. Every row is disabled until it finishes, so only one runs at a time.
+type PendingAction = 'signOut' | 'signOutAll' | 'delete'
 
 export default function AccountScreen() {
   const colors = useThemeColors()
@@ -24,9 +22,11 @@ export default function AccountScreen() {
   const showAppToast = useAppToast()
 
   const signedIn = isReady && user !== null && !isAnonymous
+  const version = Constants.expoConfig?.version ?? 'Unknown'
+  const isBusy = pending !== undefined
 
   async function handleSignOut() {
-    if (pending !== undefined) {
+    if (isBusy) {
       return
     }
     setMessage(undefined)
@@ -43,8 +43,25 @@ export default function AccountScreen() {
     }
   }
 
+  async function handleSignOutEverywhere() {
+    if (isBusy) {
+      return
+    }
+    setMessage(undefined)
+    setPending('signOutAll')
+    try {
+      await signOutEverywhere()
+      showAppToast('You’re signed out on all devices.', 'neutral')
+      router.replace('/')
+    } catch (error) {
+      setMessage(authErrorMessage(error))
+    } finally {
+      setPending(undefined)
+    }
+  }
+
   async function handleDeleteAccount() {
-    if (pending !== undefined) {
+    if (isBusy) {
       return
     }
     setMessage(undefined)
@@ -62,7 +79,22 @@ export default function AccountScreen() {
     }
   }
 
-  // A native alert so the destructive step is explicit and read by screen readers.
+  // Native alerts so destructive steps are explicit and read by screen readers.
+  function confirmSignOutEverywhere() {
+    Alert.alert(
+      'Sign out everywhere?',
+      'You’ll be signed out on every device, including this one.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign out everywhere',
+          style: 'destructive',
+          onPress: handleSignOutEverywhere,
+        },
+      ],
+    )
+  }
+
   function confirmDeleteAccount() {
     Alert.alert(
       'Delete your account?',
@@ -78,51 +110,126 @@ export default function AccountScreen() {
     )
   }
 
-  if (!signedIn) {
-    return (
-      <>
-        <Stack.Screen options={{ title: 'Account' }} />
-        <ComingSoon message="Sign in and sync settings are coming soon." />
-      </>
-    )
-  }
-
   return (
     <>
       <Stack.Screen options={{ title: 'Account' }} />
-      <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        <Text
-          accessibilityRole="text"
-          style={[styles.body, { color: colors.text }]}
-        >
-          {`Signed in as ${user?.email ?? 'your account'}.`}
-        </Text>
-        <AuthButton
-          label="Sign out"
-          variant="secondary"
-          onPress={handleSignOut}
-          busy={pending === 'signOut'}
-          disabled={pending !== undefined}
-          accessibilityHint="Signs you out on this device only"
-        />
-        <AuthButton
-          label="Delete account"
-          variant="secondary"
-          onPress={confirmDeleteAccount}
-          busy={pending === 'delete'}
-          disabled={pending !== undefined}
-          accessibilityHint="Permanently deletes your account after you confirm"
-        />
+      <ScrollView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+        contentContainerStyle={styles.content}
+      >
+        {signedIn ? (
+          <>
+            <SettingsGroup title="Signed in">
+              <SettingsRow
+                title="Email"
+                icon="mail-outline"
+                value={user?.email ?? 'Your account'}
+              />
+              <SettingsRow
+                title="Change email"
+                icon="mail-outline"
+                disabled={isBusy}
+                onPress={() => router.push('/change-email')}
+                accessibilityHint="Sends a code to a new address to confirm the change"
+              />
+              <SettingsRow
+                title="Change password"
+                icon="key-outline"
+                disabled={isBusy}
+                onPress={() => router.push('/change-password')}
+                accessibilityHint="Sets a new password for this account"
+              />
+            </SettingsGroup>
+
+            <SettingsGroup
+              title="Sessions"
+              footer="Sign out only affects this device. Sign out everywhere also signs you out on your other devices."
+            >
+              <SettingsRow
+                title="Sign out"
+                icon="log-out-outline"
+                busy={pending === 'signOut'}
+                disabled={isBusy}
+                onPress={handleSignOut}
+                accessibilityHint="Signs you out on this device only"
+              />
+              <SettingsRow
+                title="Sign out everywhere"
+                icon="globe-outline"
+                busy={pending === 'signOutAll'}
+                disabled={isBusy}
+                onPress={confirmSignOutEverywhere}
+                accessibilityHint="Signs you out on every device after you confirm"
+              />
+            </SettingsGroup>
+
+            <SettingsGroup
+              title="Danger zone"
+              footer="Deleting removes your account and search history. This can’t be undone."
+            >
+              <SettingsRow
+                title="Delete account"
+                icon="trash-outline"
+                destructive
+                busy={pending === 'delete'}
+                disabled={isBusy}
+                onPress={confirmDeleteAccount}
+                accessibilityHint="Permanently deletes your account after you confirm"
+              />
+            </SettingsGroup>
+          </>
+        ) : (
+          <SettingsGroup
+            title="Account"
+            footer="Searching works without an account. Sign in to sync your testimonies and prayer requests."
+          >
+            <SettingsRow
+              title="Sign in"
+              icon="log-in-outline"
+              onPress={() => router.push('/sign-in')}
+            />
+            <SettingsRow
+              title="Create account"
+              icon="person-add-outline"
+              onPress={() => router.push('/sign-up')}
+            />
+          </SettingsGroup>
+        )}
+
+        <SettingsGroup title="About">
+          {/* Placeholders until the pages and support address exist. */}
+          <SettingsRow
+            title="Privacy policy"
+            icon="document-text-outline"
+            value="Coming soon"
+          />
+          <SettingsRow
+            title="Terms of use"
+            icon="document-text-outline"
+            value="Coming soon"
+          />
+          <SettingsRow
+            title="Contact support"
+            icon="chatbubble-ellipses-outline"
+            value="Coming soon"
+          />
+          <SettingsRow
+            title="Version"
+            icon="information-circle-outline"
+            value={version}
+          />
+        </SettingsGroup>
+
         {message !== undefined ? (
           <Text
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            style={[styles.body, { color: colors.danger }]}
+            style={[styles.message, { color: colors.dangerText }]}
           >
             {message}
           </Text>
         ) : null}
-      </View>
+      </ScrollView>
     </>
   )
 }
@@ -130,10 +237,12 @@ export default function AccountScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    padding: 24,
-    gap: 16,
   },
-  body: {
+  content: {
+    padding: 24,
+    gap: 28,
+  },
+  message: {
     fontFamily: fontFamily.body,
     fontSize: 16,
     lineHeight: 22,

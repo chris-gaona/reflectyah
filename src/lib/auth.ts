@@ -141,6 +141,20 @@ export async function signOut() {
   }
 }
 
+// Global sign-out: revokes every session for this account, on this device and others.
+// Same anonymous guard as signOut. The next search creates a fresh anonymous session.
+export async function signOutEverywhere() {
+  const user = await getCurrentUser()
+  if (isAnonymousUser(user)) {
+    throw new Error('Anonymous users cannot sign out')
+  }
+
+  const { error } = await supabase.auth.signOut({ scope: 'global' })
+  if (error) {
+    throw error
+  }
+}
+
 export async function getSession(): Promise<Session | null> {
   const { data, error } = await supabase.auth.getSession()
   if (error) {
