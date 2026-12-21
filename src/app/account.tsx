@@ -31,9 +31,6 @@ import { useThemeColors } from '../theme/use-theme-colors'
 // Which action is running. Every row is disabled until it finishes, so only one runs at a time.
 type PendingAction = 'signOut' | 'signOutAll' | 'delete' | 'removePhoto'
 
-// Long enough for the sheet's close animation to finish before a system picker opens.
-const SHEET_CLOSE_DELAY_MS = 350
-
 // Photo size in dp. Large enough to be the screen's main element.
 const AVATAR_SIZE = 128
 
@@ -64,13 +61,6 @@ export default function AccountScreen() {
   function beginLeaving(email: string) {
     setLeavingAvatar(avatar)
     setLeaving({ email })
-  }
-
-  // Closes the sheet, then runs the action once the sheet has gone. Starting a system
-  // picker while the sheet is still animating away can fail on iOS.
-  function runFromSheet(action: () => void) {
-    setPhotoOptionsOpen(false)
-    setTimeout(action, SHEET_CLOSE_DELAY_MS)
   }
 
   // Opens the cropper with the chosen photo. Cancelling a picker does nothing.
@@ -363,13 +353,9 @@ export default function AccountScreen() {
         visible={photoOptionsOpen}
         hasPhoto={avatar.url !== null}
         onClose={() => setPhotoOptionsOpen(false)}
-        onTakePhoto={() =>
-          runFromSheet(() => void openCropper(takeAvatarPhoto))
-        }
-        onChoosePhoto={() =>
-          runFromSheet(() => void openCropper(chooseAvatarPhoto))
-        }
-        onRemovePhoto={() => runFromSheet(() => void handleRemovePhoto())}
+        onTakePhoto={() => void openCropper(takeAvatarPhoto)}
+        onChoosePhoto={() => void openCropper(chooseAvatarPhoto)}
+        onRemovePhoto={() => void handleRemovePhoto()}
       />
     </>
   )

@@ -4,5 +4,5 @@
   "json.schemaDownload.trustedDomains": {
     "https://supabase.com/schemas/": true
   },
-  "cSpell.words": ["Pressable"]
+  "cSpell.words": ["gorhom", "Pressable"]
 }
