@@ -68,6 +68,14 @@ export default function RootLayout() {
               name="account"
               options={{ title: 'Account', headerBackTitle: 'Back' }}
             />
+            <Stack.Screen
+              name="change-email"
+              options={{ title: 'Change email', headerBackTitle: 'Back' }}
+            />
+            <Stack.Screen
+              name="change-password"
+              options={{ title: 'Change password', headerBackTitle: 'Back' }}
+            />
           </Stack>
         </AccountSheetProvider>
       </AppToastProvider>

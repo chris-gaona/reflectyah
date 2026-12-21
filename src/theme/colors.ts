@@ -17,8 +17,11 @@ export type ThemeColors = {
   accent: string
   onAccent: string
   border: string
+  // Filled danger backgrounds, such as toasts and the error box. Cream text sits on these.
   danger: string
   onDanger: string
+  // Danger as text, icons, and borders on the page. Lighter on dark surfaces so it stays readable.
+  dangerText: string
   success: string
   onSuccess: string
 }
@@ -32,6 +35,7 @@ export const lightColors: ThemeColors = {
   onAccent: brand.navy,
   border: '#E4DCCD',
   danger: brand.red,
+  dangerText: brand.red,
   onDanger: brand.cream,
   success: brand.green,
   onSuccess: brand.cream,
@@ -46,6 +50,8 @@ export const darkColors: ThemeColors = {
   onAccent: brand.navy,
   border: '#2A3E5C',
   danger: brand.red,
+  // 5.1:1 on the dark surface and 6.0:1 on the dark background (WCAG AA for text).
+  dangerText: '#F87171',
   onDanger: brand.cream,
   success: brand.green,
   onSuccess: brand.cream,
