@@ -198,17 +198,31 @@ function buildDeps(authHeader: string): SearchDeps {
   }
 }
 
+// Browsers (web builds) need these headers on every response, including errors, and on the
+// OPTIONS preflight. Native apps ignore CORS, so this only matters for web.
+// supabase-js sends authorization, apikey, x-client-info, and content-type.
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+
 // Builds a JSON response. Every response from this function goes through here.
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json' },
+    headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
   })
 }
 
 // Request entry point. verify_jwt (on by default) already rejects bad tokens before this runs.
 // The header check here is a second guard, and it gives a clear 401 when the header is missing.
 Deno.serve(async req => {
+  // The preflight has no Authorization header, so answer it before the auth check.
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS_HEADERS })
+  }
+
   const authHeader = req.headers.get('Authorization')
 
   if (!authHeader) {

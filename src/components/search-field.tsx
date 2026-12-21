@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
+  Platform,
   PixelRatio,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native'
 
@@ -21,8 +24,11 @@ const BODY_FONT_SIZE = 17
 const LINE_HEIGHT_RATIO = 1.4
 const MAX_VISIBLE_LINES = 4
 const VERTICAL_PADDING = 16
+const BORDER_WIDTH = 1
 // Matches the 48 pt control box below.
 const CONTROL_SIZE = 48
+// Web only: the single-line height a textarea gets from its rows, before any text is measured.
+const WEB_MIN_HEIGHT = 56
 
 type SearchFieldProps = {
   value: string
@@ -57,10 +63,38 @@ export function SearchField({
     MAX_VISIBLE_LINES * BODY_FONT_SIZE * LINE_HEIGHT_RATIO * fontScale +
     VERTICAL_PADDING * 2
 
+  // Web only. A browser textarea doesn't grow with its text, so measure it and
+  // set its height. Native multiline inputs already auto-grow, so they are left alone.
+  const inputRef = useRef<TextInputInstance>(null)
+  const [webHeight, setWebHeight] = useState<number>(WEB_MIN_HEIGHT)
+
+  const fitWebHeight = useCallback(() => {
+    const element = inputRef.current as unknown as HTMLTextAreaElement | null
+    if (element == null) {
+      return
+    }
+    // Drop back to one row first. Otherwise a fixed height can't shrink when text is deleted.
+    element.style.height = 'auto'
+    const next = Math.min(
+      Math.max(element.scrollHeight + BORDER_WIDTH * 2, WEB_MIN_HEIGHT),
+      maxHeight,
+    )
+    // Set it on the element too. If the height state didn't change, React won't re-apply it.
+    element.style.height = `${next}px`
+    setWebHeight(next)
+  }, [maxHeight])
+
+  useLayoutEffect(() => {
+    if (Platform.OS === 'web') {
+      fitWebHeight()
+    }
+  }, [value, fitWebHeight])
+
   return (
     <View style={styles.wrapper}>
       <View>
         <TextInput
+          ref={inputRef}
           accessibilityLabel="Search the Bible"
           accessibilityHint="Type a question or topic, then submit"
           placeholder="Ask about a verse or topic"
@@ -68,13 +102,17 @@ export function SearchField({
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
+          onLayout={Platform.OS === 'web' ? fitWebHeight : undefined}
           submitBehavior="submit"
           multiline
+          // One row on web, so the empty field is single-line height.
+          numberOfLines={Platform.OS === 'web' ? 1 : undefined}
           maxLength={SEARCH_MAX_LENGTH}
           returnKeyType="search"
           style={[
             styles.input,
             { maxHeight },
+            Platform.OS === 'web' ? { height: webHeight } : null,
             showControl ? styles.inputWithControl : null,
             {
               backgroundColor: colors.surface,
