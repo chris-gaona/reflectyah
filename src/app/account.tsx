@@ -19,9 +19,13 @@ export default function AccountScreen() {
   const { isReady, user, isAnonymous } = useAuth()
   const [pending, setPending] = useState<PendingAction>()
   const [message, setMessage] = useState<string>()
+  // Set while sign-out or delete runs. Keeps the signed-in view on screen until the redirect,
+  // so the signed-out list never flashes before the screen leaves.
+  const [leaving, setLeaving] = useState<{ email: string }>()
   const showAppToast = useAppToast()
 
   const signedIn = isReady && user !== null && !isAnonymous
+  const showSignedIn = signedIn || leaving !== undefined
   const version = Constants.expoConfig?.version ?? 'Unknown'
   const isBusy = pending !== undefined
 
@@ -31,12 +35,14 @@ export default function AccountScreen() {
     }
     setMessage(undefined)
     setPending('signOut')
+    setLeaving({ email: user?.email ?? 'Your account' })
     try {
       await signOut()
       showAppToast("You're signed out on this device.", 'neutral')
       // Back to the search landing screen, which works signed out (it uses an anonymous session).
       router.replace('/')
     } catch (error) {
+      setLeaving(undefined)
       setMessage(authErrorMessage(error))
     } finally {
       setPending(undefined)
@@ -49,11 +55,13 @@ export default function AccountScreen() {
     }
     setMessage(undefined)
     setPending('signOutAll')
+    setLeaving({ email: user?.email ?? 'Your account' })
     try {
       await signOutEverywhere()
       showAppToast('You’re signed out on all devices.', 'neutral')
       router.replace('/')
     } catch (error) {
+      setLeaving(undefined)
       setMessage(authErrorMessage(error))
     } finally {
       setPending(undefined)
@@ -66,11 +74,13 @@ export default function AccountScreen() {
     }
     setMessage(undefined)
     setPending('delete')
+    setLeaving({ email: user?.email ?? 'Your account' })
     try {
       await deleteAccount()
       showAppToast('Your account was deleted.', 'neutral')
       router.replace('/')
     } catch {
+      setLeaving(undefined)
       setMessage(
         "We couldn't delete your account. Check your connection and try again.",
       )
@@ -117,13 +127,13 @@ export default function AccountScreen() {
         style={[styles.screen, { backgroundColor: colors.background }]}
         contentContainerStyle={styles.content}
       >
-        {signedIn ? (
+        {showSignedIn ? (
           <>
             <SettingsGroup title="Signed in">
               <SettingsRow
                 title="Email"
                 icon="mail-outline"
-                value={user?.email ?? 'Your account'}
+                value={leaving?.email ?? user?.email ?? 'Your account'}
               />
               <SettingsRow
                 title="Change email"
