@@ -68,6 +68,15 @@ Deno.serve(async req => {
           }
           return data.user.id
         },
+        removeAvatar: async userId => {
+          // Same path the app uploads to: {user id}/avatar.jpg in the private avatars bucket.
+          const { error } = await admin.storage
+            .from('avatars')
+            .remove([`${userId}/avatar.jpg`])
+          if (error) {
+            throw new Error(`avatar removal failed: ${error.message}`)
+          }
+        },
         deleteUser: async userId => {
           const { error } = await admin.auth.admin.deleteUser(userId)
           if (error) {

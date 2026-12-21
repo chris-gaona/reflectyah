@@ -6,6 +6,7 @@ import {
 function fakeDeps(overrides: Partial<DeleteAccountDeps> = {}) {
   const deps: DeleteAccountDeps = {
     userIdForToken: jest.fn(async () => 'user-1'),
+    removeAvatar: jest.fn(async () => undefined),
     deleteUser: jest.fn(async () => undefined),
     ...overrides,
   }
@@ -63,6 +64,37 @@ describe('handleDeleteAccount', () => {
     expect(deps.userIdForToken).toHaveBeenCalledWith('good-token')
     expect(deps.deleteUser).toHaveBeenCalledTimes(1)
     expect(deps.deleteUser).toHaveBeenCalledWith('caller-42')
+  })
+
+  it('removes the caller avatar before deleting the user', async () => {
+    const order: string[] = []
+    const deps = fakeDeps({
+      userIdForToken: jest.fn(async () => 'caller-42'),
+      removeAvatar: jest.fn(async () => {
+        order.push('removeAvatar')
+      }),
+      deleteUser: jest.fn(async () => {
+        order.push('deleteUser')
+      }),
+    })
+
+    await handleDeleteAccount(VALID, deps)
+
+    expect(deps.removeAvatar).toHaveBeenCalledWith('caller-42')
+    expect(order).toEqual(['removeAvatar', 'deleteUser'])
+  })
+
+  it('keeps the account when the avatar cannot be removed', async () => {
+    const deps = fakeDeps({
+      removeAvatar: jest.fn(async () => {
+        throw new Error('avatar removal failed: storage unavailable')
+      }),
+    })
+
+    await expect(handleDeleteAccount(VALID, deps)).rejects.toThrow(
+      'avatar removal failed',
+    )
+    expect(deps.deleteUser).not.toHaveBeenCalled()
   })
 
   it('passes a deletion failure up so the entry point returns a 500', async () => {
