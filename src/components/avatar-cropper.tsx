@@ -6,7 +6,12 @@ import {
   type ComponentProps,
 } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import {
+  GestureDetector,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+} from 'react-native-gesture-handler'
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -123,57 +128,52 @@ export const AvatarCropper = forwardRef<
   )
   const baseScale = coverScale(sourceSize, size)
 
-  // Pan uses onChange, which reports the change since the last update. That way, a pinch
-  // running at the same time can't be overwritten by a stale pan start position.
-  const pan = useMemo(
-    () =>
-      Gesture.Pan().onChange(event => {
-        const now = readTransform(transform)
-        writeTransform(
-          transform,
-          clampTransform(
-            {
-              zoom: now.zoom,
-              offsetX: now.offsetX + (event.changeX ?? 0),
-              offsetY: now.offsetY + (event.changeY ?? 0),
-            },
-            sourceSize,
-            size,
-          ),
-        )
-      }),
-    [transform, sourceSize, size],
-  )
+  // Pan uses onUpdate with changeX/changeY, which reports the change since the last update. That way,
+  // a pinch running at the same time can't be overwritten by a stale pan start position.
+  const pan = usePanGesture({
+    onUpdate: event => {
+      const now = readTransform(transform)
+      writeTransform(
+        transform,
+        clampTransform(
+          {
+            zoom: now.zoom,
+            offsetX: now.offsetX + event.changeX,
+            offsetY: now.offsetY + event.changeY,
+          },
+          sourceSize,
+          size,
+        ),
+      )
+    },
+  })
 
   // Pinch zooms around the fingers. The focal point comes in stage coordinates, with the
   // origin at the top left, so it is shifted by the stage center to be relative to the
   // viewport center (the viewport is centered in the stage).
-  const pinch = useMemo(
-    () =>
-      Gesture.Pinch()
-        .onStart(() => {
-          recordStartZoom(startZoom, zoom)
-        })
-        .onUpdate(event => {
-          const now = readTransform(transform)
-          writeTransform(
-            transform,
-            zoomAtFocal(
-              now,
-              startZoom.value * event.scale,
-              {
-                x: event.focalX - stageCenterX.value,
-                y: event.focalY - stageCenterY.value,
-              },
-              sourceSize,
-              size,
-            ),
-          )
-        }),
-    [transform, startZoom, zoom, stageCenterX, stageCenterY, sourceSize, size],
-  )
+  const pinch = usePinchGesture({
+    onActivate: () => {
+      recordStartZoom(startZoom, zoom)
+    },
+    onUpdate: event => {
+      const now = readTransform(transform)
+      writeTransform(
+        transform,
+        zoomAtFocal(
+          now,
+          startZoom.value * event.scale,
+          {
+            x: event.focalX - stageCenterX.value,
+            y: event.focalY - stageCenterY.value,
+          },
+          sourceSize,
+          size,
+        ),
+      )
+    },
+  })
 
-  const gesture = useMemo(() => Gesture.Simultaneous(pan, pinch), [pan, pinch])
+  const gesture = useSimultaneousGestures(pan, pinch)
 
   // Position is computed from the zoom and offset, so the image never shows an empty edge.
   const imageStyle = useAnimatedStyle(() => {
