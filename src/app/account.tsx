@@ -1,12 +1,22 @@
 import Constants from 'expo-constants'
 import { router, Stack } from 'expo-router'
 import { useState } from 'react'
-import { Alert, ScrollView, StyleSheet, Text } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 
 import { useAppToast } from '../components/app-toast-provider'
+import { AvatarImage } from '../components/avatar-image'
+import { AvatarOptionsSheet } from '../components/avatar-options-sheet'
 import { SettingsGroup, SettingsRow } from '../components/settings-group'
 import { useAuth } from '../hooks/use-auth'
-import { useAvatar } from '../hooks/use-avatar'
+import { useAvatar, type AvatarState } from '../hooks/use-avatar'
 import { removeAvatar } from '../lib/avatar'
 import {
   chooseAvatarPhoto,
@@ -21,6 +31,12 @@ import { useThemeColors } from '../theme/use-theme-colors'
 // Which action is running. Every row is disabled until it finishes, so only one runs at a time.
 type PendingAction = 'signOut' | 'signOutAll' | 'delete' | 'removePhoto'
 
+// Long enough for the sheet's close animation to finish before a system picker opens.
+const SHEET_CLOSE_DELAY_MS = 350
+
+// Photo size in dp. Large enough to be the screen's main element.
+const AVATAR_SIZE = 128
+
 export default function AccountScreen() {
   const colors = useThemeColors()
   const { isReady, user, isAnonymous } = useAuth()
@@ -29,6 +45,10 @@ export default function AccountScreen() {
   // Set while sign-out or delete runs. Keeps the signed-in view on screen until the redirect,
   // so the signed-out list never flashes before the screen leaves.
   const [leaving, setLeaving] = useState<{ email: string }>()
+  // The avatar as it was when leaving started. The user is no longer signed in by then,
+  // so the live avatar would show the placeholder and the circle would jump.
+  const [leavingAvatar, setLeavingAvatar] = useState<AvatarState>()
+  const [photoOptionsOpen, setPhotoOptionsOpen] = useState(false)
   const showAppToast = useAppToast()
 
   const signedIn = isReady && user !== null && !isAnonymous
@@ -36,6 +56,22 @@ export default function AccountScreen() {
   const version = Constants.expoConfig?.version ?? 'Unknown'
   const isBusy = pending !== undefined
   const avatar = useAvatar(signedIn ? (user?.id ?? null) : null)
+  // Set only while leaving; otherwise the live avatar is shown.
+  const shownAvatar =
+    leaving !== undefined && leavingAvatar ? leavingAvatar : avatar
+
+  // Keeps the signed-in view on screen while sign-out or delete runs, with the avatar frozen.
+  function beginLeaving(email: string) {
+    setLeavingAvatar(avatar)
+    setLeaving({ email })
+  }
+
+  // Closes the sheet, then runs the action once the sheet has gone. Starting a system
+  // picker while the sheet is still animating away can fail on iOS.
+  function runFromSheet(action: () => void) {
+    setPhotoOptionsOpen(false)
+    setTimeout(action, SHEET_CLOSE_DELAY_MS)
+  }
 
   // Opens the cropper with the chosen photo. Cancelling a picker does nothing.
   async function openCropper(pick: () => Promise<PickedPhoto | null>) {
@@ -77,7 +113,7 @@ export default function AccountScreen() {
     }
     setMessage(undefined)
     setPending('signOut')
-    setLeaving({ email: user?.email ?? 'Your account' })
+    beginLeaving(user?.email ?? 'Your account')
     try {
       await signOut()
       showAppToast("You're signed out on this device.", 'neutral')
@@ -97,7 +133,7 @@ export default function AccountScreen() {
     }
     setMessage(undefined)
     setPending('signOutAll')
-    setLeaving({ email: user?.email ?? 'Your account' })
+    beginLeaving(user?.email ?? 'Your account')
     try {
       await signOutEverywhere()
       showAppToast('You’re signed out on all devices.', 'neutral')
@@ -116,7 +152,7 @@ export default function AccountScreen() {
     }
     setMessage(undefined)
     setPending('delete')
-    setLeaving({ email: user?.email ?? 'Your account' })
+    beginLeaving(user?.email ?? 'Your account')
     try {
       await deleteAccount()
       showAppToast('Your account was deleted.', 'neutral')
@@ -169,45 +205,55 @@ export default function AccountScreen() {
         style={[styles.screen, { backgroundColor: colors.background }]}
         contentContainerStyle={styles.content}
       >
+        {/* Only for a signed-in user, never for anonymous or signed-out users. Stays up during sign-out, so the circle doesn't shift. */}
+        {showSignedIn ? (
+          <View style={styles.profileHeader}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                shownAvatar.url !== null
+                  ? 'Change profile photo'
+                  : 'Add profile photo'
+              }
+              accessibilityHint="Opens options to take, choose, or remove your profile photo"
+              disabled={isBusy || leaving !== undefined}
+              onPress={() => setPhotoOptionsOpen(true)}
+              style={({ pressed }) => [
+                styles.avatarButton,
+                {
+                  borderColor:
+                    shownAvatar.url !== null ? colors.accent : 'transparent',
+                  opacity: pressed ? 0.6 : 1,
+                },
+              ]}
+            >
+              <AvatarImage
+                avatar={shownAvatar}
+                onError={avatar.refresh}
+                size={AVATAR_SIZE}
+                color={colors.textMuted}
+              />
+              <View
+                style={[
+                  styles.cameraBadge,
+                  {
+                    backgroundColor: colors.accent,
+                    borderColor: colors.background,
+                  },
+                ]}
+              >
+                <Ionicons name="camera" size={20} color={colors.onAccent} />
+              </View>
+            </Pressable>
+            <Text style={[styles.email, { color: colors.textMuted }]}>
+              {leaving?.email ?? user?.email ?? 'Your account'}
+            </Text>
+          </View>
+        ) : null}
+
         {showSignedIn ? (
           <>
-            <SettingsGroup
-              title="Profile photo"
-              footer="Only you can see your photo. It shows in the header."
-            >
-              <SettingsRow
-                title="Take photo"
-                icon="camera-outline"
-                disabled={isBusy}
-                onPress={() => void openCropper(takeAvatarPhoto)}
-                accessibilityHint="Opens the camera to take a new profile photo, then lets you crop it"
-              />
-              <SettingsRow
-                title="Choose from library"
-                icon="images-outline"
-                disabled={isBusy}
-                onPress={() => void openCropper(chooseAvatarPhoto)}
-                accessibilityHint="Opens your photos to pick a profile photo, then lets you crop it"
-              />
-              {avatar.url !== null ? (
-                <SettingsRow
-                  title="Remove photo"
-                  icon="trash-outline"
-                  destructive
-                  busy={pending === 'removePhoto'}
-                  disabled={isBusy}
-                  onPress={handleRemovePhoto}
-                  accessibilityHint="Removes your profile photo"
-                />
-              ) : null}
-            </SettingsGroup>
-
             <SettingsGroup title="Signed in">
-              <SettingsRow
-                title="Email"
-                icon="mail-outline"
-                value={leaving?.email ?? user?.email ?? 'Your account'}
-              />
               <SettingsRow
                 title="Change email"
                 icon="mail-outline"
@@ -313,6 +359,18 @@ export default function AccountScreen() {
           </Text>
         ) : null}
       </ScrollView>
+      <AvatarOptionsSheet
+        visible={photoOptionsOpen}
+        hasPhoto={avatar.url !== null}
+        onClose={() => setPhotoOptionsOpen(false)}
+        onTakePhoto={() =>
+          runFromSheet(() => void openCropper(takeAvatarPhoto))
+        }
+        onChoosePhoto={() =>
+          runFromSheet(() => void openCropper(chooseAvatarPhoto))
+        }
+        onRemovePhoto={() => runFromSheet(() => void handleRemovePhoto())}
+      />
     </>
   )
 }
@@ -324,6 +382,35 @@ const styles = StyleSheet.create({
   content: {
     padding: 24,
     gap: 28,
+  },
+  profileHeader: {
+    alignItems: 'center',
+    gap: 12,
+  },
+  // The whole circle is the tap target, far above the 48 dp minimum.
+  avatarButton: {
+    width: AVATAR_SIZE + 8,
+    height: AVATAR_SIZE + 8,
+    borderRadius: (AVATAR_SIZE + 8) / 2,
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  email: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+    textAlign: 'center',
   },
   message: {
     fontFamily: fontFamily.body,
