@@ -94,6 +94,30 @@ PODS:
   - ExpoRouter (58.1.1):
     - ExpoModulesCore
     - RNScreens
+  - ExpoScreenOrientation (58.0.4):
+    - ExpoModulesCore
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - ExpoSpeechRecognition (58.2.0):
     - ExpoModulesCore
   - ExpoSQLite (58.0.19):
@@ -102,10 +126,6 @@ PODS:
     - ExpoModulesCore
   - ExpoSystemUI (58.0.7):
     - ExpoModulesCore
-  - ExpoUI (58.2.0):
-    - ExpoModulesCore
-    - ExpoModulesWorklets
-    - React-RCTFabric
   - EXStructuredHeaders (58.0.1)
   - EXUpdates (58.0.24):
     - EASClient
@@ -2274,11 +2294,11 @@ DEPENDENCIES:
   - ExpoModulesWorkletsAdapter (from `../node_modules/expo-modules-core`)
   - ExpoNetwork (from `../node_modules/expo-network/ios`)
   - ExpoRouter (from `../node_modules/expo-router/ios`)
+  - ExpoScreenOrientation (from `../node_modules/expo-screen-orientation/ios`)
   - ExpoSpeechRecognition (from `../node_modules/expo-speech-recognition/ios`)
   - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
   - ExpoStatusBar (from `../node_modules/expo-status-bar/ios`)
   - ExpoSystemUI (from `../node_modules/expo-system-ui/ios`)
-  - "ExpoUI (from `../node_modules/@expo/ui/ios`)"
   - EXStructuredHeaders (from `../node_modules/expo-structured-headers/ios`)
   - EXUpdates (from `../node_modules/expo-updates/ios`)
   - EXUpdatesInterface (from `../node_modules/expo-updates-interface/ios`)
@@ -2421,6 +2441,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-network/ios"
   ExpoRouter:
     :path: "../node_modules/expo-router/ios"
+  ExpoScreenOrientation:
+    :path: "../node_modules/expo-screen-orientation/ios"
   ExpoSpeechRecognition:
     :path: "../node_modules/expo-speech-recognition/ios"
   ExpoSQLite:
@@ -2429,8 +2451,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-status-bar/ios"
   ExpoSystemUI:
     :path: "../node_modules/expo-system-ui/ios"
-  ExpoUI:
-    :path: "../node_modules/@expo/ui/ios"
   EXStructuredHeaders:
     :path: "../node_modules/expo-structured-headers/ios"
   EXUpdates:
@@ -2641,11 +2661,11 @@ SPEC CHECKSUMS:
   ExpoModulesWorkletsAdapter: c360d4e5d20d1b611b1da241d84d5d827db4627c
   ExpoNetwork: cfb7231304e44a4962719a17cc1fbc1f6bf31b56
   ExpoRouter: 6aaeaab058f537cb916c80b646c88abec9484bb0
+  ExpoScreenOrientation: 35a570ce183c24c5253ebd6c3f06bc1c939344ec
   ExpoSpeechRecognition: fe5034b710eaeec7f856b1b59257b70b3ecf73e3
   ExpoSQLite: ab8bf5403a510847899328c1447da8338a14f838
   ExpoStatusBar: 2c483956629695fe37c84629ba590c7e5025a8b0
   ExpoSystemUI: bfbae2409cccd81019ac00a8f57a8724f0534cfd
-  ExpoUI: dfb807b483408d6a9305c1c172f594818b673a1a
   EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
   EXUpdates: d5982103aeb3faa838f1f77d5221c9e8db3af26d
   EXUpdatesInterface: 1c6a522d0eb0485f4de3fa55d0316288763b3f10
