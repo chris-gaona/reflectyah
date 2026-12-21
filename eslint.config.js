@@ -6,7 +6,14 @@ module.exports = defineConfig([
   expoConfig,
   eslintPluginPrettierRecommended,
   {
-    ignores: ['dist/*', 'android/*', 'ios/*', 'expo-env.d.ts', '.expo/*'],
+    ignores: [
+      'dist/*',
+      'android/*',
+      'ios/*',
+      'expo-env.d.ts',
+      '.expo/*',
+      '.handoffs/**',
+    ],
   },
   {
     // Scripts run directly with Node, so they need Node globals.
