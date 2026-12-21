@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react-native'
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 
 import { supabase } from './supabase'
@@ -96,13 +97,26 @@ export async function searchBible(question: string): Promise<SearchOutcome> {
       return { ok: false, code: 'network' }
     }
     if (error instanceof FunctionsHttpError) {
-      return { ok: false, code: await codeFromHttpError(error) }
+      const code = await codeFromHttpError(error)
+      if (code === 'unknown') {
+        Sentry.captureException(error, {
+          tags: { feature: 'bible-search', code },
+        })
+      }
+      return { ok: false, code }
     }
     // Relay errors and anything else are not actionable for the user.
+    Sentry.captureException(error, {
+      tags: { feature: 'bible-search', code: 'unknown' },
+    })
     return { ok: false, code: 'unknown' }
   }
 
   if (!isSearchResult(data)) {
+    // Log the shape problem without the response body, which can include the user's question.
+    Sentry.captureMessage('bible-search returned an unexpected response', {
+      tags: { feature: 'bible-search' },
+    })
     return { ok: false, code: 'unknown' }
   }
 

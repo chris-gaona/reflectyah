@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react-native'
 import type { User } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 
@@ -36,7 +37,10 @@ export function useAuth(): AuthState {
 
     getCurrentUser()
       .then(apply)
-      .catch(() => apply(null))
+      .catch((error: unknown) => {
+        Sentry.captureException(error, { tags: { feature: 'session-check' } })
+        apply(null)
+      })
 
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       apply(session?.user ?? null)

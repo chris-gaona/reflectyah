@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
@@ -175,7 +176,8 @@ export default function SearchScreen() {
     // The first search creates the anonymous account. Keep the text if that fails.
     try {
       await ensureSession()
-    } catch {
+    } catch (error) {
+      Sentry.captureException(error, { tags: { feature: 'anonymous-session' } })
       toast.show(SEARCH_START_FAILED_MESSAGE)
       return
     }

@@ -3,6 +3,12 @@ import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { searchBible } from '../bible-search'
 import { supabase } from '../supabase'
 
+// The Sentry SDK is ESM and needs native modules, so keep it out of the test run.
+jest.mock('@sentry/react-native', () => ({
+  captureException: jest.fn(),
+  captureMessage: jest.fn(),
+}))
+
 // Keeps the real client, and its native storage, out of the test run.
 jest.mock('../supabase', () => ({
   supabase: {
