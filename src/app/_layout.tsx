@@ -1,5 +1,7 @@
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
+import * as ScreenOrientation from 'expo-screen-orientation'
+import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 
@@ -12,6 +14,13 @@ import { appFonts, fontFamily } from '../theme/typography'
 
 export default function RootLayout() {
   useSupabaseAutoRefresh()
+
+  // Portrait everywhere by default. Camera and video screens unlock landscape themselves and call unlockAsync on exit.
+  useEffect(() => {
+    ScreenOrientation.lockAsync(
+      ScreenOrientation.OrientationLock.PORTRAIT_UP,
+    ).catch(() => {})
+  }, [])
 
   const [fontsLoaded, fontError] = useFonts(appFonts)
   const isDark = useColorScheme() === 'dark'
