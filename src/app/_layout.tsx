@@ -4,6 +4,7 @@ import { Stack } from 'expo-router'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 
 import { AccountSheetProvider } from '../components/account-sheet-provider'
@@ -43,54 +44,61 @@ function RootLayout() {
       }
     : { headerTitleStyle: { fontFamily: fontFamily.title } }
 
+  // Gesture Handler needs a root view. The avatar cropper uses it for pan and pinch.
   return (
-    <KeyboardProvider>
-      <AppToastProvider>
-        <AccountSheetProvider>
-          <Stack screenOptions={headerOptions}>
-            {/* Tabs draw their own landing screen, so the root header stays hidden there. */}
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen
-              name="sign-in"
-              options={{
-                presentation: 'modal',
-                title: 'Sign in',
-                headerLeft: () => <DoneButton />,
-              }}
-            />
-            <Stack.Screen
-              name="sign-up"
-              options={{
-                presentation: 'modal',
-                title: 'Create account',
-                headerLeft: () => <DoneButton />,
-              }}
-            />
-            <Stack.Screen
-              name="forgot-password"
-              options={{
-                presentation: 'modal',
-                title: 'Reset password',
-                headerLeft: () => <DoneButton />,
-              }}
-            />
-            {/* Pushed from the tabs, so iOS would otherwise label the back button "(tabs)". */}
-            <Stack.Screen
-              name="account"
-              options={{ title: 'Account', headerBackTitle: 'Back' }}
-            />
-            <Stack.Screen
-              name="change-email"
-              options={{ title: 'Change email', headerBackTitle: 'Back' }}
-            />
-            <Stack.Screen
-              name="change-password"
-              options={{ title: 'Change password', headerBackTitle: 'Back' }}
-            />
-          </Stack>
-        </AccountSheetProvider>
-      </AppToastProvider>
-    </KeyboardProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardProvider>
+        <AppToastProvider>
+          <AccountSheetProvider>
+            <Stack screenOptions={headerOptions}>
+              {/* Tabs draw their own landing screen, so the root header stays hidden there. */}
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="sign-in"
+                options={{
+                  presentation: 'modal',
+                  title: 'Sign in',
+                  headerLeft: () => <DoneButton />,
+                }}
+              />
+              <Stack.Screen
+                name="sign-up"
+                options={{
+                  presentation: 'modal',
+                  title: 'Create account',
+                  headerLeft: () => <DoneButton />,
+                }}
+              />
+              <Stack.Screen
+                name="forgot-password"
+                options={{
+                  presentation: 'modal',
+                  title: 'Reset password',
+                  headerLeft: () => <DoneButton />,
+                }}
+              />
+              {/* Pushed from the tabs, so iOS would otherwise label the back button "(tabs)". */}
+              <Stack.Screen
+                name="account"
+                options={{ title: 'Account', headerBackTitle: 'Back' }}
+              />
+              <Stack.Screen
+                name="change-email"
+                options={{ title: 'Change email', headerBackTitle: 'Back' }}
+              />
+              <Stack.Screen
+                name="change-password"
+                options={{ title: 'Change password', headerBackTitle: 'Back' }}
+              />
+              <Stack.Screen
+                name="avatar-crop"
+                options={{ title: 'Profile photo', headerBackTitle: 'Back' }}
+              />
+            </Stack>
+          </AccountSheetProvider>
+        </AppToastProvider>
+      </KeyboardProvider>
+    </GestureHandlerRootView>
   )
 }
 
