@@ -47,6 +47,10 @@ PODS:
     - ExpoModulesCore
   - ExpoGlassEffect (58.0.6):
     - ExpoModulesCore
+  - ExpoImageManipulator (58.0.16):
+    - ExpoModulesCore
+  - ExpoImagePicker (58.0.10):
+    - ExpoModulesCore
   - ExpoKeepAwake (58.0.4):
     - ExpoModulesCore
   - ExpoLinking (58.0.17):
@@ -2017,7 +2021,7 @@ PODS:
     - React-utils (= 0.88.2)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.88.2)
-  - RNGestureHandler (3.5.1):
+  - RNGestureHandler (3.3.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2309,6 +2313,8 @@ DEPENDENCIES:
   - ExpoFileSystem (from `../node_modules/expo/node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)
   - ExpoFont (from `../node_modules/expo-font/ios/ExpoFont.podspec`)
   - ExpoGlassEffect (from `../node_modules/expo-glass-effect/ios`)
+  - ExpoImageManipulator (from `../node_modules/expo-image-manipulator/ios/ExpoImageManipulator.podspec`)
+  - ExpoImagePicker (from `../node_modules/expo-image-picker/ios`)
   - ExpoKeepAwake (from `../node_modules/expo/node_modules/expo-keep-awake/ios`)
   - ExpoLinking (from `../node_modules/expo-linking/ios`)
   - "ExpoLogBox (from `../node_modules/@expo/log-box`)"
@@ -2448,6 +2454,10 @@ EXTERNAL SOURCES:
     :podspec: "../node_modules/expo-font/ios/ExpoFont.podspec"
   ExpoGlassEffect:
     :path: "../node_modules/expo-glass-effect/ios"
+  ExpoImageManipulator:
+    :podspec: "../node_modules/expo-image-manipulator/ios/ExpoImageManipulator.podspec"
+  ExpoImagePicker:
+    :path: "../node_modules/expo-image-picker/ios"
   ExpoKeepAwake:
     :path: "../node_modules/expo/node_modules/expo-keep-awake/ios"
   ExpoLinking:
@@ -2679,6 +2689,8 @@ SPEC CHECKSUMS:
   ExpoFileSystem: feac76dac29caf748a085e5a2c2e461ceb9a5daa
   ExpoFont: daea737a2e3742f9a946f2884518e70dd37011f3
   ExpoGlassEffect: 08d1ca0dd20c907c4248522627461872e6bdc0a9
+  ExpoImageManipulator: a480e23723df0ed8d2d67b1251eb3a0afe26a42e
+  ExpoImagePicker: a466134ec92fed0b38bbf9062c7eb5f3c8c49d94
   ExpoKeepAwake: 3dc7cce59bdc13796f772ac54d3af1ca6b6954cd
   ExpoLinking: 62836d27eef5815b20abaebfa7683b18a32bafd1
   ExpoLogBox: c7e2e4bca00b75284c188d39c6c3b951ea3430c0
@@ -2781,7 +2793,7 @@ SPEC CHECKSUMS:
   ReactCodegen: 3a270517fbd7d48dde6de23c0db7d61d2e2e516f
   ReactCommon: e82bb452445a5cd69894437db86bfa6730ea1e0a
   ReactNativeDependencies: fdca3950d3fa317e8fc97d7690e9385aacd44720
-  RNGestureHandler: 6ec9cfd9ba92f4938fdfb617b1e40fe341badf79
+  RNGestureHandler: e19fcf39b0212e0eb8bc7ca1e645500eb492f6be
   RNReanimated: 3018727dbf272754d0f31ef73f619e49ade7baf0
   RNScreens: 18f97792774f5a95f9fccd4f9d39573cac31ccb4
   RNSentry: 51f94314babe09c5dcf56d0540b5d1705f576ae3
