@@ -1,0 +1,536 @@
+import { DatabaseSync } from 'node:sqlite'
+
+import { migrateTestimonyDatabase } from '../testimony-schema'
+import {
+  createTestimony,
+  getTestimony,
+  listTestimonies,
+  removeTestimonyPhoto,
+  setTestimonyPhoto,
+  setTestimonyStorage,
+  softDeleteTestimony,
+  TestimonyValidationError,
+  updateTestimony,
+} from '../testimony-repository'
+import type { SqlParam, TestimonyDb } from '../testimony-types'
+
+// Runs the real SQL against an in-memory SQLite (Node's built-in driver), wrapped in the async
+// interface the app uses. Transactions use BEGIN/COMMIT, like expo-sqlite's exclusive transactions.
+function createTestDb(): { db: TestimonyDb; raw: DatabaseSync } {
+  const raw = new DatabaseSync(':memory:')
+
+  const db: TestimonyDb = {
+    async execAsync(sql) {
+      raw.exec(sql)
+    },
+    async runAsync(sql, params: SqlParam[] = []) {
+      const result = raw.prepare(sql).run(...params)
+      return { changes: Number(result.changes) }
+    },
+    async getAllAsync<T>(sql: string, params: SqlParam[] = []) {
+      return raw.prepare(sql).all(...params) as T[]
+    },
+    async getFirstAsync<T>(sql: string, params: SqlParam[] = []) {
+      const row = raw.prepare(sql).get(...params)
+      return (row ?? null) as T | null
+    },
+    async withExclusiveTransactionAsync(
+      task: (txn: TestimonyDb) => Promise<void>,
+    ) {
+      raw.exec('BEGIN')
+
+      try {
+        await task(db)
+        raw.exec('COMMIT')
+      } catch (error) {
+        raw.exec('ROLLBACK')
+        throw error
+      }
+    },
+  }
+
+  return { db, raw }
+}
+
+const USER = 'user-1'
+const OTHER_USER = 'user-2'
+const T1 = '2026-12-01T10:00:00.000Z'
+const T2 = '2026-12-02T10:00:00.000Z'
+const T3 = '2026-12-03T10:00:00.000Z'
+
+const input = {
+  title: 'My job',
+  body: 'I was given work after a long search.',
+  occurredYear: 2024,
+  occurredMonth: 3,
+}
+
+describe('testimony repository', () => {
+  let db: TestimonyDb
+  let raw: DatabaseSync
+
+  beforeEach(async () => {
+    const created = createTestDb()
+    db = created.db
+    raw = created.raw
+    await migrateTestimonyDatabase(db)
+  })
+
+  afterEach(() => {
+    raw.close()
+  })
+
+  describe('migrations', () => {
+    it('sets user_version and is safe to run twice', async () => {
+      await migrateTestimonyDatabase(db)
+
+      const row = raw.prepare('PRAGMA user_version').get() as {
+        user_version: number
+      }
+      expect(row.user_version).toBe(1)
+    })
+  })
+
+  describe('createTestimony', () => {
+    it('stores the row dirty, synced, and not deleted', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+
+      const testimony = await getTestimony(db, USER, 'a')
+
+      expect(testimony).toMatchObject({
+        id: 'a',
+        userId: USER,
+        title: 'My job',
+        body: 'I was given work after a long search.',
+        occurredYear: 2024,
+        occurredMonth: 3,
+        storage: 'synced',
+        createdAt: T1,
+        updatedAt: T1,
+        deletedAt: null,
+        dirty: true,
+        photo: null,
+      })
+    })
+
+    it('allows a testimony with no title and no date', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input: {
+          title: null,
+          body: 'Just the story.',
+          occurredYear: null,
+          occurredMonth: null,
+        },
+        storage: 'device_only',
+        now: T1,
+      })
+
+      expect(await getTestimony(db, USER, 'a')).toMatchObject({
+        title: null,
+        occurredYear: null,
+        occurredMonth: null,
+        storage: 'device_only',
+      })
+    })
+
+    it('rejects invalid input before writing', async () => {
+      await expect(
+        createTestimony(db, {
+          id: 'a',
+          userId: USER,
+          input: { ...input, body: '' },
+          storage: 'synced',
+          now: T1,
+        }),
+      ).rejects.toBeInstanceOf(TestimonyValidationError)
+
+      expect(await listTestimonies(db, USER)).toEqual([])
+    })
+  })
+
+  describe('listTestimonies', () => {
+    it('returns the user’s live testimonies, newest created first', async () => {
+      await createTestimony(db, {
+        id: 'old',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await createTestimony(db, {
+        id: 'new',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T3,
+      })
+      await createTestimony(db, {
+        id: 'mid',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T2,
+      })
+
+      const ids = (await listTestimonies(db, USER)).map(t => t.id)
+
+      expect(ids).toEqual(['new', 'mid', 'old'])
+    })
+
+    it('hides other users’ testimonies and soft-deleted ones', async () => {
+      await createTestimony(db, {
+        id: 'mine',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await createTestimony(db, {
+        id: 'theirs',
+        userId: OTHER_USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await createTestimony(db, {
+        id: 'gone',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await softDeleteTestimony(db, { id: 'gone', userId: USER, now: T2 })
+
+      const ids = (await listTestimonies(db, USER)).map(t => t.id)
+
+      expect(ids).toEqual(['mine'])
+    })
+
+    it('includes the first photo for each row', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await setTestimonyPhoto(db, {
+        testimonyId: 'a',
+        userId: USER,
+        mediaId: 'm1',
+        localUri: 'file:///photo.jpg',
+        width: 800,
+        height: 600,
+        now: T2,
+      })
+
+      const [row] = await listTestimonies(db, USER)
+
+      expect(row.photo).toEqual({
+        id: 'm1',
+        localUri: 'file:///photo.jpg',
+        storagePath: null,
+        width: 800,
+        height: 600,
+      })
+    })
+  })
+
+  describe('updateTestimony', () => {
+    it('changes the fields, sets updated_at, and marks the row dirty', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+
+      const changed = await updateTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input: {
+          title: null,
+          body: 'Edited.',
+          occurredYear: null,
+          occurredMonth: null,
+        },
+        now: T2,
+      })
+
+      expect(changed).toBe(true)
+      expect(await getTestimony(db, USER, 'a')).toMatchObject({
+        title: null,
+        body: 'Edited.',
+        occurredYear: null,
+        updatedAt: T2,
+        createdAt: T1,
+        dirty: true,
+      })
+    })
+
+    it('returns false for another user’s testimony and does not change it', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+
+      const changed = await updateTestimony(db, {
+        id: 'a',
+        userId: OTHER_USER,
+        input: { ...input, body: 'Hijacked.' },
+        now: T2,
+      })
+
+      expect(changed).toBe(false)
+      expect((await getTestimony(db, USER, 'a'))?.body).toBe(
+        'I was given work after a long search.',
+      )
+    })
+
+    it('returns false for a soft-deleted testimony', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await softDeleteTestimony(db, { id: 'a', userId: USER, now: T2 })
+
+      expect(
+        await updateTestimony(db, { id: 'a', userId: USER, input, now: T3 }),
+      ).toBe(false)
+    })
+  })
+
+  describe('softDeleteTestimony', () => {
+    it('sets deleted_at and keeps the row for sync', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+
+      expect(
+        await softDeleteTestimony(db, { id: 'a', userId: USER, now: T2 }),
+      ).toBe(true)
+
+      const row = raw
+        .prepare('SELECT deleted_at, dirty FROM testimonies WHERE id = ?')
+        .get('a') as {
+        deleted_at: string
+        dirty: number
+      }
+      expect(row).toEqual({ deleted_at: T2, dirty: 1 })
+    })
+
+    it('returns false when already deleted', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await softDeleteTestimony(db, { id: 'a', userId: USER, now: T2 })
+
+      expect(
+        await softDeleteTestimony(db, { id: 'a', userId: USER, now: T3 }),
+      ).toBe(false)
+    })
+  })
+
+  describe('setTestimonyStorage', () => {
+    it('moving to device_only marks the server copy for removal', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+
+      await setTestimonyStorage(db, {
+        id: 'a',
+        userId: USER,
+        storage: 'device_only',
+        now: T2,
+      })
+
+      expect(await getTestimony(db, USER, 'a')).toMatchObject({
+        storage: 'device_only',
+        dirty: true,
+      })
+      const row = raw
+        .prepare('SELECT server_remove_pending FROM testimonies WHERE id = ?')
+        .get('a') as {
+        server_remove_pending: number
+      }
+      expect(row.server_remove_pending).toBe(1)
+    })
+
+    it('moving back to synced clears the removal mark', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'device_only',
+        now: T1,
+      })
+      await setTestimonyStorage(db, {
+        id: 'a',
+        userId: USER,
+        storage: 'device_only',
+        now: T2,
+      })
+
+      await setTestimonyStorage(db, {
+        id: 'a',
+        userId: USER,
+        storage: 'synced',
+        now: T3,
+      })
+
+      const row = raw
+        .prepare(
+          'SELECT storage, server_remove_pending FROM testimonies WHERE id = ?',
+        )
+        .get('a') as {
+        storage: string
+        server_remove_pending: number
+      }
+      expect(row).toEqual({ storage: 'synced', server_remove_pending: 0 })
+    })
+  })
+
+  describe('photos', () => {
+    beforeEach(async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+    })
+
+    it('replacing the photo records the old server path for removal', async () => {
+      await setTestimonyPhoto(db, {
+        testimonyId: 'a',
+        userId: USER,
+        mediaId: 'm1',
+        localUri: 'file:///one.jpg',
+        width: 1,
+        height: 1,
+        now: T2,
+      })
+      // Simulate sync having uploaded the first photo.
+      raw
+        .prepare("UPDATE testimony_media SET storage_path = ? WHERE id = 'm1'")
+        .run(`${USER}/a/m1.jpg`)
+
+      await setTestimonyPhoto(db, {
+        testimonyId: 'a',
+        userId: USER,
+        mediaId: 'm2',
+        localUri: 'file:///two.jpg',
+        width: 2,
+        height: 2,
+        now: T3,
+      })
+
+      const photos = raw
+        .prepare('SELECT id FROM testimony_media WHERE testimony_id = ?')
+        .all('a') as { id: string }[]
+      const removals = raw
+        .prepare('SELECT storage_path FROM testimony_media_removals')
+        .all() as {
+        storage_path: string
+      }[]
+
+      expect(photos.map(p => p.id)).toEqual(['m2'])
+      expect(removals.map(r => r.storage_path)).toEqual([`${USER}/a/m1.jpg`])
+    })
+
+    it('keeps only one photo per testimony', async () => {
+      for (const mediaId of ['m1', 'm2', 'm3']) {
+        await setTestimonyPhoto(db, {
+          testimonyId: 'a',
+          userId: USER,
+          mediaId,
+          localUri: `file:///${mediaId}.jpg`,
+          width: null,
+          height: null,
+          now: T2,
+        })
+      }
+
+      const count = raw
+        .prepare('SELECT COUNT(*) AS n FROM testimony_media')
+        .get() as { n: number }
+      expect(count.n).toBe(1)
+    })
+
+    it('refuses to attach a photo to another user’s testimony', async () => {
+      await expect(
+        setTestimonyPhoto(db, {
+          testimonyId: 'a',
+          userId: OTHER_USER,
+          mediaId: 'm1',
+          localUri: 'file:///x.jpg',
+          width: null,
+          height: null,
+          now: T2,
+        }),
+      ).rejects.toThrow('Testimony not found')
+
+      const count = raw
+        .prepare('SELECT COUNT(*) AS n FROM testimony_media')
+        .get() as { n: number }
+      expect(count.n).toBe(0)
+    })
+
+    it('removeTestimonyPhoto deletes the photo and records its server path', async () => {
+      await setTestimonyPhoto(db, {
+        testimonyId: 'a',
+        userId: USER,
+        mediaId: 'm1',
+        localUri: 'file:///one.jpg',
+        width: null,
+        height: null,
+        now: T2,
+      })
+      raw
+        .prepare("UPDATE testimony_media SET storage_path = ? WHERE id = 'm1'")
+        .run(`${USER}/a/m1.jpg`)
+
+      expect(
+        await removeTestimonyPhoto(db, {
+          testimonyId: 'a',
+          userId: USER,
+          now: T3,
+        }),
+      ).toBe(true)
+
+      expect((await getTestimony(db, USER, 'a'))?.photo).toBeNull()
+      const removals = raw
+        .prepare('SELECT COUNT(*) AS n FROM testimony_media_removals')
+        .get() as { n: number }
+      expect(removals.n).toBe(1)
+    })
+  })
+})

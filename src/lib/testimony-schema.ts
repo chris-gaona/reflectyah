@@ -1,0 +1,75 @@
+import type { TestimonyDb } from './testimony-types'
+
+// Local (device) schema for testimonies. Bump TESTIMONY_SCHEMA_VERSION and add a new block
+// to MIGRATIONS for every change. Never edit a block that has shipped.
+//
+// The tables don't use REFERENCES. expo-sqlite's native connections don't turn on foreign keys
+// by default, so the repository deletes child rows itself, inside a transaction.
+
+const MIGRATIONS: { version: number; sql: string }[] = [
+  {
+    version: 1,
+    sql: `
+      CREATE TABLE testimonies (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        title TEXT,
+        body TEXT NOT NULL,
+        occurred_year INTEGER,
+        occurred_month INTEGER,
+        storage TEXT NOT NULL CHECK (storage IN ('synced', 'device_only')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        server_updated_at TEXT,
+        server_remove_pending INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 1
+      );
+
+      CREATE INDEX testimonies_user_created_idx ON testimonies (user_id, created_at DESC);
+
+      CREATE TABLE testimony_media (
+        id TEXT PRIMARY KEY NOT NULL,
+        testimony_id TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        local_uri TEXT NOT NULL,
+        storage_path TEXT,
+        width INTEGER,
+        height INTEGER,
+        dirty INTEGER NOT NULL DEFAULT 1
+      );
+
+      CREATE INDEX testimony_media_testimony_idx ON testimony_media (testimony_id, position);
+
+      -- Server photo paths that were replaced or removed locally. Sync deletes them from storage, then removes the row.
+      CREATE TABLE testimony_media_removals (
+        storage_path TEXT PRIMARY KEY NOT NULL,
+        removed_at TEXT NOT NULL
+      );
+    `,
+  },
+]
+
+export const TESTIMONY_SCHEMA_VERSION =
+  MIGRATIONS[MIGRATIONS.length - 1].version
+
+// Runs every migration newer than the database's user_version, in order.
+export async function migrateTestimonyDatabase(db: TestimonyDb): Promise<void> {
+  const row = await db.getFirstAsync<{ user_version: number }>(
+    'PRAGMA user_version',
+    [],
+  )
+  const current = row?.user_version ?? 0
+
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= current) {
+      continue
+    }
+
+    await db.withExclusiveTransactionAsync(async txn => {
+      await txn.execAsync(migration.sql)
+      // PRAGMA can't take bound parameters, but the version is a constant from this file.
+      await txn.execAsync(`PRAGMA user_version = ${migration.version}`)
+    })
+  }
+}

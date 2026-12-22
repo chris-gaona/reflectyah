@@ -1,0 +1,326 @@
+import {
+  hasTestimonyErrors,
+  validateTestimonyInput,
+  type TestimonyFieldErrors,
+} from './testimony-validation'
+import type {
+  Testimony,
+  TestimonyDb,
+  TestimonyInput,
+  TestimonyStorage,
+} from './testimony-types'
+
+// Local CRUD for testimonies. Every write sets dirty = 1 so the sync engine pushes it later.
+// Nothing here talks to the network.
+
+export class TestimonyValidationError extends Error {
+  readonly errors: TestimonyFieldErrors
+
+  constructor(errors: TestimonyFieldErrors) {
+    super('Testimony failed validation')
+    this.name = 'TestimonyValidationError'
+    this.errors = errors
+  }
+}
+
+type TestimonyRow = {
+  id: string
+  user_id: string
+  title: string | null
+  body: string
+  occurred_year: number | null
+  occurred_month: number | null
+  storage: TestimonyStorage
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+  dirty: number
+  photo_id: string | null
+  photo_local_uri: string | null
+  photo_storage_path: string | null
+  photo_width: number | null
+  photo_height: number | null
+}
+
+// Joins the first photo (position 0) so a list row can show its thumbnail in one query.
+const SELECT_TESTIMONY = `
+  SELECT
+    t.id, t.user_id, t.title, t.body, t.occurred_year, t.occurred_month,
+    t.storage, t.created_at, t.updated_at, t.deleted_at, t.dirty,
+    m.id AS photo_id, m.local_uri AS photo_local_uri, m.storage_path AS photo_storage_path,
+    m.width AS photo_width, m.height AS photo_height
+  FROM testimonies t
+  LEFT JOIN testimony_media m ON m.testimony_id = t.id AND m.position = 0
+`
+
+function rowToTestimony(row: TestimonyRow): Testimony {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    title: row.title,
+    body: row.body,
+    occurredYear: row.occurred_year,
+    occurredMonth: row.occurred_month,
+    storage: row.storage,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at,
+    dirty: row.dirty === 1,
+    photo:
+      row.photo_id === null || row.photo_local_uri === null
+        ? null
+        : {
+            id: row.photo_id,
+            localUri: row.photo_local_uri,
+            storagePath: row.photo_storage_path,
+            width: row.photo_width,
+            height: row.photo_height,
+          },
+  }
+}
+
+function assertValid(input: TestimonyInput): void {
+  const errors = validateTestimonyInput(input)
+
+  if (hasTestimonyErrors(errors)) {
+    throw new TestimonyValidationError(errors)
+  }
+}
+
+export type CreateTestimonyParams = {
+  id: string
+  userId: string
+  input: TestimonyInput
+  storage: TestimonyStorage
+  now: string
+}
+
+// Expects normalized input (see normalizeTestimonyInput). Throws TestimonyValidationError if invalid.
+export async function createTestimony(
+  db: TestimonyDb,
+  params: CreateTestimonyParams,
+): Promise<void> {
+  assertValid(params.input)
+
+  await db.runAsync(
+    `INSERT INTO testimonies
+       (id, user_id, title, body, occurred_year, occurred_month, storage,
+        created_at, updated_at, deleted_at, server_updated_at, server_remove_pending, dirty)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 1)`,
+    [
+      params.id,
+      params.userId,
+      params.input.title,
+      params.input.body,
+      params.input.occurredYear,
+      params.input.occurredMonth,
+      params.storage,
+      params.now,
+      params.now,
+    ],
+  )
+}
+
+export type UpdateTestimonyParams = {
+  id: string
+  userId: string
+  input: TestimonyInput
+  now: string
+}
+
+// Returns false when no live testimony matches (missing, another user's, or deleted).
+export async function updateTestimony(
+  db: TestimonyDb,
+  params: UpdateTestimonyParams,
+): Promise<boolean> {
+  assertValid(params.input)
+
+  const result = await db.runAsync(
+    `UPDATE testimonies
+        SET title = ?, body = ?, occurred_year = ?, occurred_month = ?, updated_at = ?, dirty = 1
+      WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+    [
+      params.input.title,
+      params.input.body,
+      params.input.occurredYear,
+      params.input.occurredMonth,
+      params.now,
+      params.id,
+      params.userId,
+    ],
+  )
+
+  return result.changes > 0
+}
+
+// Soft delete: the row stays with deleted_at set, so an older edit syncing later can't bring it back.
+// A scheduled job purges it later. Returns false when no live testimony matches.
+export async function softDeleteTestimony(
+  db: TestimonyDb,
+  params: { id: string; userId: string; now: string },
+): Promise<boolean> {
+  const result = await db.runAsync(
+    `UPDATE testimonies
+        SET deleted_at = ?, updated_at = ?, dirty = 1
+      WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+    [params.now, params.now, params.id, params.userId],
+  )
+
+  return result.changes > 0
+}
+
+// Switches between 'synced' and 'device_only'. Moving to device_only marks the server copy for removal.
+// Moving back to synced clears that mark, and the next sync uploads the testimony and its photo.
+export async function setTestimonyStorage(
+  db: TestimonyDb,
+  params: {
+    id: string
+    userId: string
+    storage: TestimonyStorage
+    now: string
+  },
+): Promise<boolean> {
+  const removeServerCopy = params.storage === 'device_only' ? 1 : 0
+
+  const result = await db.runAsync(
+    `UPDATE testimonies
+        SET storage = ?, server_remove_pending = ?, updated_at = ?, dirty = 1
+      WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+    [params.storage, removeServerCopy, params.now, params.id, params.userId],
+  )
+
+  return result.changes > 0
+}
+
+export type SetTestimonyPhotoParams = {
+  testimonyId: string
+  userId: string
+  mediaId: string
+  localUri: string
+  width: number | null
+  height: number | null
+  now: string
+}
+
+// Attaches the single photo, replacing any existing one. The old server path (if any) is recorded
+// for removal by sync. Throws if the testimony doesn't exist or isn't the caller's.
+export async function setTestimonyPhoto(
+  db: TestimonyDb,
+  params: SetTestimonyPhotoParams,
+): Promise<void> {
+  await db.withExclusiveTransactionAsync(async txn => {
+    const owned = await txn.getFirstAsync<{ id: string }>(
+      'SELECT id FROM testimonies WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+      [params.testimonyId, params.userId],
+    )
+
+    if (owned === null) {
+      throw new Error('Testimony not found')
+    }
+
+    await recordOldPhotosForRemoval(txn, params.testimonyId, params.now)
+
+    await txn.runAsync('DELETE FROM testimony_media WHERE testimony_id = ?', [
+      params.testimonyId,
+    ])
+
+    await txn.runAsync(
+      `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, dirty)
+       VALUES (?, ?, 0, ?, NULL, ?, ?, 1)`,
+      [
+        params.mediaId,
+        params.testimonyId,
+        params.localUri,
+        params.width,
+        params.height,
+      ],
+    )
+
+    await txn.runAsync(
+      'UPDATE testimonies SET updated_at = ?, dirty = 1 WHERE id = ?',
+      [params.now, params.testimonyId],
+    )
+  })
+}
+
+// Removes the photo from a testimony. Returns false if the testimony isn't the caller's.
+export async function removeTestimonyPhoto(
+  db: TestimonyDb,
+  params: { testimonyId: string; userId: string; now: string },
+): Promise<boolean> {
+  let removed = false
+
+  await db.withExclusiveTransactionAsync(async txn => {
+    const owned = await txn.getFirstAsync<{ id: string }>(
+      'SELECT id FROM testimonies WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+      [params.testimonyId, params.userId],
+    )
+
+    if (owned === null) {
+      return
+    }
+
+    await recordOldPhotosForRemoval(txn, params.testimonyId, params.now)
+
+    await txn.runAsync('DELETE FROM testimony_media WHERE testimony_id = ?', [
+      params.testimonyId,
+    ])
+
+    await txn.runAsync(
+      'UPDATE testimonies SET updated_at = ?, dirty = 1 WHERE id = ?',
+      [params.now, params.testimonyId],
+    )
+
+    removed = true
+  })
+
+  return removed
+}
+
+async function recordOldPhotosForRemoval(
+  txn: TestimonyDb,
+  testimonyId: string,
+  now: string,
+): Promise<void> {
+  const old = await txn.getAllAsync<{ storage_path: string }>(
+    'SELECT storage_path FROM testimony_media WHERE testimony_id = ? AND storage_path IS NOT NULL',
+    [testimonyId],
+  )
+
+  for (const { storage_path } of old) {
+    await txn.runAsync(
+      'INSERT OR IGNORE INTO testimony_media_removals (storage_path, removed_at) VALUES (?, ?)',
+      [storage_path, now],
+    )
+  }
+}
+
+// Live testimonies for one user, newest first. Soft-deleted rows are excluded.
+export async function listTestimonies(
+  db: TestimonyDb,
+  userId: string,
+): Promise<Testimony[]> {
+  const rows = await db.getAllAsync<TestimonyRow>(
+    `${SELECT_TESTIMONY}
+     WHERE t.user_id = ? AND t.deleted_at IS NULL
+     ORDER BY t.created_at DESC`,
+    [userId],
+  )
+
+  return rows.map(rowToTestimony)
+}
+
+// A single live testimony for one user, or null.
+export async function getTestimony(
+  db: TestimonyDb,
+  userId: string,
+  id: string,
+): Promise<Testimony | null> {
+  const row = await db.getFirstAsync<TestimonyRow>(
+    `${SELECT_TESTIMONY}
+     WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL`,
+    [id, userId],
+  )
+
+  return row === null ? null : rowToTestimony(row)
+}

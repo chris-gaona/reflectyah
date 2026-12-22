@@ -372,7 +372,7 @@ export default function AccountScreen() {
         ) : (
           <SettingsGroup
             title="Account"
-            footer="Searching works without an account. Sign in to sync your testimonies and prayer requests."
+            footer="Searching works without an account."
           >
             <SettingsRow
               title="Sign in"
