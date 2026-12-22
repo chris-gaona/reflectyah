@@ -1,8 +1,18 @@
+import { Ionicons } from '@expo/vector-icons'
+import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text } from 'react-native'
+import {
+  AccessibilityInfo,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 
+import { useAppToast } from './app-toast-provider'
 import type { SearchPassage } from '../lib/bible-search'
+import { copyPassage, sharePassage } from '../lib/passage-share'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -24,6 +34,7 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
   const [expanded, setExpanded] = useState(false)
+  const showAppToast = useAppToast()
   const isLong = passage.text.length > COLLAPSE_AFTER_CHARS
   const delay = Math.min(index, MAX_STAGGERED_INDEX) * STAGGER_MS
   const entering = reduceMotion
@@ -44,22 +55,82 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
       >
         {passage.text}
       </Text>
-      {isLong ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${expanded ? 'Show less' : 'Show more'} of ${passage.reference}`}
-          accessibilityState={{ expanded }}
-          onPress={() => setExpanded(value => !value)}
-          style={({ pressed }) => [
-            styles.toggle,
-            { opacity: pressed ? 0.6 : 1 },
-          ]}
-        >
-          <Text style={[styles.toggleText, { color: colors.text }]}>
-            {expanded ? 'Show less' : 'Show more'}
-          </Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.actions}>
+        {isLong ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${expanded ? 'Show less' : 'Show more'} of ${passage.reference}`}
+            accessibilityState={{ expanded }}
+            onPress={() => setExpanded(value => !value)}
+            style={({ pressed }) => [
+              styles.toggle,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Text style={[styles.toggleText, { color: colors.text }]}>
+              {expanded ? 'Show less' : 'Show more'}
+            </Text>
+          </Pressable>
+        ) : (
+          <View />
+        )}
+        <View style={styles.iconButtons}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Copy ${passage.reference}`}
+            hitSlop={8}
+            onPress={async () => {
+              try {
+                const copied = await copyPassage(passage)
+                if (copied) {
+                  // A failed haptic should never block the copy from being reported.
+                  Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Success,
+                  ).catch(() => {})
+                  showAppToast('Verse copied', 'success')
+                  AccessibilityInfo.announceForAccessibility('Verse copied')
+                } else {
+                  showAppToast("Couldn't copy the verse")
+                }
+              } catch {
+                showAppToast("Couldn't copy the verse")
+              }
+            }}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Ionicons name="copy-outline" size={22} color={colors.textMuted} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Share ${passage.reference}`}
+            hitSlop={8}
+            onPress={async () => {
+              try {
+                const outcome = await sharePassage(passage)
+                if (outcome === 'unsupported') {
+                  // Browsers without the Web Share API fall back to copying.
+                  const copied = await copyPassage(passage)
+                  showAppToast(
+                    copied ? 'Verse copied' : "Couldn't share the verse",
+                    copied ? 'success' : 'danger',
+                  )
+                }
+              } catch {
+                showAppToast("Couldn't share the verse")
+              }
+            }}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Ionicons name="share-outline" size={22} color={colors.textMuted} />
+          </Pressable>
+        </View>
+      </View>
     </Animated.View>
   )
 }
@@ -77,11 +148,29 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
   },
+  // Same row for "Show more" (left) and the copy/share icons (right).
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+  },
   // Keeps the tap target at least 48 dp tall.
   toggle: {
     minHeight: 48,
     justifyContent: 'center',
     alignSelf: 'flex-start',
+  },
+  // 48×48 tap area around a 22 pt icon.
+  iconButtons: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  iconButton: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   toggleText: {
     fontFamily: fontFamily.body,
