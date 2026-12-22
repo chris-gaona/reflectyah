@@ -23,6 +23,8 @@ import {
   takeAvatarPhoto,
   type PickedPhoto,
 } from '../lib/avatar-picker'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
 import { deleteAccount, signOut, signOutEverywhere } from '../lib/auth'
 import { authErrorMessage } from '../lib/auth-errors'
 import {
@@ -42,6 +44,7 @@ const AVATAR_SIZE = 128
 
 export default function AccountScreen() {
   const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
   const { isReady, user, isAnonymous } = useAuth()
   const [pending, setPending] = useState<PendingAction>()
   const [message, setMessage] = useState<string>()
@@ -273,7 +276,11 @@ export default function AccountScreen() {
       <Stack.Screen options={{ title: 'Account' }} />
       <ScrollView
         style={[styles.screen, { backgroundColor: colors.background }]}
-        contentContainerStyle={styles.content}
+        // Pads past the Android navigation bar, since this screen isn't inside the tab bar.
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 24 + insets.bottom },
+        ]}
       >
         {/* Only for a signed-in user, never for anonymous or signed-out users. Stays up during sign-out, so the circle doesn't shift. */}
         {showSignedIn ? (

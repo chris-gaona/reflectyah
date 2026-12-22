@@ -171,6 +171,8 @@ export async function softDeleteTestimony(
 
 // Switches between 'synced' and 'device_only'. Moving to device_only marks the server copy for removal.
 // Moving back to synced clears that mark, and the next sync uploads the testimony and its photo.
+// server_updated_at is cleared too: the sync engine then treats the row as new to the server, so
+// it upserts instead of assuming another device removed it.
 export async function setTestimonyStorage(
   db: TestimonyDb,
   params: {
@@ -184,7 +186,7 @@ export async function setTestimonyStorage(
 
   const result = await db.runAsync(
     `UPDATE testimonies
-        SET storage = ?, server_remove_pending = ?, updated_at = ?, dirty = 1
+        SET storage = ?, server_remove_pending = ?, server_updated_at = NULL, updated_at = ?, dirty = 1
       WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
     [params.storage, removeServerCopy, params.now, params.id, params.userId],
   )

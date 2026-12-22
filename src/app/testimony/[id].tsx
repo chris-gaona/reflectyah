@@ -17,11 +17,13 @@ import {
   View,
 } from 'react-native'
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AuthButton } from '../../components/auth-form'
 import { SettingsGroup, SettingsRow } from '../../components/settings-group'
 import { TestimonySignedOut } from '../../components/testimony-signed-out'
 import { useAuth } from '../../hooks/use-auth'
 import { useTestimonyDb } from '../../hooks/use-testimony-db'
+import { notifyTestimoniesChanged } from '../../hooks/use-testimony-sync'
 import {
   formatOccurred,
   formatWrittenDate,
@@ -187,6 +189,7 @@ function TestimonyBody({
   onDeleting,
 }: TestimonyBodyProps) {
   const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
   const occurred = formatOccurred(
     testimony.occurredYear,
     testimony.occurredMonth,
@@ -228,6 +231,7 @@ function TestimonyBody({
         throw new Error('Testimony not found')
       }
 
+      notifyTestimoniesChanged()
       router.back()
     } catch (error: unknown) {
       Sentry.captureException(error, { tags: { feature: 'testimony-delete' } })
@@ -239,7 +243,11 @@ function TestimonyBody({
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
+      // Pads past the Android navigation bar. This screen is pushed, so it isn't inside the tab bar.
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: 24 + insets.bottom },
+      ]}
     >
       {testimony.title !== null ? (
         <Text

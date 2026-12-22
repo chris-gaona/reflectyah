@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
   Platform,
   Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -20,6 +21,10 @@ import { TestimonyCard } from '../../components/testimony-card'
 import { useAuth } from '../../hooks/use-auth'
 import { useAvatar } from '../../hooks/use-avatar'
 import { useTestimonyDb } from '../../hooks/use-testimony-db'
+import {
+  subscribeToTestimonySync,
+  syncTestimoniesNow,
+} from '../../hooks/use-testimony-sync'
 import { listTestimonies } from '../../lib/testimony-repository'
 import type { Testimony } from '../../lib/testimony-types'
 import { fontFamily } from '../../theme/typography'
@@ -91,6 +96,7 @@ export default function TestimoniesScreen() {
 function TestimonyList({ userId }: { userId: string }) {
   const colors = useThemeColors()
   const { db, error: dbError, retry } = useTestimonyDb()
+  const insets = useSafeAreaInsets()
   const [testimonies, setTestimonies] = useState<Testimony[] | null>(null)
   const [loadError, setLoadError] = useState(false)
 
@@ -115,6 +121,23 @@ function TestimonyList({ userId }: { userId: string }) {
       load()
     }, [load]),
   )
+
+  // A sync can pull in or remove testimonies while the tab is open.
+  useEffect(() => subscribeToTestimonySync(load), [load])
+
+  const [refreshing, setRefreshing] = useState(false)
+
+  // Pull to refresh: sync with the server, then reload the list from the device.
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true)
+
+    try {
+      await syncTestimoniesNow()
+    } finally {
+      load()
+      setRefreshing(false)
+    }
+  }, [load])
 
   const failed = dbError || loadError
 
@@ -178,7 +201,20 @@ function TestimonyList({ userId }: { userId: string }) {
           />
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: 96 + insets.bottom },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void onRefresh()
+            }}
+            tintColor={colors.textMuted}
+            colors={[colors.textMuted]}
+          />
+        }
       />
     )
   }

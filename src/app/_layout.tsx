@@ -14,12 +14,14 @@ import { AppToastProvider } from '../components/app-toast-provider'
 import { DoneButton } from '../components/done-button'
 import { TestimonyCancelButton } from '../components/testimony-form'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
+import { useTestimonySync } from '../hooks/use-testimony-sync'
 import '../lib/sentry'
 import { darkColors } from '../theme/colors'
 import { appFonts, fontFamily } from '../theme/typography'
 
 function RootLayout() {
   useSupabaseAutoRefresh()
+  useTestimonySync()
 
   // Portrait everywhere by default. Camera and video screens unlock landscape themselves and call unlockAsync on exit.
   useEffect(() => {

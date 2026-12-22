@@ -77,7 +77,7 @@ Checked against the current Expo SDK 58 docs and Supabase docs. Items marked **s
 
 1. ~~Sharing payment.~~ Decided 2026-12-22: sharing is free, since shared links are a growth channel for the app. Paid features elsewhere still need their own store-rules check.
 2. ~~OS backups keep private testimonies.~~ Decided: included, so they restore on a new device. See the Backups section.
-3. **Does a "private" testimony stay private across devices?** If device A made it private and device B still has an older synced copy, device B must not push it back up. Plan: a privacy change is an edit like any other, so the newest edit wins (last-edit-wins). Confirm this is acceptable.
+3. ~~Does a "private" testimony stay private across devices?~~ Decided 2026-12-22: privacy beats edit. A device-only change stays device-only, even if another device edited the testimony. Sync rules: last edit wins (the write that reaches the server last), and a delete always wins over an edit. If device A made it private and device B still has an older synced copy, device B must not push it back up. Plan: a privacy change is an edit like any other, so the newest edit wins (last-edit-wins). Confirm this is acceptable.
 4. ~~Do Supabase backups keep private testimonies?~~ Answered in Step 2: yes, for the backup window (Pro: 7 days). The privacy text must say so.
 
 ## Backups on the device (OS backups)

@@ -24,6 +24,7 @@ import type {
   TestimonyInput,
   TestimonyStorage,
 } from '../lib/testimony-types'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MONTH_NAMES, occurredYearOptions } from '../lib/testimony-format'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
@@ -91,6 +92,7 @@ export function TestimonyForm({
   onSave,
 }: TestimonyFormProps) {
   const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
   const [baseline] = useState(() => valuesFrom(initial, defaultStorage))
   const [values, setValues] = useState<FormValues>(baseline)
   // Fixed when the form opens, so the list doesn't shift while it is open.
@@ -220,7 +222,11 @@ export function TestimonyForm({
   return (
     <KeyboardAwareScrollView
       style={[styles.screen, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
+      // Pads past the Android navigation bar so Save isn't pinned against it.
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: 24 + insets.bottom },
+      ]}
       keyboardShouldPersistTaps="handled"
       onScrollBeginDrag={() => {
         setMoving('drag', true)

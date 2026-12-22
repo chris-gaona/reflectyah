@@ -8,6 +8,7 @@ import { AuthButton } from '../components/auth-form'
 import { TestimonyForm } from '../components/testimony-form'
 import { TestimonySignedOut } from '../components/testimony-signed-out'
 import { useAuth } from '../hooks/use-auth'
+import { notifyTestimoniesChanged } from '../hooks/use-testimony-sync'
 import { useTestimonyDb } from '../hooks/use-testimony-db'
 import {
   createTestimony,
@@ -181,18 +182,19 @@ function TestimonyFormContent({
         storage,
         now,
       })
-      return
+    } else {
+      const updated = await updateTestimony(db, { id, userId, input, now })
+
+      if (!updated) {
+        throw new Error('Testimony not found')
+      }
+
+      if (initial !== null && initial.storage !== storage) {
+        await setTestimonyStorage(db, { id, userId, storage, now })
+      }
     }
 
-    const updated = await updateTestimony(db, { id, userId, input, now })
-
-    if (!updated) {
-      throw new Error('Testimony not found')
-    }
-
-    if (initial !== null && initial.storage !== storage) {
-      await setTestimonyStorage(db, { id, userId, storage, now })
-    }
+    notifyTestimoniesChanged()
   }
 
   return (
