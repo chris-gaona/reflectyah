@@ -7,7 +7,11 @@ import {
   Text,
   View,
 } from 'react-native'
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
+import Animated, {
+  FadeIn,
+  LinearTransition,
+  useReducedMotion,
+} from 'react-native-reanimated'
 
 import { useAppToast } from './app-toast-provider'
 import type { SearchPassage } from '../lib/bible-search'
@@ -23,6 +27,8 @@ const COLLAPSED_LINES = 6
 const STAGGER_MS = 150
 const MAX_STAGGERED_INDEX = 4
 const PASSAGE_FADE_IN_MS = 750
+// Expanding or collapsing animates the height change instead of snapping to it.
+const EXPAND_MS = 300
 
 type SearchPassageProps = {
   passage: SearchPassage
@@ -40,9 +46,11 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
   const entering = reduceMotion
     ? undefined
     : FadeIn.delay(delay).duration(PASSAGE_FADE_IN_MS)
+  // Animates this passage's height, and the position of passages below it, when Show more toggles.
+  const layout = reduceMotion ? undefined : LinearTransition.duration(EXPAND_MS)
 
   return (
-    <Animated.View entering={entering} style={styles.passage}>
+    <Animated.View entering={entering} layout={layout} style={styles.passage}>
       <Text
         accessibilityRole="header"
         style={[styles.reference, { color: colors.text }]}
@@ -137,6 +145,8 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
 const styles = StyleSheet.create({
   passage: {
     gap: 6,
+    // Clips the full text while the height animates, so it doesn't overlap the passage below.
+    overflow: 'hidden',
   },
   reference: {
     fontFamily: fontFamily.title,
