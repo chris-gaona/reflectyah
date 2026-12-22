@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons'
-import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
 import {
   AccessibilityInfo,
@@ -12,6 +11,7 @@ import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 
 import { useAppToast } from './app-toast-provider'
 import type { SearchPassage } from '../lib/bible-search'
+import { lightTap } from '../lib/haptics'
 import { copyPassage, sharePassage } from '../lib/passage-share'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
@@ -61,7 +61,10 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
             accessibilityRole="button"
             accessibilityLabel={`${expanded ? 'Show less' : 'Show more'} of ${passage.reference}`}
             accessibilityState={{ expanded }}
-            onPress={() => setExpanded(value => !value)}
+            onPress={() => {
+              lightTap()
+              setExpanded(value => !value)
+            }}
             style={({ pressed }) => [
               styles.toggle,
               { opacity: pressed ? 0.6 : 1 },
@@ -83,10 +86,6 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
               try {
                 const copied = await copyPassage(passage)
                 if (copied) {
-                  // A failed haptic should never block the copy from being reported.
-                  Haptics.notificationAsync(
-                    Haptics.NotificationFeedbackType.Success,
-                  ).catch(() => {})
                   showAppToast('Verse copied', 'success')
                   AccessibilityInfo.announceForAccessibility('Verse copied')
                 } else {

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Pressable, StyleSheet, View } from 'react-native'
 
+import { lightTap } from '../lib/haptics'
 import { useThemeColors } from '../theme/use-theme-colors'
 import { ListeningPulse } from './listening-pulse'
 
@@ -41,7 +42,12 @@ export function VoiceSearchButton({
               : 'Double tap, then speak your question'
         }
         accessibilityState={{ disabled: unavailable }}
-        onPress={onPress}
+        onPress={() => {
+          if (!unavailable) {
+            lightTap()
+          }
+          onPress()
+        }}
         style={({ pressed }) => [
           styles.button,
           {

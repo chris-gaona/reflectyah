@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native'
 
+import { lightTap } from '../lib/haptics'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 import { ListeningPulse } from './listening-pulse'
@@ -134,7 +135,10 @@ export function SearchField({
               accessibilityRole="button"
               accessibilityLabel="Stop voice search"
               accessibilityHint="Double tap to stop listening"
-              onPress={onVoicePress}
+              onPress={() => {
+                lightTap()
+                onVoicePress?.()
+              }}
               style={({ pressed }) => [
                 styles.control,
                 { opacity: pressed ? 0.6 : 1 },
@@ -147,7 +151,10 @@ export function SearchField({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send search"
-            onPress={onSubmit}
+            onPress={() => {
+              lightTap()
+              onSubmit()
+            }}
             style={({ pressed }) => [
               styles.control,
               { opacity: pressed ? 0.6 : 1 },
@@ -165,7 +172,12 @@ export function SearchField({
                 : 'Double tap, then speak your question'
             }
             accessibilityState={{ disabled: voiceUnavailable }}
-            onPress={onVoicePress}
+            onPress={() => {
+              if (!voiceUnavailable) {
+                lightTap()
+              }
+              onVoicePress()
+            }}
             style={({ pressed }) => [
               styles.control,
               { opacity: voiceUnavailable ? 0.4 : pressed ? 0.6 : 1 },
