@@ -85,6 +85,8 @@ export default function TabLayout() {
           ),
         }}
       />
+      {/* Prayer tab is hidden for the first release. Restore it with the prayer feature. */}
+      {/*
       <Tabs.Screen
         name="prayer"
         options={{
@@ -99,6 +101,7 @@ export default function TabLayout() {
           ),
         }}
       />
+      */}
     </Tabs>
   )
 }
