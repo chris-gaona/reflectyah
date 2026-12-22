@@ -25,7 +25,12 @@ import {
 } from '../lib/avatar-picker'
 import { deleteAccount, signOut, signOutEverywhere } from '../lib/auth'
 import { authErrorMessage } from '../lib/auth-errors'
-import { fetchFullName, subscribeToFullNameChanges } from '../lib/profile'
+import {
+  fetchFullName,
+  forgetFullName,
+  getCachedFullName,
+  subscribeToFullNameChanges,
+} from '../lib/profile'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -57,9 +62,25 @@ export default function AccountScreen() {
   // Set only while leaving; otherwise the live avatar is shown.
   const shownAvatar =
     leaving !== undefined && leavingAvatar ? leavingAvatar : avatar
-  // The saved full name. undefined until it loads; null when no name is set.
-  const [savedName, setSavedName] = useState<string | null>()
   const userId = user?.id ?? null
+  // The name loaded from the server for one user. It is only used while it matches the current user.
+  const [loadedName, setLoadedName] = useState<{
+    userId: string
+    name: string | null
+  }>()
+  // The name as it was when leaving started, for the same reason as leavingAvatar.
+  const [leavingName, setLeavingName] = useState<{ name: string | null }>()
+  // undefined until a name is known from the cache or the server; null when no name is set.
+  const liveName =
+    userId === null
+      ? undefined
+      : loadedName?.userId === userId
+        ? loadedName.name
+        : getCachedFullName(userId)
+  const savedName =
+    leaving !== undefined && leavingName !== undefined
+      ? leavingName.name
+      : liveName
 
   useEffect(() => {
     if (!signedIn || userId === null) {
@@ -71,7 +92,7 @@ export default function AccountScreen() {
       fetchFullName(userId)
         .then(name => {
           if (active) {
-            setSavedName(name)
+            setLoadedName({ userId, name })
           }
         })
         .catch(() => {
@@ -91,6 +112,7 @@ export default function AccountScreen() {
   // Keeps the signed-in view on screen while sign-out or delete runs, with the avatar frozen.
   function beginLeaving(email: string) {
     setLeavingAvatar(avatar)
+    setLeavingName({ name: savedName ?? null })
     setLeaving({ email })
   }
 
@@ -139,6 +161,7 @@ export default function AccountScreen() {
       await signOut()
       if (user) {
         forgetAvatar(user.id)
+        forgetFullName(user.id)
       }
       showAppToast("You're signed out on this device.", 'neutral')
       // Back to the search landing screen, which works signed out (it uses an anonymous session).
@@ -162,6 +185,7 @@ export default function AccountScreen() {
       await signOutEverywhere()
       if (user) {
         forgetAvatar(user.id)
+        forgetFullName(user.id)
       }
       showAppToast('You’re signed out on all devices.', 'neutral')
       router.replace('/')
@@ -184,6 +208,7 @@ export default function AccountScreen() {
       await deleteAccount()
       if (user) {
         forgetAvatar(user.id)
+        forgetFullName(user.id)
       }
       showAppToast('Your account was deleted.', 'neutral')
       router.replace('/')
