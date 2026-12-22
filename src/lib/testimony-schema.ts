@@ -48,6 +48,20 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    version: 2,
+    sql: `
+      -- Set when the server no longer has a synced testimony and no tombstone explains why
+      -- (the device was offline past the tombstone retention). The row is device-only until the user reviews it.
+      ALTER TABLE testimonies ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0;
+
+      -- Sync cursors, keyed by user: "<user id>:tombstone_seq" and "<user id>:last_sync_at".
+      CREATE TABLE testimony_sync_state (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      );
+    `,
+  },
 ]
 
 export const TESTIMONY_SCHEMA_VERSION =

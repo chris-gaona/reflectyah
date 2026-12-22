@@ -11,8 +11,10 @@ import {
   syncTestimonies,
   type RemoteTestimonyRow,
   type RemoteTestimonyWrite,
+  type RemoteTombstone,
   type TestimonyRemote,
   type TestimonyUpdateOutcome,
+  type TombstoneReason,
 } from '../testimony-sync'
 import type { SqlParam, TestimonyDb } from '../testimony-types'
 
@@ -52,11 +54,15 @@ function createTestDb(): { db: TestimonyDb; raw: DatabaseSync } {
 }
 
 // In-memory stand-in for the server. Timestamps advance on every write, like the server trigger.
+// Removals write a tombstone, like the server's delete trigger.
 class FakeRemote implements TestimonyRemote {
   rows = new Map<string, RemoteTestimonyRow>()
+  tombstones: RemoteTombstone[] = []
   storageRemoved: string[] = []
   clock = 0
   failNext = false
+  // Fails only the tombstone read, so a test can stop a run after the removal but before the cursor moves.
+  failTombstones = false
 
   private tick(): string {
     this.clock += 1
@@ -83,7 +89,6 @@ class FakeRemote implements TestimonyRemote {
       occurred_month: row.occurred_month,
       created_at: existing?.created_at ?? row.created_at,
       updated_at: updated,
-      deleted_at: null,
     })
 
     return updated
@@ -107,34 +112,37 @@ class FakeRemote implements TestimonyRemote {
       updated_at: updated,
     })
 
-    if (existing.deleted_at !== null) {
-      return { status: 'deleted' }
-    }
-
     return { status: 'updated', updatedAt: updated }
   }
 
-  async softDelete(id: string, deletedAt: string): Promise<void> {
+  async deleteCopy(id: string, reason: TombstoneReason): Promise<void> {
     this.maybeFail()
-    const existing = this.rows.get(id)
 
-    if (existing !== undefined) {
-      this.rows.set(id, {
-        ...existing,
-        deleted_at: deletedAt,
-        updated_at: this.tick(),
+    if (this.rows.delete(id)) {
+      this.tombstones.push({
+        seq: this.tombstones.length + 1,
+        testimonyId: id,
+        reason,
       })
     }
-  }
-
-  async deleteCopy(id: string): Promise<void> {
-    this.maybeFail()
-    this.rows.delete(id)
   }
 
   async listIds(): Promise<string[]> {
     this.maybeFail()
     return [...this.rows.keys()]
+  }
+
+  async listTombstones(
+    afterSeq: number,
+    limit: number,
+  ): Promise<RemoteTombstone[]> {
+    this.maybeFail()
+
+    if (this.failTombstones) {
+      throw new Error('network down')
+    }
+
+    return this.tombstones.filter(t => t.seq > afterSeq).slice(0, limit)
   }
 
   async listChanged(
@@ -166,6 +174,8 @@ class FakeRemote implements TestimonyRemote {
 const USER = 'user-1'
 const NOW = '2026-12-22T10:00:00.000Z'
 const LATER = '2026-12-22T11:00:00.000Z'
+const LONG_AGO = '2025-01-01T00:00:00.000Z'
+const LATER_STILL = '2026-12-22T12:00:00.000Z'
 
 function input(body: string) {
   return { title: null, body, occurredYear: null, occurredMonth: null }
@@ -179,8 +189,9 @@ async function localRow(db: TestimonyDb, id: string) {
     deleted_at: string | null
     server_updated_at: string | null
     server_remove_pending: number
+    needs_review: number
   }>(
-    `SELECT storage, dirty, body, deleted_at, server_updated_at, server_remove_pending
+    `SELECT storage, dirty, body, deleted_at, server_updated_at, server_remove_pending, needs_review
        FROM testimonies WHERE id = ?`,
     [id],
   )
@@ -251,7 +262,6 @@ describe('syncTestimonies', () => {
       occurred_month: 3,
       created_at: NOW,
       updated_at: LATER,
-      deleted_at: null,
     })
 
     const result = await syncTestimonies(db, remote, USER)
@@ -289,7 +299,7 @@ describe('syncTestimonies', () => {
     expect((await localRow(db, 't1'))?.body).toBe('Local edit')
   })
 
-  it('pushes a soft delete and then removes the local row', async () => {
+  it('deletes on the server, leaves a deleted tombstone, and removes the local row', async () => {
     await createTestimony(db, {
       id: 't1',
       userId: USER,
@@ -302,7 +312,10 @@ describe('syncTestimonies', () => {
     await softDeleteTestimony(db, { id: 't1', userId: USER, now: LATER })
     await syncTestimonies(db, remote, USER)
 
-    expect(remote.rows.get('t1')?.deleted_at).not.toBeNull()
+    expect(remote.rows.has('t1')).toBe(false)
+    expect(remote.tombstones).toEqual([
+      { seq: 1, testimonyId: 't1', reason: 'deleted' },
+    ])
     expect(await localRow(db, 't1')).toBeNull()
   })
 
@@ -316,12 +329,8 @@ describe('syncTestimonies', () => {
     })
     await syncTestimonies(db, remote, USER)
 
-    // Another device soft-deletes it, then edits it.
-    remote.rows.set('t1', {
-      ...remote.rows.get('t1')!,
-      deleted_at: LATER,
-      updated_at: LATER,
-    })
+    // Another device deletes it, while this device edits its copy.
+    await remote.deleteCopy('t1', 'deleted')
     await updateTestimony(db, {
       id: 't1',
       userId: USER,
@@ -331,9 +340,9 @@ describe('syncTestimonies', () => {
 
     await syncTestimonies(db, remote, USER)
 
-    // Delete wins over edit, so the local row is gone and the server copy stays deleted.
+    // Delete wins over edit: the local copy goes, and nothing is written back to the server.
     expect(await localRow(db, 't1')).toBeNull()
-    expect(remote.rows.get('t1')?.deleted_at).toBe(LATER)
+    expect(remote.rows.has('t1')).toBe(false)
   })
 
   it('removes the server copy when a testimony moves to device-only', async () => {
@@ -356,6 +365,9 @@ describe('syncTestimonies', () => {
 
     expect(result.removedFromServer).toBe(1)
     expect(remote.rows.has('t1')).toBe(false)
+    expect(remote.tombstones).toEqual([
+      { seq: 1, testimonyId: 't1', reason: 'device_only' },
+    ])
 
     const row = await localRow(db, 't1')
     expect(row?.storage).toBe('device_only')
@@ -401,8 +413,8 @@ describe('syncTestimonies', () => {
     })
     await syncTestimonies(db, remote, USER)
 
-    // Another device removes the server copy (it moved to device-only).
-    remote.rows.delete('t1')
+    // Another device moves it to device-only, which removes the server copy and leaves a tombstone.
+    await remote.deleteCopy('t1', 'device_only')
 
     // This device edits its copy before syncing. The edit must not go back to the server.
     await updateTestimony(db, {
@@ -416,10 +428,11 @@ describe('syncTestimonies', () => {
     expect(remote.rows.has('t1')).toBe(false)
     const row = await localRow(db, 't1')
     expect(row?.storage).toBe('device_only')
+    expect(row?.dirty).toBe(0)
     expect(row?.body).toBe('Local edit')
   })
 
-  it('demotes a synced copy to device-only when the server copy disappears', async () => {
+  it('applies a device-only tombstone once, then only new tombstones', async () => {
     await createTestimony(db, {
       id: 't1',
       userId: USER,
@@ -429,12 +442,57 @@ describe('syncTestimonies', () => {
     })
     await syncTestimonies(db, remote, USER)
 
-    remote.rows.delete('t1')
+    await remote.deleteCopy('t1', 'device_only')
     await syncTestimonies(db, remote, USER)
 
+    expect((await localRow(db, 't1'))?.storage).toBe('device_only')
+    expect(
+      raw
+        .prepare(`SELECT value FROM testimony_sync_state WHERE key = ?`)
+        .get(`${USER}:tombstone_seq`),
+    ).toEqual({ value: '1' })
+  })
+
+  it('flags a synced copy the server lost when the device was offline past the tombstone retention', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Maybe purged'),
+      storage: 'synced',
+      now: NOW,
+    })
+    await syncTestimonies(db, remote, USER, new Date(NOW))
+
+    // The server copy is gone with no tombstone, and the last sync was over a year ago.
+    remote.rows.delete('t1')
+    raw.exec(
+      `UPDATE testimony_sync_state SET value = '${LONG_AGO}' WHERE key = '${USER}:last_sync_at'`,
+    )
+
+    const result = await syncTestimonies(db, remote, USER, new Date(NOW))
+
+    expect(result.needsReview).toBe(1)
     const row = await localRow(db, 't1')
     expect(row?.storage).toBe('device_only')
-    expect(row?.body).toBe('Kept here')
+    expect(row?.needs_review).toBe(1)
+    expect(row?.body).toBe('Maybe purged')
+  })
+
+  it('does not check every server id on a recently synced device', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Still here'),
+      storage: 'synced',
+      now: NOW,
+    })
+    await syncTestimonies(db, remote, USER, new Date(NOW))
+
+    remote.rows.delete('t1')
+    const result = await syncTestimonies(db, remote, USER, new Date(LATER))
+
+    expect(result.needsReview).toBe(0)
+    expect((await localRow(db, 't1'))?.storage).toBe('synced')
   })
 
   it('leaves dirty rows in place when a push fails, and retries them', async () => {
@@ -470,6 +528,86 @@ describe('syncTestimonies', () => {
 
     expect(result.pushed).toBe(0)
     expect(remote.rows.has('t-other')).toBe(false)
+  })
+
+  it('takes a testimony back as synced when another device uploads it again', async () => {
+    const other = createTestDb()
+    await migrateTestimonyDatabase(other.db)
+
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Moved away and back'),
+      storage: 'synced',
+      now: NOW,
+    })
+    await syncTestimonies(db, remote, USER, new Date(NOW))
+    await syncTestimonies(other.db, remote, USER, new Date(NOW))
+
+    // Device A makes it private. Device B sees the tombstone and demotes its copy.
+    await setTestimonyStorage(db, {
+      id: 't1',
+      userId: USER,
+      storage: 'device_only',
+      now: LATER,
+    })
+    await syncTestimonies(db, remote, USER, new Date(LATER))
+    await syncTestimonies(other.db, remote, USER, new Date(LATER))
+    expect((await localRow(other.db, 't1'))?.storage).toBe('device_only')
+
+    // Device A moves it back to synced. Device B must take the new upload and must not delete it.
+    await setTestimonyStorage(db, {
+      id: 't1',
+      userId: USER,
+      storage: 'synced',
+      now: LATER_STILL,
+    })
+    await syncTestimonies(db, remote, USER, new Date(LATER_STILL))
+    await syncTestimonies(other.db, remote, USER, new Date(LATER_STILL))
+
+    expect(remote.rows.has('t1')).toBe(true)
+    const row = await localRow(other.db, 't1')
+    expect(row?.storage).toBe('synced')
+    expect(row?.body).toBe('Moved away and back')
+
+    other.raw.close()
+  })
+
+  it('keeps a testimony moved back to synced when its own earlier removal was not read yet', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Kept'),
+      storage: 'synced',
+      now: NOW,
+    })
+    await syncTestimonies(db, remote, USER, new Date(NOW))
+
+    await setTestimonyStorage(db, {
+      id: 't1',
+      userId: USER,
+      storage: 'device_only',
+      now: LATER,
+    })
+
+    // The removal and its tombstone go through, but the run fails before this device reads the tombstone.
+    remote.failTombstones = true
+    await expect(
+      syncTestimonies(db, remote, USER, new Date(LATER)),
+    ).rejects.toThrow('network down')
+    remote.failTombstones = false
+
+    await setTestimonyStorage(db, {
+      id: 't1',
+      userId: USER,
+      storage: 'synced',
+      now: LATER_STILL,
+    })
+    await syncTestimonies(db, remote, USER, new Date(LATER_STILL))
+
+    // The old tombstone is still unread, but the newer move back to synced wins.
+    expect((await localRow(db, 't1'))?.storage).toBe('synced')
+    expect(remote.rows.get('t1')?.body).toBe('Kept')
   })
 
   it('removes orphaned storage paths and forgets them', async () => {

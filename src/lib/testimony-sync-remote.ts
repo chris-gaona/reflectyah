@@ -2,18 +2,21 @@ import { supabase } from './supabase'
 import type {
   RemoteTestimonyRow,
   RemoteTestimonyWrite,
+  RemoteTombstone,
   TestimonyRemote,
+  TombstoneReason,
 } from './testimony-sync'
 
 const TABLE = 'testimonies'
 const MEDIA_TABLE = 'testimony_media'
+const TOMBSTONE_TABLE = 'testimony_tombstones'
 const BUCKET = 'testimony-media'
 
 // PostgREST returns at most 1000 rows per request by default. Id listing pages through that limit.
 const ID_PAGE_SIZE = 1000
 
 const ROW_COLUMNS =
-  'id, title, body, occurred_year, occurred_month, created_at, updated_at, deleted_at'
+  'id, title, body, occurred_year, occurred_month, created_at, updated_at'
 
 // Postgres timestamps can carry microseconds. The device stores milliseconds, so truncate to match.
 export function normalizeTimestamp(value: string): string {
@@ -25,8 +28,6 @@ function toRemoteRow(raw: RemoteTestimonyRow): RemoteTestimonyRow {
     ...raw,
     created_at: normalizeTimestamp(raw.created_at),
     updated_at: normalizeTimestamp(raw.updated_at),
-    deleted_at:
-      raw.deleted_at === null ? null : normalizeTimestamp(raw.deleted_at),
   }
 }
 
@@ -68,20 +69,14 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
         })
         .eq('id', row.id)
         .eq('user_id', userId)
-        .select('updated_at, deleted_at')
+        .select('updated_at')
 
       assertNoError(error)
 
-      const first = (
-        data as { updated_at: string; deleted_at: string | null }[] | null
-      )?.[0]
+      const first = (data as { updated_at: string }[] | null)?.[0]
 
       if (first === undefined) {
         return { status: 'missing' }
-      }
-
-      if (first.deleted_at !== null) {
-        return { status: 'deleted' }
       }
 
       return {
@@ -90,17 +85,7 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
       }
     },
 
-    async softDelete(id: string, deletedAt: string) {
-      const { error } = await supabase
-        .from(TABLE)
-        .update({ deleted_at: deletedAt })
-        .eq('id', id)
-        .eq('user_id', userId)
-
-      assertNoError(error)
-    },
-
-    async deleteCopy(id: string) {
+    async deleteCopy(id: string, reason: TombstoneReason) {
       // Storage objects can't be removed by SQL, so list the photo paths first.
       const { data: media, error: mediaError } = await supabase
         .from(MEDIA_TABLE)
@@ -122,12 +107,11 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
         assertNoError(storageError)
       }
 
-      // Deleting the row cascades to the media rows.
-      const { error } = await supabase
-        .from(TABLE)
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId)
+      // The RPC deletes the row, which cascades to the media rows, and records the tombstone with the reason.
+      const { error } = await supabase.rpc('delete_testimony_copy', {
+        p_id: id,
+        p_reason: reason,
+      })
 
       assertNoError(error)
     },
@@ -152,6 +136,31 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
           return ids
         }
       }
+    },
+
+    async listTombstones(afterSeq: number, limit: number) {
+      const { data, error } = await supabase
+        .from(TOMBSTONE_TABLE)
+        .select('seq, testimony_id, reason')
+        .eq('user_id', userId)
+        .gt('seq', afterSeq)
+        .order('seq', { ascending: true })
+        .limit(limit)
+
+      assertNoError(error)
+
+      return (
+        (data ?? []) as {
+          seq: number | string
+          testimony_id: string
+          reason: TombstoneReason
+        }[]
+      ).map((row): RemoteTombstone => ({
+        // bigint columns can come back as strings, so convert before the device stores the cursor.
+        seq: Number(row.seq),
+        testimonyId: row.testimony_id,
+        reason: row.reason,
+      }))
     },
 
     async listChanged(since: string | null, limit: number) {

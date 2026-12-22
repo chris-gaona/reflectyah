@@ -3,14 +3,17 @@ import type { TestimonyDb } from './testimony-types'
 // Sync between the device database and the server copy of a user's testimonies.
 // Nothing here imports the Supabase client. The caller passes a TestimonyRemote, so tests can use a fake.
 //
-// Order of a run: push local changes, reconcile removals, then pull. Pushing first means a pull
-// never overwrites a local edit that was already on its way to the server.
+// Order of a run:
+// 1. Push deletes and device-only removals, so the server copies go first.
+// 2. Pull tombstones (removals recorded by the server), so deletes and privacy changes from other devices
+//    land before any local edit is pushed.
+// 3. Push edits, pull changed rows.
 //
 // Rules (see docs/testimonies-plan.md, "Sync"):
-// - A local edit is pushed as the newest write. Whichever write reaches the server last wins.
-// - A soft delete always wins over an edit, so a deleted testimony can't come back.
-// - "Only on this device" is the user's explicit choice. When another device has moved a testimony
-//   to device-only, this device keeps its copy and doesn't push it back.
+// - Last edit wins: whichever write reaches the server last.
+// - Delete always wins over an edit, so a deleted testimony can't come back.
+// - Privacy beats edit: a testimony moved to "Only on this device" stays device-only on every device,
+//   and a device that still has a synced copy drops its pending edit instead of pushing it.
 
 // Timestamps are ISO strings with millisecond precision, as produced by the remote adapter.
 export type RemoteTestimonyRow = {
@@ -21,7 +24,6 @@ export type RemoteTestimonyRow = {
   occurred_month: number | null
   created_at: string
   updated_at: string
-  deleted_at: string | null
 }
 
 export type RemoteTestimonyWrite = Pick<
@@ -29,22 +31,30 @@ export type RemoteTestimonyWrite = Pick<
   'id' | 'title' | 'body' | 'occurred_year' | 'occurred_month' | 'created_at'
 >
 
+// 'deleted': the user deleted the testimony. 'device_only': the user moved it to "Only on this device".
+export type TombstoneReason = 'deleted' | 'device_only'
+
+export type RemoteTombstone = {
+  seq: number
+  testimonyId: string
+  reason: TombstoneReason
+}
+
 export type TestimonyUpdateOutcome =
-  | { status: 'updated'; updatedAt: string }
-  | { status: 'deleted' }
-  | { status: 'missing' }
+  { status: 'updated'; updatedAt: string } | { status: 'missing' }
 
 export interface TestimonyRemote {
   // Inserts the testimony, or replaces the server copy if the id already exists. Returns the server updated_at.
   upsert(row: RemoteTestimonyWrite): Promise<string>
-  // Updates an existing server copy. Reports 'deleted' if another device soft-deleted it, and 'missing'
-  // if the server has no copy at all.
+  // Updates an existing server copy. Reports 'missing' when there is no copy (it was removed on the server).
   update(row: RemoteTestimonyWrite): Promise<TestimonyUpdateOutcome>
-  softDelete(id: string, deletedAt: string): Promise<void>
-  // Removes the server copy along with its photo rows and storage objects. No-op if there is no copy.
-  deleteCopy(id: string): Promise<void>
-  // Every testimony id the server has for this user, soft-deleted rows included.
+  // Removes the server copy with its photo rows and storage objects, and records a tombstone with `reason`.
+  // No-op if there is no copy.
+  deleteCopy(id: string, reason: TombstoneReason): Promise<void>
+  // Every testimony id the server has for this user. Only used when the device has been offline too long for tombstones.
   listIds(): Promise<string[]>
+  // Tombstones with seq greater than `afterSeq`, oldest first, at most `limit`.
+  listTombstones(afterSeq: number, limit: number): Promise<RemoteTombstone[]>
   // Rows changed after `since` (or all rows when null), oldest first, at most `limit`.
   listChanged(
     since: string | null,
@@ -57,9 +67,19 @@ export type TestimonySyncResult = {
   pushed: number
   removedFromServer: number
   pulled: number
+  // Synced copies that the server no longer has, with no tombstone to explain it. Flagged for review.
+  needsReview: number
 }
 
 const PULL_PAGE_SIZE = 200
+const TOMBSTONE_PAGE_SIZE = 200
+
+// Tombstones are kept one year on the server. A device that hasn't synced for this long (with a margin
+// before the year ends) can't rely on them, so it compares every server id instead.
+export const STALE_AFTER_MS = 330 * 24 * 60 * 60 * 1000
+
+const TOMBSTONE_CURSOR = 'tombstone_seq'
+const LAST_SYNC = 'last_sync_at'
 
 type LocalRow = {
   id: string
@@ -78,18 +98,47 @@ export async function syncTestimonies(
   db: TestimonyDb,
   remote: TestimonyRemote,
   userId: string,
+  now: Date = new Date(),
 ): Promise<TestimonySyncResult> {
   await pushDeletes(db, remote, userId)
   const removedFromServer = await pushDeviceOnlyRemovals(db, remote, userId)
+  const needsReview = await reconcileIfStale(db, remote, userId, now)
+  await pullTombstones(db, remote, userId)
   const pushed = await pushEdits(db, remote, userId)
   await removeMediaFromStorage(db, remote)
-  await reconcileServerRemovals(db, remote, userId)
   const pulled = await pullChanges(db, remote, userId)
 
-  return { pushed, removedFromServer, pulled }
+  await writeState(db, stateKey(userId, LAST_SYNC), now.toISOString())
+
+  return { pushed, removedFromServer, pulled, needsReview }
 }
 
-// Soft deletes: tell the server, then drop the local row once the server has it.
+function stateKey(userId: string, name: string): string {
+  return `${userId}:${name}`
+}
+
+async function readState(db: TestimonyDb, key: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM testimony_sync_state WHERE key = ?',
+    [key],
+  )
+
+  return row?.value ?? null
+}
+
+async function writeState(
+  db: TestimonyDb,
+  key: string,
+  value: string,
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO testimony_sync_state (key, value) VALUES (?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    [key, value],
+  )
+}
+
+// Deletes made on this device: tell the server, then drop the local row once the server has it.
 async function pushDeletes(
   db: TestimonyDb,
   remote: TestimonyRemote,
@@ -98,16 +147,17 @@ async function pushDeletes(
   const rows = await db.getAllAsync<{
     id: string
     storage: string
-    deleted_at: string
+    server_remove_pending: number
   }>(
-    `SELECT id, storage, deleted_at FROM testimonies
+    `SELECT id, storage, server_remove_pending FROM testimonies
       WHERE user_id = ? AND deleted_at IS NOT NULL AND dirty = 1`,
     [userId],
   )
 
   for (const row of rows) {
-    if (row.storage === 'synced') {
-      await remote.softDelete(row.id, row.deleted_at)
+    // A device-only testimony with a pending removal may still have a server copy, so it's removed too.
+    if (row.storage === 'synced' || row.server_remove_pending === 1) {
+      await remote.deleteCopy(row.id, 'deleted')
     }
 
     await deleteLocal(db, row.id)
@@ -132,7 +182,7 @@ async function pushDeviceOnlyRemovals(
   )
 
   for (const row of rows) {
-    await remote.deleteCopy(row.id)
+    await remote.deleteCopy(row.id, 'device_only')
 
     // The guard means a change made during the request (moving back to synced) is not overwritten.
     await db.runAsync(
@@ -150,6 +200,124 @@ async function pushDeviceOnlyRemovals(
   )
 
   return rows.length
+}
+
+// Only when the last sync is older than STALE_AFTER_MS: compare every server id with the synced copies here.
+// A synced copy the server no longer has is kept as device-only and flagged, not silently dropped.
+async function reconcileIfStale(
+  db: TestimonyDb,
+  remote: TestimonyRemote,
+  userId: string,
+  now: Date,
+): Promise<number> {
+  const last = await readState(db, stateKey(userId, LAST_SYNC))
+
+  if (last === null || now.getTime() - Date.parse(last) < STALE_AFTER_MS) {
+    return 0
+  }
+
+  const serverIds = new Set(await remote.listIds())
+
+  const local = await db.getAllAsync<{ id: string }>(
+    `SELECT id FROM testimonies
+      WHERE user_id = ? AND storage = 'synced' AND dirty = 0 AND deleted_at IS NULL AND server_updated_at IS NOT NULL`,
+    [userId],
+  )
+
+  let flagged = 0
+
+  for (const row of local) {
+    if (serverIds.has(row.id)) {
+      continue
+    }
+
+    await db.runAsync(
+      `UPDATE testimonies SET storage = 'device_only', server_updated_at = NULL, needs_review = 1
+        WHERE id = ? AND dirty = 0`,
+      [row.id],
+    )
+    flagged += 1
+  }
+
+  return flagged
+}
+
+// Applies tombstones after the saved cursor. The cursor is saved page by page, so a failed run resumes where it stopped.
+async function pullTombstones(
+  db: TestimonyDb,
+  remote: TestimonyRemote,
+  userId: string,
+): Promise<number> {
+  const key = stateKey(userId, TOMBSTONE_CURSOR)
+  const stored = await readState(db, key)
+  let cursor = stored === null ? 0 : Number(stored)
+  let applied = 0
+
+  for (;;) {
+    const page = await remote.listTombstones(cursor, TOMBSTONE_PAGE_SIZE)
+
+    if (page.length === 0) {
+      break
+    }
+
+    for (const tombstone of page) {
+      if (await applyTombstone(db, userId, tombstone)) {
+        applied += 1
+      }
+    }
+
+    cursor = page[page.length - 1].seq
+    await writeState(db, key, String(cursor))
+
+    if (page.length < TOMBSTONE_PAGE_SIZE) {
+      break
+    }
+  }
+
+  return applied
+}
+
+// Only synced local copies are affected. A device-only copy has nothing on the server to follow.
+// Returns true when the local database changed.
+async function applyTombstone(
+  db: TestimonyDb,
+  userId: string,
+  tombstone: RemoteTombstone,
+): Promise<boolean> {
+  const local = await db.getFirstAsync<{
+    storage: string
+    server_updated_at: string | null
+  }>(
+    'SELECT storage, server_updated_at FROM testimonies WHERE id = ? AND user_id = ?',
+    [tombstone.testimonyId, userId],
+  )
+
+  if (local === null || local.storage !== 'synced') {
+    return false
+  }
+
+  if (tombstone.reason === 'deleted') {
+    // Delete wins over any pending edit.
+    await deleteLocal(db, tombstone.testimonyId)
+    return true
+  }
+
+  // No server_updated_at means this device moved the testimony back to synced and hasn't uploaded it yet.
+  // That move is newer than the old device-only tombstone, which this device may still be reading
+  // (for example, its own earlier move). The upload below replaces the server copy, so skip the tombstone.
+  if (local.server_updated_at === null) {
+    return false
+  }
+
+  // Another device made it private. Keep the local copy as device-only and drop any pending edit,
+  // so it is never pushed back up.
+  await db.runAsync(
+    `UPDATE testimonies
+        SET storage = 'device_only', server_updated_at = NULL, server_remove_pending = 0, dirty = 0, needs_review = 0
+      WHERE id = ? AND user_id = ? AND storage = 'synced'`,
+    [tombstone.testimonyId, userId],
+  )
+  return true
 }
 
 // Creates or updates synced testimonies that have local changes.
@@ -177,26 +345,15 @@ async function pushEdits(
       created_at: row.created_at,
     }
 
-    // A testimony that was confirmed on the server before but has no server copy now was removed
-    // by another device (moved to "Only on this device"). Keep the local copy as device-only.
     let serverUpdatedAt: string
     if (row.server_updated_at === null) {
       serverUpdatedAt = await remote.upsert(write)
     } else {
       const outcome = await remote.update(write)
 
-      if (outcome.status === 'deleted') {
-        // A delete wins over an edit. Drop the local copy, as a pull of a deleted row would.
-        await deleteLocal(db, row.id)
-        continue
-      }
-
+      // No server copy. The tombstone that explains it arrives on the next run's pull, which resolves the row,
+      // so it stays dirty here and isn't pushed again.
       if (outcome.status === 'missing') {
-        await db.runAsync(
-          `UPDATE testimonies SET storage = 'device_only', server_updated_at = NULL, dirty = 0
-            WHERE id = ? AND updated_at = ?`,
-          [row.id, row.updated_at],
-        )
         continue
       }
 
@@ -236,32 +393,6 @@ async function removeMediaFromStorage(
       'DELETE FROM testimony_media_removals WHERE storage_path = ?',
       [row.storage_path],
     )
-  }
-}
-
-// Hard deletes (a move to device-only on another device, or a purge) don't show up in a pull.
-// Compare the server's ids with the synced copies on this device, and demote any that are gone.
-async function reconcileServerRemovals(
-  db: TestimonyDb,
-  remote: TestimonyRemote,
-  userId: string,
-): Promise<void> {
-  const serverIds = new Set(await remote.listIds())
-
-  const local = await db.getAllAsync<{ id: string }>(
-    `SELECT id FROM testimonies
-      WHERE user_id = ? AND storage = 'synced' AND dirty = 0 AND deleted_at IS NULL AND server_updated_at IS NOT NULL`,
-    [userId],
-  )
-
-  for (const row of local) {
-    if (!serverIds.has(row.id)) {
-      await db.runAsync(
-        `UPDATE testimonies SET storage = 'device_only', server_updated_at = NULL
-          WHERE id = ? AND dirty = 0`,
-        [row.id],
-      )
-    }
   }
 }
 
@@ -314,26 +445,14 @@ async function applyRemoteRow(
   const local = await db.getFirstAsync<{
     storage: string
     dirty: number
-    updated_at: string
-  }>(
-    'SELECT storage, dirty, updated_at FROM testimonies WHERE id = ? AND user_id = ?',
-    [row.id, userId],
-  )
+  }>('SELECT storage, dirty FROM testimonies WHERE id = ? AND user_id = ?', [
+    row.id,
+    userId,
+  ])
 
-  // The user chose "Only on this device" here, so the server copy goes, even if another device edited it.
-  if (local !== null && local.storage === 'device_only') {
-    await remote.deleteCopy(row.id)
-    return true
-  }
-
-  if (row.deleted_at !== null) {
-    if (local !== null) {
-      await deleteLocal(db, row.id)
-      return true
-    }
-
-    return false
-  }
+  // A device-only copy with a server row means another device uploaded it again after it was made device-only here.
+  // This device's own move to device-only already removed the server copy earlier in the run, so the newer upload wins,
+  // and the copy is taken back as synced below.
 
   if (local === null) {
     await db.runAsync(
@@ -364,7 +483,7 @@ async function applyRemoteRow(
   await db.runAsync(
     `UPDATE testimonies
         SET title = ?, body = ?, occurred_year = ?, occurred_month = ?, created_at = ?,
-            updated_at = ?, server_updated_at = ?
+            updated_at = ?, server_updated_at = ?, storage = 'synced', needs_review = 0
       WHERE id = ? AND dirty = 0`,
     [
       row.title,

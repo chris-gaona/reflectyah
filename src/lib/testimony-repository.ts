@@ -186,7 +186,7 @@ export async function setTestimonyStorage(
 
   const result = await db.runAsync(
     `UPDATE testimonies
-        SET storage = ?, server_remove_pending = ?, server_updated_at = NULL, updated_at = ?, dirty = 1
+        SET storage = ?, server_remove_pending = ?, server_updated_at = NULL, needs_review = 0, updated_at = ?, dirty = 1
       WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
     [params.storage, removeServerCopy, params.now, params.id, params.userId],
   )

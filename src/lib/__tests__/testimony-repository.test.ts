@@ -1,6 +1,9 @@
 import { DatabaseSync } from 'node:sqlite'
 
-import { migrateTestimonyDatabase } from '../testimony-schema'
+import {
+  migrateTestimonyDatabase,
+  TESTIMONY_SCHEMA_VERSION,
+} from '../testimony-schema'
 import {
   createTestimony,
   getTestimony,
@@ -87,7 +90,7 @@ describe('testimony repository', () => {
       const row = raw.prepare('PRAGMA user_version').get() as {
         user_version: number
       }
-      expect(row.user_version).toBe(1)
+      expect(row.user_version).toBe(TESTIMONY_SCHEMA_VERSION)
     })
   })
 
