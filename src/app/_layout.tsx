@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/react-native'
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import * as ScreenOrientation from 'expo-screen-orientation'
+import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -46,8 +47,10 @@ function RootLayout() {
     : { headerTitleStyle: { fontFamily: fontFamily.title } }
 
   // Gesture Handler needs a root view. The avatar cropper uses it for pan and pinch.
+  // Light icons on the dark surface, dark icons otherwise. Android draws the status bar edge-to-edge and has no default that follows the app theme.
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <KeyboardProvider>
         <AppToastProvider>
           <BottomSheetModalProvider>
