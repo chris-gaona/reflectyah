@@ -21,18 +21,21 @@ Status: planning only. No code written. Last updated 2026-12-21.
 Checked against the current Expo SDK 58 docs and Supabase docs. Items marked **spike** must be tested on a device before we rely on them.
 
 **Local database (expo-sqlite)**
+
 - Use `openDatabaseAsync`, `execAsync`, `runAsync`, `getAllAsync`, and `getFirstAsync`.
 - `withTransactionAsync` is not exclusive, so concurrent queries can land inside the transaction. Use `withExclusiveTransactionAsync` for writes in the sync engine. It runs on its own connection, so re-apply `PRAGMA foreign_keys = ON` there.
 - No migration framework. Use the `PRAGMA user_version` pattern in `SQLiteProvider`'s `onInit`.
 - The database location isn't documented. The Android backup rules already include the `database` domain. **Spike:** confirm the file's path and that it's restored on a new device.
 
 **Photos (expo-image-picker, expo-image-manipulator)**
+
 - Picker: `launchImageLibraryAsync` and `launchCameraAsync`, with `mediaTypes: 'images'`. Don't use the deprecated `MediaTypeOptions`. Set `exif: false` and `quality` on the picker.
 - Bare workflow: add `NSPhotoLibraryUsageDescription` and `NSCameraUsageDescription` to `Info.plist` by hand. Android adds its camera and storage permissions automatically. The config plugin is not used.
 - Manipulator: `ImageManipulator.manipulate(source)` returns a context. Chain `resize`, then `renderAsync()`, then `saveAsync({ format: SaveFormat.JPEG, compress })`. The old `manipulateAsync` is deprecated.
 - The docs don't say whether output strips EXIF/GPS, or whether HEIC input is supported. **Spike:** convert an iPhone HEIC photo, then check the output file for GPS data.
 
 **Share page (EAS Hosting)**
+
 - API routes are `+api.ts` files in `src/app`. Dynamic segments like `[token]+api.ts` arrive as the second argument.
 - Responses use the standard `Response` object, so we can set `Content-Type: text/html` and status codes.
 - Server routes can read all environment variables. Secrets in `+api.ts` files stay out of the client bundle only if `expo/metro-config` is set up in `metro.config.js`.
@@ -41,26 +44,29 @@ Checked against the current Expo SDK 58 docs and Supabase docs. Items marked **s
 - Web output has to be `server` (not `static`) for API routes, and the `apiRoutes` option is needed for static output. Check `app.json` before building.
 
 **Anonymous users (Supabase)**
+
 - The claim is `is_anonymous`. Anonymous users have the `authenticated` role, so signed-in policies also match them.
 - Block anonymous users with a restrictive policy plus permissive policies, using `(auth.jwt()->>'is_anonymous')::boolean is false`.
 - **Caution:** after an anonymous user links an email, the claim is stale until the session refreshes. Their requests fail with `42501` until then. Refresh the session after conversion.
 
 **Purge job (Supabase)**
+
 - Supabase Cron uses `pg_cron`. Jobs can run SQL or make an HTTP call to an Edge Function. Limits: keep under 8 concurrent jobs, and each job under 10 minutes.
 - The exact `cron.schedule` syntax isn't on the page I checked. **Spike:** create a test job in dev and remove it afterwards.
 
 **Backups and retention (Supabase)**
+
 - Pro: 7 days of daily backups. Team: 14 days. Enterprise: up to 30 days. Point-in-time recovery is an add-on for paid plans with 7, 14, or 28 days of retention.
 - Free: the docs don't list automatic backups, and recommend regular exports with `supabase db dump`.
 - **Impact:** a purged testimony can remain in Supabase backups for the backup window, so the privacy text must say that. The 30-day purge doesn't cover backups.
 
 **Limits and pricing (Supabase)**
 
-| | Free | Pro |
-|---|---|---|
-| Database | 500 MB | 8 GB |
-| File storage | 1 GB | 100 GB |
-| Egress | 5 GB | 250 GB |
+|                     | Free    | Pro       |
+| ------------------- | ------- | --------- |
+| Database            | 500 MB  | 8 GB      |
+| File storage        | 1 GB    | 100 GB    |
+| Egress              | 5 GB    | 250 GB    |
 | Edge Function calls | 500,000 | 2 million |
 
 - Overage on Pro: storage $0.0213/GB, egress $0.09/GB.
@@ -91,6 +97,7 @@ Checked against the current Expo SDK 58 docs and Supabase docs. Items marked **s
 Sharing is one-way and read-only: the author sends a link, and the recipient views the testimony on the web. There are no comments, likes, or in-app sharing.
 
 **Decided: share a link to a read-only web page, for synced testimonies only.**
+
 - Only testimonies saved to the account can be shared. "Only on this device" testimonies have no share option, since they have no server copy.
 - The app creates a share link through the server. The link holds a random token (long and unguessable), so the URL can't be guessed.
 - The share sheet sends the link with a short message: "[Title or first line] — shared from Reflectyah". The receiving app unfurls the link into a card using the page's OG tags.
@@ -226,6 +233,7 @@ If unsynced testimonies exist, offer: "Sync now", "Keep on this device" (hidden 
 ### Device (expo-sqlite)
 
 `testimonies`:
+
 - `id` (UUID, generated on the device so it works offline)
 - `user_id` (scoped per user)
 - `title` (nullable), `body`
@@ -235,12 +243,14 @@ If unsynced testimonies exist, offer: "Sync now", "Keep on this device" (hidden 
 - `dirty` (needs push), `deleted_at` (tombstone until the server confirms)
 
 `testimony_media`:
+
 - `id`, `testimony_id`, `position`, `kind` (`image` now, `video` later)
 - `local_uri`, `storage_path` (null until uploaded), `width`, `height`, `dirty`
 
 ### Server (Supabase, new migration)
 
 `testimonies`:
+
 - `id uuid primary key`, `user_id uuid references auth.users on delete cascade`
 - `title text null` with a length check, `body text not null` with a 10,000 character check
 - `created_at`, `updated_at` (set by a trigger, same pattern as the avatars migration)
@@ -249,9 +259,11 @@ If unsynced testimonies exist, offer: "Sync now", "Keep on this device" (hidden 
 - `share_expires_at timestamptz null` (30 days after creation by default; checked on every request)
 
 `testimony_media`:
+
 - `id`, `testimony_id` references `testimonies` on delete cascade, `user_id`, `position`, `kind`, `storage_path`, `width`, `height`, `created_at`
 
 RLS:
+
 - Owner only for select, insert, and update, with `user_id = auth.uid()`.
 - Block anonymous users on the server: check the `is_anonymous` claim, not only the UI (to verify against Supabase docs).
 - Grants to `authenticated` for each table (checklist in `supabase/README.md`).
