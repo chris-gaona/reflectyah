@@ -5,17 +5,21 @@
   "sandbox": {
     "enabled": true,
     "autoAllowBashIfSandboxed": true,
-    "allowUnsandboxedCommands": false
+    "allowUnsandboxedCommands": false,
+    "filesystem": {
+      "denyRead": ["~/"],
+      "allowRead": ["~/Desktop/reflectyah", "~/.nvm", "~/.expo", "~/.npm"]
+    }
   },
   "permissions": {
     "defaultMode": "auto",
     "disableBypassPermissionsMode": "disable",
     "allow": [
-      "Read",
-      "Edit",
-      "Write",
-      "Glob",
-      "Grep",
+      "Read(./**)",
+      "Edit(./**)",
+      "Write(./**)",
+      "Glob(./**)",
+      "Grep(./**)",
       "Bash(git log *)",
       "Bash(git status *)",
       "Bash(git diff *)",
