@@ -41,6 +41,8 @@ type SearchFieldProps = {
   isListening?: boolean
   // Dims the mic and marks it disabled, but it stays tappable so the caller can explain why.
   voiceUnavailable?: boolean
+  // Focuses the input when it mounts, e.g. after the caller remounts it to reset its height.
+  autoFocus?: boolean
 }
 
 // Search text input. Grows with the text up to four lines, then scrolls.
@@ -53,6 +55,7 @@ export function SearchField({
   onVoicePress,
   isListening = false,
   voiceUnavailable = false,
+  autoFocus = false,
 }: SearchFieldProps) {
   const colors = useThemeColors()
   const hasText = value.trim().length > 0
@@ -104,6 +107,7 @@ export function SearchField({
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
           onLayout={Platform.OS === 'web' ? fitWebHeight : undefined}
+          autoFocus={autoFocus}
           submitBehavior="submit"
           multiline
           // One row on web, so the empty field is single-line height.

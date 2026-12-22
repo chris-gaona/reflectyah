@@ -81,6 +81,9 @@ export default function SearchScreen() {
     undefined,
   )
   const [isSearching, setIsSearching] = useState(false)
+  // Bumped to remount the bottom input after a search clears it. A native multiline input
+  // keeps the height it grew to when its text is cleared in code.
+  const [composerKey, setComposerKey] = useState(0)
 
   // Height of the bottom input, so the floating pill can sit just above it.
   const [composerHeight, setComposerHeight] = useState(0)
@@ -192,6 +195,9 @@ export default function SearchScreen() {
     const searchId = ++searchIdRef.current
     setSubmittedQuery(trimmed)
     setQuery('')
+    if (hasSearched) {
+      setComposerKey(key => key + 1)
+    }
     setOutcome(null)
     setIsSearching(true)
 
@@ -418,12 +424,15 @@ export default function SearchScreen() {
             }
           >
             <SearchField
+              key={composerKey}
               value={query}
               onChangeText={setQuery}
               onSubmit={() => runSearch(query)}
               onVoicePress={handleVoicePress}
               isListening={voice.isListening}
               voiceUnavailable={!isOnline}
+              // Refocus a remounted input only if the keyboard was up, so it stays open.
+              autoFocus={composerKey > 0 && keyboardVisible}
             />
           </Animated.View>
         </KeyboardStickyView>
