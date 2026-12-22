@@ -288,6 +288,8 @@ Storage: a private bucket (e.g. `testimony-media`) with objects at `{user_id}/{t
 - Last-edit-wins using the server's `updated_at`, so the device clock isn't trusted.
 - **Delete always wins.** An edit to a row the server has deleted (a `deleted` tombstone) drops the local copy. An older edit can't bring a deleted testimony back.
 - **Privacy beats edit.** A `device_only` tombstone demotes the local copy to device-only. The device doesn't push its edit back.
+- **Moving back to synced wins over an older device-only move.** If a device uploads a testimony again after it was made device-only, the other devices take the new upload back as synced. A device-only copy never deletes a server copy it finds during a pull. This was found in device testing (2026-12-22).
+- **Known case: edit on one device, delete on another.** Found in device testing (2026-12-22). The edit saves locally with no error, then the testimony disappears on that device at its next sync. The edit is lost without a message. Accepted for now because it's uncommon. Revisit if users report it: a notice on the device that discarded the edit would be the fix.
 - Pulls skip dirty local rows. Push runs first, so a dirty row means the push failed or a new edit landed mid-sync.
 - Media: upload dirty images after the testimony row is saved. Retry if an upload fails.
 - Triggers: after each save when sync is on, on reconnect (`use-is-online`), on app foreground, and with backoff on failure.

@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AuthButton } from '../../components/auth-form'
 import { AvatarImage } from '../../components/avatar-image'
-import { ComingSoon } from '../../components/coming-soon'
 import { TestimonyCard } from '../../components/testimony-card'
 import { useAuth } from '../../hooks/use-auth'
 import { useAvatar } from '../../hooks/use-avatar'
@@ -25,6 +24,7 @@ import {
   subscribeToTestimonySync,
   syncTestimoniesNow,
 } from '../../hooks/use-testimony-sync'
+import { listRemoteTestimonies } from '../../lib/testimony-remote-read'
 import { listTestimonies } from '../../lib/testimony-repository'
 import type { Testimony } from '../../lib/testimony-types'
 import { fontFamily } from '../../theme/typography'
@@ -37,13 +37,6 @@ export default function TestimoniesScreen() {
   // Only signed-in accounts have a photo. Anonymous and signed-out users get the default icon.
   const avatar = useAvatar(isReady && !isAnonymous ? (user?.id ?? null) : null)
 
-  // The local database is native only in phase 1. Web is view-only and comes later.
-  if (Platform.OS === 'web') {
-    return (
-      <ComingSoon message="Write your testimonies in the Reflectyah app on your phone." />
-    )
-  }
-
   let body
   if (!isReady) {
     body = (
@@ -53,7 +46,13 @@ export default function TestimoniesScreen() {
     )
   } else if (user !== null && !isAnonymous) {
     // Signed-out users never reach this screen. The tab press opens the sign-in sheet instead (see the tab layout).
-    body = <TestimonyList userId={user.id} />
+    // Web has no local database, so it reads the server copies and can't add or edit.
+    body =
+      Platform.OS === 'web' ? (
+        <WebTestimonyList userId={user.id} />
+      ) : (
+        <TestimonyList userId={user.id} />
+      )
   }
 
   // The header shows in every state, so the account button is always one tap away, as on the search screen.
@@ -88,6 +87,138 @@ export default function TestimoniesScreen() {
         </Pressable>
       </View>
       {body}
+    </View>
+  )
+}
+
+// Web list: view-only. It reads the server copies, so "Only on this device" testimonies never appear.
+// There is no add button, since web can't create testimonies.
+function WebTestimonyList({ userId }: { userId: string }) {
+  const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
+  const [testimonies, setTestimonies] = useState<Testimony[] | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const rows = await listRemoteTestimonies(userId)
+      setTestimonies(rows)
+      setLoadFailed(false)
+    } catch (error: unknown) {
+      Sentry.captureException(error, {
+        tags: { feature: 'testimony-list-web' },
+      })
+      setLoadFailed(true)
+    }
+  }, [userId])
+
+  // Reloads when the tab comes back into focus, like the device list.
+  useFocusEffect(
+    useCallback(() => {
+      void load()
+    }, [load]),
+  )
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true)
+    await load()
+    setRefreshing(false)
+  }, [load])
+
+  const notice = (
+    <View
+      style={[
+        styles.notice,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      <Ionicons
+        name="information-circle-outline"
+        size={20}
+        color={colors.textMuted}
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+      />
+      <Text style={[styles.noticeText, { color: colors.textMuted }]}>
+        Only testimonies saved to your account are shown here. Testimonies kept
+        only on a phone are not shown. To add or edit one, use the ReflectYah
+        app on your phone.
+      </Text>
+    </View>
+  )
+
+  let content
+  if (loadFailed) {
+    content = (
+      <View style={styles.centered}>
+        <Text
+          accessibilityRole="alert"
+          style={[styles.message, { color: colors.textMuted }]}
+        >
+          {"We couldn't load your testimonies. Try again."}
+        </Text>
+        <View style={styles.action}>
+          <AuthButton
+            label="Try again"
+            variant="secondary"
+            onPress={() => {
+              void load()
+            }}
+          />
+        </View>
+      </View>
+    )
+  } else if (testimonies === null) {
+    content = (
+      <View style={styles.centered}>
+        <ActivityIndicator color={colors.textMuted} />
+      </View>
+    )
+  } else if (testimonies.length === 0) {
+    content = (
+      <View style={styles.centered}>
+        <Text style={[styles.message, { color: colors.textMuted }]}>
+          No testimonies saved to your account yet.
+        </Text>
+      </View>
+    )
+  } else {
+    content = (
+      <FlatList
+        data={testimonies}
+        keyExtractor={item => item.id}
+        renderItem={({ item }) => (
+          <TestimonyCard
+            testimony={item}
+            onPress={id => {
+              router.push({ pathname: '/testimony/[id]', params: { id } })
+            }}
+          />
+        )}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: 24 + insets.bottom },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void onRefresh()
+            }}
+            tintColor={colors.textMuted}
+            colors={[colors.textMuted]}
+          />
+        }
+      />
+    )
+  }
+
+  return (
+    <View style={styles.fill}>
+      {notice}
+      {content}
     </View>
   )
 }
@@ -251,6 +382,22 @@ const styles = StyleSheet.create({
   },
   fill: {
     flex: 1,
+  },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+  },
+  noticeText: {
+    flex: 1,
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+    lineHeight: 20,
   },
   centered: {
     flex: 1,

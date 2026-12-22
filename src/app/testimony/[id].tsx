@@ -10,6 +10,7 @@ import { useCallback, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -30,6 +31,7 @@ import {
   isWaitingToSync,
   storageLabel,
 } from '../../lib/testimony-format'
+import { getRemoteTestimony } from '../../lib/testimony-remote-read'
 import {
   getTestimony,
   softDeleteTestimony,
@@ -58,7 +60,132 @@ export default function TestimonyDetailScreen() {
     return <TestimonySignedOut />
   }
 
+  // Web has no local database. It shows the server copy, read-only.
+  if (Platform.OS === 'web') {
+    return <WebTestimonyDetail id={id} userId={user.id} />
+  }
+
   return <TestimonyDetail id={id} userId={user.id} />
+}
+
+// Web detail: read-only. No edit, share, or delete, since web can't change testimonies.
+function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
+  const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
+  const [testimony, setTestimony] = useState<Testimony | null | undefined>(
+    undefined,
+  )
+  const [loadFailed, setLoadFailed] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      setTestimony(await getRemoteTestimony(userId, id))
+      setLoadFailed(false)
+    } catch (error: unknown) {
+      Sentry.captureException(error, {
+        tags: { feature: 'testimony-detail-web' },
+      })
+      setLoadFailed(true)
+    }
+  }, [id, userId])
+
+  // Reloads on every focus, like the device detail screen.
+  useFocusEffect(
+    useCallback(() => {
+      void load()
+    }, [load]),
+  )
+
+  const screenHeader = <Stack.Screen options={{ title: 'Testimony' }} />
+
+  if (loadFailed) {
+    return (
+      <>
+        {screenHeader}
+        <View style={[styles.centered, { backgroundColor: colors.background }]}>
+          <Text
+            accessibilityRole="alert"
+            style={[styles.message, { color: colors.textMuted }]}
+          >
+            {"We couldn't load this testimony. Try again."}
+          </Text>
+          <AuthButton
+            label="Try again"
+            variant="secondary"
+            onPress={() => {
+              void load()
+            }}
+          />
+        </View>
+      </>
+    )
+  }
+
+  if (testimony === undefined) {
+    return (
+      <>
+        {screenHeader}
+        <View style={[styles.centered, { backgroundColor: colors.background }]}>
+          <ActivityIndicator color={colors.textMuted} />
+        </View>
+      </>
+    )
+  }
+
+  if (testimony === null) {
+    return (
+      <>
+        {screenHeader}
+        <View style={[styles.centered, { backgroundColor: colors.background }]}>
+          <Text style={[styles.message, { color: colors.textMuted }]}>
+            This testimony is no longer available.
+          </Text>
+        </View>
+      </>
+    )
+  }
+
+  const occurred = formatOccurred(
+    testimony.occurredYear,
+    testimony.occurredMonth,
+  )
+
+  return (
+    <>
+      {screenHeader}
+      <ScrollView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 24 + insets.bottom },
+        ]}
+      >
+        {testimony.title !== null ? (
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, { color: colors.text }]}
+          >
+            {testimony.title}
+          </Text>
+        ) : null}
+
+        <View style={styles.meta}>
+          {occurred !== null ? (
+            <MetaLine icon="calendar-outline" text={`Happened ${occurred}`} />
+          ) : null}
+          <MetaLine
+            icon="create-outline"
+            text={`Written ${formatWrittenDate(testimony.createdAt)}`}
+          />
+          <MetaLine icon="cloud-done-outline" text={storageLabel('synced')} />
+        </View>
+
+        <Text selectable style={[styles.story, { color: colors.text }]}>
+          {testimony.body}
+        </Text>
+      </ScrollView>
+    </>
+  )
 }
 
 function TestimonyDetail({ id, userId }: { id: string; userId: string }) {
