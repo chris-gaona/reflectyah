@@ -77,7 +77,7 @@ Checked against the current Expo SDK 58 docs and Supabase docs. Items marked **s
 
 1. ~~Sharing payment.~~ Decided 2026-12-22: sharing is free, since shared links are a growth channel for the app. Paid features elsewhere still need their own store-rules check.
 2. ~~OS backups keep private testimonies.~~ Decided: included, so they restore on a new device. See the Backups section.
-3. ~~Does a "private" testimony stay private across devices?~~ Decided 2026-12-22: privacy beats edit. A device-only change stays device-only, even if another device edited the testimony. Sync rules: last edit wins (the write that reaches the server last), and a delete always wins over an edit. If device A made it private and device B still has an older synced copy, device B must not push it back up. Plan: a privacy change is an edit like any other, so the newest edit wins (last-edit-wins). Confirm this is acceptable.
+3. ~~Does a "private" testimony stay private across devices?~~ Decided 2026-12-22: privacy beats edit. A device-only change stays device-only, even if another device edited the testimony. Sync rules: last edit wins (the write that reaches the server last), and a delete always wins over an edit. If device A made it private and device B still has an older synced copy, device B must not push it back up.
 4. ~~Do Supabase backups keep private testimonies?~~ Answered in Step 2: yes, for the backup window (Pro: 7 days). The privacy text must say so.
 
 ## Backups on the device (OS backups)
@@ -240,7 +240,10 @@ If unsynced testimonies exist, offer: "Sync now", "Keep on this device" (hidden 
 - `storage` (`synced` | `device_only`)
 - `created_at`, `updated_at` (local edit time)
 - `server_updated_at` (last server timestamp seen)
-- `dirty` (needs push), `deleted_at` (tombstone until the server confirms)
+- `dirty` (needs push), `deleted_at` (a pending delete until the server confirms; not an undo feature)
+- `needs_review` (a synced copy the server lost with no tombstone; see Deletion and retention)
+
+`testimony_sync_state` (key/value): the tombstone cursor and last sync time, keyed by user.
 
 `testimony_media`:
 
@@ -254,7 +257,6 @@ If unsynced testimonies exist, offer: "Sync now", "Keep on this device" (hidden 
 - `id uuid primary key`, `user_id uuid references auth.users on delete cascade`
 - `title text null` with a length check, `body text not null` with a 10,000 character check
 - `created_at`, `updated_at` (set by a trigger, same pattern as the avatars migration)
-- `deleted_at timestamptz null` (soft delete)
 - `share_token text unique null` (random, long, unguessable; null when not shared)
 - `share_expires_at timestamptz null` (30 days after creation by default; checked on every request)
 
@@ -272,15 +274,21 @@ Storage: a private bucket (e.g. `testimony-media`) with objects at `{user_id}/{t
 
 ## Deletion and retention
 
-- **Delete** is a soft delete: `deleted_at` is set and the row is hidden from the app. The device keeps the tombstone until the server confirms, then removes the local row.
-- **Hard delete (purge)** runs on the server after a retention window. Proposal: **30 days** after `deleted_at`. A scheduled job (pg_cron, to verify against Supabase docs) deletes the rows. Storage objects can't be removed by SQL alone, so an Edge Function removes the files for purged testimonies.
-- **Move to "Only on this device"** is a hard delete on the server right away. It removes the row, media rows, and storage objects. It is not a soft delete, since the user asked for removal.
-- **Account deletion** removes all local and remote testimonies and media. This extends the existing `delete-account` function.
+- **Delete is a hard delete.** The server row and its media rows are removed. The sync adapter removes the storage objects before the row, so no file outlives its testimony. The device removes its local row once the server confirms.
+- **No undo.** Delete asks for confirmation, then takes effect. There is no recovery window.
+- **Tombstones.** A trigger on `testimonies` writes a row to `testimony_tombstones` in the same transaction as the delete: `id`, `user_id`, `removed_at`, and `reason` (`deleted` or `device_only`). The reason comes from the trigger's source (a delete, or a move to "Only on this device"). The table has no foreign key to `auth.users`, so account deletion can't cascade into it.
+- **Retention.** Tombstones are kept for one year after `removed_at`. The purge function `purge_old_testimony_tombstones()` exists but is not scheduled. The developer decides after a few releases whether to schedule it with pg_cron (check Supabase docs first). Account deletion clears the user's tombstones.
+- **Move to "Only on this device"** removes the server row, media rows, and storage objects right away, and writes a `device_only` tombstone. Other devices use the tombstone to demote their copy.
+- **Stale devices.** A device offline longer than the tombstone retention can't learn about deletes it missed. When it reconnects, a synced local row with no server row and no tombstone is treated as device-only. The user sees a warning before the copy is kept, so nothing is dropped or restored silently. (Proposed, not yet confirmed.)
+- **Account deletion** removes all local and remote testimonies, media, storage objects, and tombstones. This extends the existing `delete-account` function.
 
 ## Sync
 
-- Push dirty rows (upsert) and tombstones (soft delete). Pull rows changed since the last cursor (`server_updated_at`).
-- Last-edit-wins using the server's `updated_at`, so the device clock isn't trusted. A soft-deleted row stays deleted, so an older edit can't bring it back.
+- Push dirty rows (upsert) and pending deletes (hard delete on the server). Pull rows changed since the last cursor (`server_updated_at`), and read tombstones after a separate tombstone cursor. Both cursors live in a local `testimony_sync_state` table (new local migration, never editing v1).
+- Last-edit-wins using the server's `updated_at`, so the device clock isn't trusted.
+- **Delete always wins.** An edit to a row the server has deleted (a `deleted` tombstone) drops the local copy. An older edit can't bring a deleted testimony back.
+- **Privacy beats edit.** A `device_only` tombstone demotes the local copy to device-only. The device doesn't push its edit back.
+- Pulls skip dirty local rows. Push runs first, so a dirty row means the push failed or a new edit landed mid-sync.
 - Media: upload dirty images after the testimony row is saved. Retry if an upload fails.
 - Triggers: after each save when sync is on, on reconnect (`use-is-online`), on app foreground, and with backoff on failure.
 - Expired session while offline: keep rows dirty until the session refreshes. Never drop them.
@@ -309,7 +317,7 @@ Storage: a private bucket (e.g. `testimony-media`) with objects at `{user_id}/{t
 5. **Auth gating:** signed-out and anonymous states, and the sign-out prompt.
 6. **Sync engine** with status badges, retry, and the global sync setting.
 7. **Images:** picker, compression, EXIF stripping, upload, and cached display.
-8. **Purge job** (pg_cron plus Edge Function) for soft-deleted rows and their files.
+8. **Tombstone purge scheduling** (pg_cron), on hold until the developer decides after a few releases. The purge function is already in the tombstone migration.
 9. **Account deletion** extended to testimonies and media.
 10. **Sharing link:** token and expiry columns, the Edge Function for the public read, the EAS Hosting web route with OG tags, the Stop sharing action, the expiry setting, and the Report action. Sharing is free, so no payment work is needed first.
 11. **Device checks** on iOS, Android, and web, with equal priority.
