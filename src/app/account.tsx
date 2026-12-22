@@ -1,6 +1,6 @@
 import Constants from 'expo-constants'
 import { router, Stack } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Ionicons } from '@expo/vector-icons'
 import {
   Alert,
@@ -25,6 +25,7 @@ import {
 } from '../lib/avatar-picker'
 import { deleteAccount, signOut, signOutEverywhere } from '../lib/auth'
 import { authErrorMessage } from '../lib/auth-errors'
+import { fetchFullName, subscribeToFullNameChanges } from '../lib/profile'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -56,6 +57,36 @@ export default function AccountScreen() {
   // Set only while leaving; otherwise the live avatar is shown.
   const shownAvatar =
     leaving !== undefined && leavingAvatar ? leavingAvatar : avatar
+  // The saved full name. undefined until it loads; null when no name is set.
+  const [savedName, setSavedName] = useState<string | null>()
+  const userId = user?.id ?? null
+
+  useEffect(() => {
+    if (!signedIn || userId === null) {
+      return
+    }
+
+    let active = true
+    const loadName = () => {
+      fetchFullName(userId)
+        .then(name => {
+          if (active) {
+            setSavedName(name)
+          }
+        })
+        .catch(() => {
+          // Keeps the last value shown. The next save or screen visit loads it again.
+        })
+    }
+    loadName()
+    // The change-name screen saves through saveFullName, which notifies this subscriber on success.
+    const unsubscribe = subscribeToFullNameChanges(loadName)
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [signedIn, userId])
 
   // Keeps the signed-in view on screen while sign-out or delete runs, with the avatar frozen.
   function beginLeaving(email: string) {
@@ -259,6 +290,11 @@ export default function AccountScreen() {
                 <Ionicons name="camera" size={20} color={colors.onAccent} />
               </View>
             </Pressable>
+            {savedName ? (
+              <Text style={[styles.fullName, { color: colors.text }]}>
+                {savedName}
+              </Text>
+            ) : null}
             <Text style={[styles.email, { color: colors.textMuted }]}>
               {leaving?.email ?? user?.email ?? 'Your account'}
             </Text>
@@ -268,6 +304,18 @@ export default function AccountScreen() {
         {showSignedIn ? (
           <>
             <SettingsGroup title="Signed in">
+              <SettingsRow
+                title="Full name"
+                icon="person-outline"
+                disabled={isBusy}
+                onPress={() =>
+                  router.push({
+                    pathname: '/change-name',
+                    params: { name: savedName ?? '' },
+                  })
+                }
+                accessibilityHint="Opens a screen to set your full name"
+              />
               <SettingsRow
                 title="Change email"
                 icon="mail-outline"
@@ -416,6 +464,12 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Larger than the email so the name reads as the main identity under the photo.
+  fullName: {
+    fontFamily: fontFamily.title,
+    fontSize: 24,
+    textAlign: 'center',
   },
   email: {
     fontFamily: fontFamily.body,
