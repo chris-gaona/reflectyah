@@ -7,6 +7,8 @@ function fakeDeps(overrides: Partial<DeleteAccountDeps> = {}) {
   const deps: DeleteAccountDeps = {
     userIdForToken: jest.fn(async () => 'user-1'),
     removeAvatar: jest.fn(async () => undefined),
+    removeTestimonyMedia: jest.fn(async () => undefined),
+    purgeTestimonyData: jest.fn(async () => undefined),
     deleteUser: jest.fn(async () => undefined),
     ...overrides,
   }
@@ -66,12 +68,18 @@ describe('handleDeleteAccount', () => {
     expect(deps.deleteUser).toHaveBeenCalledWith('caller-42')
   })
 
-  it('removes the caller avatar before deleting the user', async () => {
+  it('removes photos and testimony data before deleting the user', async () => {
     const order: string[] = []
     const deps = fakeDeps({
       userIdForToken: jest.fn(async () => 'caller-42'),
       removeAvatar: jest.fn(async () => {
         order.push('removeAvatar')
+      }),
+      removeTestimonyMedia: jest.fn(async () => {
+        order.push('removeTestimonyMedia')
+      }),
+      purgeTestimonyData: jest.fn(async () => {
+        order.push('purgeTestimonyData')
       }),
       deleteUser: jest.fn(async () => {
         order.push('deleteUser')
@@ -81,7 +89,28 @@ describe('handleDeleteAccount', () => {
     await handleDeleteAccount(VALID, deps)
 
     expect(deps.removeAvatar).toHaveBeenCalledWith('caller-42')
-    expect(order).toEqual(['removeAvatar', 'deleteUser'])
+    expect(deps.removeTestimonyMedia).toHaveBeenCalledWith('caller-42')
+    expect(deps.purgeTestimonyData).toHaveBeenCalledWith('caller-42')
+    expect(order).toEqual([
+      'removeAvatar',
+      'removeTestimonyMedia',
+      'purgeTestimonyData',
+      'deleteUser',
+    ])
+  })
+
+  it('keeps the account when testimony photos cannot be removed', async () => {
+    const deps = fakeDeps({
+      removeTestimonyMedia: jest.fn(async () => {
+        throw new Error('testimony media removal failed: storage unavailable')
+      }),
+    })
+
+    await expect(handleDeleteAccount(VALID, deps)).rejects.toThrow(
+      'testimony media removal failed',
+    )
+    expect(deps.purgeTestimonyData).not.toHaveBeenCalled()
+    expect(deps.deleteUser).not.toHaveBeenCalled()
   })
 
   it('keeps the account when the avatar cannot be removed', async () => {

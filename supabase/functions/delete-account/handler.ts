@@ -1,6 +1,7 @@
 // Request handling for delete-account. No Deno APIs and no network code here:
 // the entry point passes in the real Supabase clients, and tests pass in fakes.
-// Order of work: method check, token check, look up the caller, remove their avatar, delete the caller.
+// Order of work: method check, token check, look up the caller, remove their avatar and testimony photos,
+// clear their testimony rows, delete the caller.
 
 export type DeleteAccountDeps = {
   // Returns the user ID for a session token, or null if the token isn't a valid session.
@@ -8,6 +9,10 @@ export type DeleteAccountDeps = {
   // Removes the user's profile photo from the private avatars bucket. Storage files don't
   // cascade when the auth user is deleted, so this has to run first.
   removeAvatar: (userId: string) => Promise<void>
+  // Removes the user's testimony photos from the private testimony-media bucket. Same reason as the avatar.
+  removeTestimonyMedia: (userId: string) => Promise<void>
+  // Deletes the user's testimony rows and tombstones without leaving new tombstones. Must run before deleteUser.
+  purgeTestimonyData: (userId: string) => Promise<void>
   // Deletes that auth user. Related rows such as search_usage and profiles cascade on delete.
   deleteUser: (userId: string) => Promise<void>
 }
@@ -35,8 +40,11 @@ export async function handleDeleteAccount(
     return { status: 401, body: { error: 'unauthorized' } }
   }
 
-  // Photo first. If it can't be removed, the account stays, so no photo is left behind.
+  // Photos first. If one can't be removed, the account stays, so no photo is left behind.
+  // Testimony photos are listed from their rows, so they go before the rows are purged.
   await deps.removeAvatar(userId)
+  await deps.removeTestimonyMedia(userId)
+  await deps.purgeTestimonyData(userId)
   await deps.deleteUser(userId)
   return { status: 200, body: { deleted: true } }
 }

@@ -77,6 +77,42 @@ Deno.serve(async req => {
             throw new Error(`avatar removal failed: ${error.message}`)
           }
         },
+        removeTestimonyMedia: async userId => {
+          const { data, error: lookupError } = await admin
+            .from('testimony_media')
+            .select('storage_path')
+            .eq('user_id', userId)
+          if (lookupError) {
+            throw new Error(
+              `testimony media lookup failed: ${lookupError.message}`,
+            )
+          }
+
+          const paths = ((data ?? []) as { storage_path: string }[]).map(
+            row => row.storage_path,
+          )
+          if (paths.length === 0) {
+            return
+          }
+
+          const { error } = await admin.storage
+            .from('testimony-media')
+            .remove(paths)
+          if (error) {
+            throw new Error(`testimony media removal failed: ${error.message}`)
+          }
+        },
+        purgeTestimonyData: async userId => {
+          const { error } = await admin.rpc(
+            'purge_testimony_data_for_account',
+            {
+              p_user_id: userId,
+            },
+          )
+          if (error) {
+            throw new Error(`testimony purge failed: ${error.message}`)
+          }
+        },
         deleteUser: async userId => {
           const { error } = await admin.auth.admin.deleteUser(userId)
           if (error) {
