@@ -21,8 +21,16 @@ type AuthFieldProps = {
   error?: string
   secureTextEntry?: boolean
   textContentType?:
-    'emailAddress' | 'password' | 'newPassword' | 'oneTimeCode' | 'none'
-  autoComplete?: 'email' | 'password' | 'new-password' | 'one-time-code' | 'off'
+    | 'emailAddress'
+    | 'password'
+    | 'newPassword'
+    | 'oneTimeCode'
+    | 'name'
+    | 'none'
+  autoComplete?:
+    'email' | 'password' | 'new-password' | 'one-time-code' | 'name' | 'off'
+  // Defaults to none, which suits emails and codes. Use words for a name.
+  autoCapitalize?: 'none' | 'words'
   keyboardType?: KeyboardTypeOptions
   returnKeyType?: ReturnKeyTypeOptions
   onSubmitEditing?: () => void
@@ -44,6 +52,7 @@ export const AuthField = forwardRef<TextInputInstance, AuthFieldProps>(
       secureTextEntry = false,
       textContentType = 'none',
       autoComplete = 'off',
+      autoCapitalize = 'none',
       keyboardType = 'default',
       returnKeyType = 'next',
       onSubmitEditing,
@@ -66,7 +75,7 @@ export const AuthField = forwardRef<TextInputInstance, AuthFieldProps>(
           secureTextEntry={secureTextEntry}
           textContentType={textContentType}
           autoComplete={autoComplete}
-          autoCapitalize="none"
+          autoCapitalize={autoCapitalize}
           autoCorrect={false}
           keyboardType={keyboardType}
           returnKeyType={returnKeyType}

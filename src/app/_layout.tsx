@@ -91,6 +91,10 @@ function RootLayout() {
                 options={{ title: 'Change password', headerBackTitle: 'Back' }}
               />
               <Stack.Screen
+                name="change-name"
+                options={{ title: 'Full name', headerBackTitle: 'Back' }}
+              />
+              <Stack.Screen
                 name="avatar-crop"
                 options={{ title: 'Profile photo', headerBackTitle: 'Back' }}
               />
