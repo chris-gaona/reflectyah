@@ -1,88 +1,78 @@
-import { useEffect } from 'react'
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
-import Animated, {
-  FadeIn,
-  FadeOut,
-  SlideInDown,
-  SlideOutDown,
-  useReducedMotion,
-} from 'react-native-reanimated'
+import {
+  BottomSheetBackdrop,
+  BottomSheetModal,
+  BottomSheetView,
+  type BottomSheetBackdropProps,
+} from '@gorhom/bottom-sheet'
+import { router } from 'expo-router'
+import { createRef, useCallback, useRef } from 'react'
+import { StyleSheet, Text } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 import { AuthButton } from './auth-form'
 
-const SCRIM_FADE_MS = 200
-const SHEET_SLIDE_IN_MS = 250
-const SHEET_SLIDE_OUT_MS = 200
-const SHEET_RADIUS = 24
+type SheetRoute = '/sign-in' | '/sign-up'
 
-type AccountSheetProps = {
-  onClose: () => void
-  onSignIn: () => void
-  onCreateAccount: () => void
+// The one account sheet. AccountSheet sets it while it is mounted.
+const accountSheetRef = createRef<BottomSheetModal>()
+
+// Shows the account sheet from anywhere. Does nothing until AccountSheet is mounted.
+export function openAccountSheet(): void {
+  accountSheetRef.current?.present()
 }
 
-// Sign-in options for people who aren't signed in, opened from the search header.
-// The parent mounts this only while it is open, so the exit animation plays on unmount.
-// Built in React Native rather than @expo/ui's BottomSheet: its native iOS sheet
-// ignored the brand's padding and colours, and this one keeps the app's buttons.
-export function AccountSheet({
-  onClose,
-  onSignIn,
-  onCreateAccount,
-}: AccountSheetProps) {
+// Sign-in options for people who aren't signed in. Mount once in the root layout,
+// inside a BottomSheetModalProvider. Sign-in and sign-up open after the sheet has
+// finished closing, so the two don't overlap.
+export function AccountSheet() {
   const colors = useThemeColors()
   const insets = useSafeAreaInsets()
-  const reduceMotion = useReducedMotion()
+  const pendingRouteRef = useRef<SheetRoute | null>(null)
 
-  // Android back closes the sheet rather than the screen beneath it.
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener(
-      'hardwareBackPress',
-      () => {
-        onClose()
-        return true
-      },
-    )
-    return () => subscription.remove()
-  }, [onClose])
+  const goTo = useCallback((route: SheetRoute) => {
+    pendingRouteRef.current = route
+    accountSheetRef.current?.dismiss()
+  }, [])
+
+  // Runs for every close: a button, a backdrop tap, a swipe down, and Android back.
+  const handleDismiss = useCallback(() => {
+    const route = pendingRouteRef.current
+    pendingRouteRef.current = null
+
+    if (route !== null) {
+      router.push(route)
+    }
+  }, [])
+
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop
+        {...props}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        opacity={0.5}
+        pressBehavior="close"
+        accessibilityLabel="Close account options"
+      />
+    ),
+    [],
+  )
 
   return (
-    <View style={styles.root}>
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(SCRIM_FADE_MS)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(SCRIM_FADE_MS)}
-        style={[StyleSheet.absoluteFill, styles.scrim]}
+    <BottomSheetModal
+      ref={accountSheetRef}
+      enableDynamicSizing
+      enablePanDownToClose
+      onDismiss={handleDismiss}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={{ backgroundColor: colors.surface }}
+      handleIndicatorStyle={{ backgroundColor: colors.border }}
+    >
+      <BottomSheetView
+        style={[styles.content, { paddingBottom: insets.bottom + 24 }]}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close account options"
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-      <Animated.View
-        accessibilityViewIsModal
-        entering={
-          reduceMotion ? undefined : SlideInDown.duration(SHEET_SLIDE_IN_MS)
-        }
-        exiting={
-          reduceMotion ? undefined : SlideOutDown.duration(SHEET_SLIDE_OUT_MS)
-        }
-        style={[
-          styles.sheet,
-          {
-            backgroundColor: colors.surface,
-            paddingBottom: insets.bottom + 24,
-          },
-        ]}
-      >
-        <View
-          importantForAccessibility="no"
-          style={[styles.handle, { backgroundColor: colors.border }]}
-        />
         <Text
           accessibilityRole="header"
           style={[styles.title, { color: colors.text }]}
@@ -91,53 +81,24 @@ export function AccountSheet({
         </Text>
         <Text style={[styles.body, { color: colors.textMuted }]}>
           Searching works without an account. Sign in or create one to sync your
-          testimonies and prayer requests.
+          testimonies.
         </Text>
-        <AuthButton label="Sign in" onPress={onSignIn} />
+        <AuthButton label="Sign in" onPress={() => goTo('/sign-in')} />
         <AuthButton
           label="Create account"
           variant="secondary"
-          onPress={onCreateAccount}
+          onPress={() => goTo('/sign-up')}
         />
-      </Animated.View>
-    </View>
+      </BottomSheetView>
+    </BottomSheetModal>
   )
 }
 
 const styles = StyleSheet.create({
-  root: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 10,
-    elevation: 10,
-  },
-  scrim: {
-    backgroundColor: 'rgba(15, 30, 51, 0.5)',
-  },
-  sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+  content: {
     paddingHorizontal: 24,
-    paddingTop: 12,
+    paddingTop: 8,
     gap: 16,
-    borderTopLeftRadius: SHEET_RADIUS,
-    borderTopRightRadius: SHEET_RADIUS,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 12,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
   },
   title: {
     fontFamily: fontFamily.title,

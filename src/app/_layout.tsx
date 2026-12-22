@@ -6,8 +6,9 @@ import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 
-import { AccountSheetProvider } from '../components/account-sheet-provider'
+import { AccountSheet } from '../components/account-sheet'
 import { AppToastProvider } from '../components/app-toast-provider'
 import { DoneButton } from '../components/done-button'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
@@ -49,7 +50,7 @@ function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>
         <AppToastProvider>
-          <AccountSheetProvider>
+          <BottomSheetModalProvider>
             <Stack screenOptions={headerOptions}>
               {/* Tabs draw their own landing screen, so the root header stays hidden there. */}
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -99,7 +100,8 @@ function RootLayout() {
                 options={{ title: 'Profile photo', headerBackTitle: 'Back' }}
               />
             </Stack>
-          </AccountSheetProvider>
+            <AccountSheet />
+          </BottomSheetModalProvider>
         </AppToastProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
