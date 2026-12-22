@@ -157,7 +157,7 @@ Testimonies                              [+]
 - Storage icon: "Only on this device" or "Saved to my account". Sync state is shown only when it isn't obvious: "Waiting to sync" or "Sync failed".
 - Optional thumbnail of the first image on the right.
 - Empty state: one line and a "Write your first testimony" button.
-- Signed-out or anonymous users see a short explanation and a "Sign in" button. Sign-in returns them to this tab.
+- Signed-out or anonymous users see a short explanation and a "Sign in" button.
 - Rows are at least 48 pt tall. Text wraps and grows with system text size.
 
 ### Create and edit (full-screen modal)
@@ -198,7 +198,7 @@ Privacy
 
 ### Signed-out and anonymous users
 
-- The Testimonies tab is not available to them. Tapping it opens a bottom sheet to sign up or sign in. After sign-in, they go back to the tab.
+- The Testimonies tab is not available to them. Tapping it opens a bottom sheet to sign up or sign in. The tab doesn't change, and the user stays where they were.
 - The tab's "+" follows the same rule: no form until the user has a real account.
 
 ### Date fields

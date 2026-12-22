@@ -3,6 +3,8 @@ import { Tabs } from 'expo-router/js-tabs'
 import { Platform, Text, type ColorValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { openAccountSheet } from '../../components/account-sheet'
+import { useAuth } from '../../hooks/use-auth'
 import { fontFamily } from '../../theme/typography'
 import { TAB_BAR_BOTTOM_PADDING, tabBarHeight } from '../../theme/tab-bar'
 import { useThemeColors } from '../../theme/use-theme-colors'
@@ -37,6 +39,9 @@ export default function TabLayout() {
   const colors = useThemeColors()
 
   const insets = useSafeAreaInsets()
+  const { isReady, user, isAnonymous } = useAuth()
+  // Testimonies need a real account. Only block the tab once the session has loaded, so a signed-in user isn't stopped while it restores.
+  const needsAccount = isReady && (user === null || isAnonymous)
 
   return (
     <Tabs
@@ -73,6 +78,15 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="testimonies"
+        listeners={{
+          // Signed-out and anonymous users get the sign-in sheet instead of the tab. The tab doesn't change.
+          tabPress: event => {
+            if (needsAccount) {
+              event.preventDefault()
+              openAccountSheet()
+            }
+          },
+        }}
         options={{
           title: 'Testimonies',
           tabBarLabel: tabLabel('Testimonies'),

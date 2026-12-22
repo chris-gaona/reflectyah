@@ -12,6 +12,7 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import { AccountSheet } from '../components/account-sheet'
 import { AppToastProvider } from '../components/app-toast-provider'
 import { DoneButton } from '../components/done-button'
+import { TestimonyCancelButton } from '../components/testimony-form'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import '../lib/sentry'
 import { darkColors } from '../theme/colors'
@@ -101,6 +102,18 @@ function RootLayout() {
               <Stack.Screen
                 name="avatar-crop"
                 options={{ title: 'Profile photo', headerBackTitle: 'Back' }}
+              />
+              {/* Full screen so long testimonies have room to write. Cancel goes through the discard prompt. */}
+              <Stack.Screen
+                name="testimony-form"
+                options={{
+                  presentation: 'fullScreenModal',
+                  headerLeft: () => <TestimonyCancelButton />,
+                }}
+              />
+              <Stack.Screen
+                name="testimony/[id]"
+                options={{ title: 'Testimony', headerBackTitle: 'Back' }}
               />
             </Stack>
             <AccountSheet />

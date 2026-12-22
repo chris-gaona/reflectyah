@@ -1,5 +1,275 @@
+import { Ionicons } from '@expo/vector-icons'
+import * as Sentry from '@sentry/react-native'
+import { router, useFocusEffect } from 'expo-router'
+import { useCallback, useState } from 'react'
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { AuthButton } from '../../components/auth-form'
+import { AvatarImage } from '../../components/avatar-image'
 import { ComingSoon } from '../../components/coming-soon'
+import { TestimonyCard } from '../../components/testimony-card'
+import { useAuth } from '../../hooks/use-auth'
+import { useAvatar } from '../../hooks/use-avatar'
+import { useTestimonyDb } from '../../hooks/use-testimony-db'
+import { listTestimonies } from '../../lib/testimony-repository'
+import type { Testimony } from '../../lib/testimony-types'
+import { fontFamily } from '../../theme/typography'
+import { useThemeColors } from '../../theme/use-theme-colors'
 
 export default function TestimoniesScreen() {
-  return <ComingSoon message="Testimonies are coming soon." />
+  const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
+  const { isReady, user, isAnonymous } = useAuth()
+  // Only signed-in accounts have a photo. Anonymous and signed-out users get the default icon.
+  const avatar = useAvatar(isReady && !isAnonymous ? (user?.id ?? null) : null)
+
+  // The local database is native only in phase 1. Web is view-only and comes later.
+  if (Platform.OS === 'web') {
+    return (
+      <ComingSoon message="Write your testimonies in the Reflectyah app on your phone." />
+    )
+  }
+
+  let body
+  if (!isReady) {
+    body = (
+      <View style={styles.centered}>
+        <ActivityIndicator color={colors.textMuted} />
+      </View>
+    )
+  } else if (user !== null && !isAnonymous) {
+    // Signed-out users never reach this screen. The tab press opens the sign-in sheet instead (see the tab layout).
+    body = <TestimonyList userId={user.id} />
+  }
+
+  // The header shows in every state, so the account button is always one tap away, as on the search screen.
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: colors.text }]}
+        >
+          Testimonies
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            avatar.url !== null
+              ? 'Account, profile photo'
+              : 'Account and sign in'
+          }
+          onPress={() => router.push('/account')}
+          style={({ pressed }) => [
+            styles.accountButton,
+            { opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <AvatarImage
+            avatar={avatar}
+            onError={avatar.refresh}
+            size={32}
+            color={colors.text}
+          />
+        </Pressable>
+      </View>
+      {body}
+    </View>
+  )
 }
+
+// The list for a signed-in user. Reloads every time the tab comes back into focus, so edits show up.
+function TestimonyList({ userId }: { userId: string }) {
+  const colors = useThemeColors()
+  const { db, error: dbError, retry } = useTestimonyDb()
+  const [testimonies, setTestimonies] = useState<Testimony[] | null>(null)
+  const [loadError, setLoadError] = useState(false)
+
+  const load = useCallback(() => {
+    if (db === null) {
+      return
+    }
+
+    listTestimonies(db, userId)
+      .then(rows => {
+        setTestimonies(rows)
+        setLoadError(false)
+      })
+      .catch((error: unknown) => {
+        Sentry.captureException(error, { tags: { feature: 'testimony-list' } })
+        setLoadError(true)
+      })
+  }, [db, userId])
+
+  useFocusEffect(
+    useCallback(() => {
+      load()
+    }, [load]),
+  )
+
+  const failed = dbError || loadError
+
+  let content
+  if (failed) {
+    content = (
+      <View style={styles.centered}>
+        <Text
+          accessibilityRole="alert"
+          style={[styles.message, { color: colors.textMuted }]}
+        >
+          {"We couldn't open your testimonies. Try again."}
+        </Text>
+        <View style={styles.action}>
+          <AuthButton
+            label="Try again"
+            variant="secondary"
+            onPress={() => {
+              if (dbError) {
+                retry()
+              } else {
+                load()
+              }
+            }}
+          />
+        </View>
+      </View>
+    )
+  } else if (testimonies === null) {
+    content = (
+      <View style={styles.centered}>
+        <ActivityIndicator color={colors.textMuted} />
+      </View>
+    )
+  } else if (testimonies.length === 0) {
+    content = (
+      <View style={styles.centered}>
+        <Text style={[styles.message, { color: colors.textMuted }]}>
+          Your testimonies will appear here. Write one to remember what God has
+          done.
+        </Text>
+        <View style={styles.action}>
+          <AuthButton
+            label="Write your first testimony"
+            onPress={() => router.push('/testimony-form')}
+          />
+        </View>
+      </View>
+    )
+  } else {
+    content = (
+      <FlatList
+        data={testimonies}
+        keyExtractor={item => item.id}
+        renderItem={({ item }) => (
+          <TestimonyCard
+            testimony={item}
+            onPress={id => {
+              router.push({ pathname: '/testimony/[id]', params: { id } })
+            }}
+          />
+        )}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        contentContainerStyle={styles.listContent}
+      />
+    )
+  }
+
+  // The button floats over the list, bottom right, and sits above the tab bar because this screen already ends at the bar.
+  return (
+    <View style={styles.fill}>
+      {content}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New testimony"
+        accessibilityHint="Opens a form to write a testimony"
+        onPress={() => router.push('/testimony-form')}
+        style={({ pressed }) => [
+          styles.fab,
+          { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
+        ]}
+      >
+        <Ionicons
+          name="add"
+          size={28}
+          color={colors.onAccent}
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+        />
+      </Pressable>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  fill: {
+    flex: 1,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 16,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+  },
+  title: {
+    fontFamily: fontFamily.title,
+    fontSize: 26,
+  },
+  accountButton: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  message: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  action: {
+    alignSelf: 'stretch',
+  },
+  listContent: {
+    paddingHorizontal: 20,
+    // Leaves room so the last card can scroll past the floating button.
+    paddingBottom: 96,
+  },
+  separator: {
+    height: 12,
+  },
+})

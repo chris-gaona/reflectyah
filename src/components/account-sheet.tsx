@@ -80,7 +80,7 @@ export function AccountSheet() {
           Account
         </Text>
         <Text style={[styles.body, { color: colors.textMuted }]}>
-          Searching works without an account. Sign in or create one to sync your
+          Searching works without an account. Sign in or create one to add
           testimonies.
         </Text>
         <AuthButton label="Sign in" onPress={() => goTo('/sign-in')} />
