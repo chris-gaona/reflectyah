@@ -9,7 +9,10 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
+import {
+  KeyboardAwareScrollView,
+  KeyboardToolbar,
+} from 'react-native-keyboard-controller'
 
 import {
   codePointLength,
@@ -220,150 +223,160 @@ export function TestimonyForm({
   }
 
   return (
-    <KeyboardAwareScrollView
-      style={[styles.screen, { backgroundColor: colors.background }]}
-      // Pads past the Android navigation bar so Save isn't pinned against it.
-      contentContainerStyle={[
-        styles.content,
-        { paddingBottom: 24 + insets.bottom },
-      ]}
-      keyboardShouldPersistTaps="handled"
-      onScrollBeginDrag={() => {
-        setMoving('drag', true)
-      }}
-      onScrollEndDrag={() => {
-        setMoving('drag', false)
-      }}
-      onMomentumScrollBegin={() => {
-        setMoving('momentum', true)
-      }}
-      onMomentumScrollEnd={() => {
-        setMoving('momentum', false)
-      }}
-    >
-      <View style={styles.section}>
-        <AuthField
-          label="Title (optional)"
-          value={values.title}
-          onChangeText={text => {
-            update({ title: text }, ['title'])
-          }}
-          error={errors.title}
-          autoCapitalize="words"
-          returnKeyType="next"
-          maxLength={200}
-        />
-
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.text }]}>Your story</Text>
-          <TextInput
-            accessibilityLabel="Your story"
-            value={values.body}
+    <>
+      <KeyboardAwareScrollView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+        // Pads past the Android navigation bar so Save isn't pinned against it.
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 24 + insets.bottom },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => {
+          setMoving('drag', true)
+        }}
+        onScrollEndDrag={() => {
+          setMoving('drag', false)
+        }}
+        onMomentumScrollBegin={() => {
+          setMoving('momentum', true)
+        }}
+        onMomentumScrollEnd={() => {
+          setMoving('momentum', false)
+        }}
+      >
+        <View style={styles.section}>
+          <AuthField
+            label="Title (optional)"
+            value={values.title}
             onChangeText={text => {
-              update({ body: text }, ['body'])
+              update({ title: text }, ['title'])
             }}
-            multiline
-            editable={!pageMoving}
-            // The field grows with its text and the form scrolls it. An inner scroll here fights the page scroll and can open the keyboard.
-            scrollEnabled={false}
-            textAlignVertical="top"
-            placeholder="Tell what happened and what it meant to you"
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.bodyInput,
-              {
-                color: colors.text,
-                backgroundColor: colors.surface,
-                borderColor:
-                  errors.body !== undefined ? colors.dangerText : colors.border,
-              },
-            ]}
+            error={errors.title}
+            autoCapitalize="words"
+            returnKeyType="next"
+            maxLength={200}
           />
-          {errors.body !== undefined ? (
+
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: colors.text }]}>
+              Your story
+            </Text>
+            <TextInput
+              accessibilityLabel="Your story"
+              value={values.body}
+              onChangeText={text => {
+                update({ body: text }, ['body'])
+              }}
+              multiline
+              editable={!pageMoving}
+              // The field grows with its text and the form scrolls it. An inner scroll here fights the page scroll and can open the keyboard.
+              scrollEnabled={false}
+              textAlignVertical="top"
+              placeholder="Tell what happened and what it meant to you"
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.bodyInput,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.surface,
+                  borderColor:
+                    errors.body !== undefined
+                      ? colors.dangerText
+                      : colors.border,
+                },
+              ]}
+            />
+            {errors.body !== undefined ? (
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                style={[styles.error, { color: colors.dangerText }]}
+              >
+                {errors.body}
+              </Text>
+            ) : null}
+            {bodyLength >= TESTIMONY_BODY_MAX - COUNT_WARNING_WITHIN ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.count, { color: colors.textMuted }]}
+              >
+                {`${bodyLength.toLocaleString('en-US')} of ${TESTIMONY_BODY_MAX.toLocaleString('en-US')} characters`}
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={styles.dateRow}>
+            <OptionPicker
+              label="Month"
+              value={values.month}
+              options={MONTH_OPTIONS}
+              onChange={month => {
+                update({ month }, ['occurred'])
+              }}
+            />
+            <OptionPicker
+              label="Year"
+              value={values.year}
+              options={yearOptions}
+              onChange={year => {
+                update({ year }, ['occurred'])
+              }}
+            />
+          </View>
+          {errors.occurred !== undefined ? (
             <Text
               accessibilityRole="alert"
               accessibilityLiveRegion="polite"
               style={[styles.error, { color: colors.dangerText }]}
             >
-              {errors.body}
-            </Text>
-          ) : null}
-          {bodyLength >= TESTIMONY_BODY_MAX - COUNT_WARNING_WITHIN ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[styles.count, { color: colors.textMuted }]}
-            >
-              {`${bodyLength.toLocaleString('en-US')} of ${TESTIMONY_BODY_MAX.toLocaleString('en-US')} characters`}
+              {errors.occurred}
             </Text>
           ) : null}
         </View>
 
-        <View style={styles.dateRow}>
-          <OptionPicker
-            label="Month"
-            value={values.month}
-            options={MONTH_OPTIONS}
-            onChange={month => {
-              update({ month }, ['occurred'])
+        <SettingsGroup footer="Only on this device is never uploaded. Device backups can still keep a copy.">
+          <StorageOption
+            label="Saved to my account"
+            icon="cloud-done-outline"
+            selected={values.storage === 'synced'}
+            onSelect={() => {
+              update({ storage: 'synced' }, [])
             }}
           />
-          <OptionPicker
-            label="Year"
-            value={values.year}
-            options={yearOptions}
-            onChange={year => {
-              update({ year }, ['occurred'])
+          <StorageOption
+            label="Only on this device"
+            icon="lock-closed-outline"
+            selected={values.storage === 'device_only'}
+            onSelect={() => {
+              update({ storage: 'device_only' }, [])
             }}
           />
-        </View>
-        {errors.occurred !== undefined ? (
+        </SettingsGroup>
+
+        {saveFailed ? (
           <Text
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
             style={[styles.error, { color: colors.dangerText }]}
           >
-            {errors.occurred}
+            {"We couldn't save your testimony. Try again."}
           </Text>
         ) : null}
-      </View>
 
-      <SettingsGroup footer="Only on this device is never uploaded. Device backups can still keep a copy.">
-        <StorageOption
-          label="Saved to my account"
-          icon="cloud-done-outline"
-          selected={values.storage === 'synced'}
-          onSelect={() => {
-            update({ storage: 'synced' }, [])
-          }}
+        <AuthButton
+          label="Save"
+          onPress={submit}
+          disabled={!canSave}
+          busy={busy}
+          accessibilityHint="Saves this testimony"
         />
-        <StorageOption
-          label="Only on this device"
-          icon="lock-closed-outline"
-          selected={values.storage === 'device_only'}
-          onSelect={() => {
-            update({ storage: 'device_only' }, [])
-          }}
-        />
-      </SettingsGroup>
-
-      {saveFailed ? (
-        <Text
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
-          style={[styles.error, { color: colors.dangerText }]}
-        >
-          {"We couldn't save your testimony. Try again."}
-        </Text>
-      ) : null}
-
-      <AuthButton
-        label="Save"
-        onPress={submit}
-        disabled={!canSave}
-        busy={busy}
-        accessibilityHint="Saves this testimony"
-      />
-    </KeyboardAwareScrollView>
+      </KeyboardAwareScrollView>
+      {/* Done bar above the keyboard. The story field is multiline, so it has no return key that closes the keyboard. */}
+      <KeyboardToolbar>
+        <KeyboardToolbar.Done text="Done" />
+      </KeyboardToolbar>
+    </>
   )
 }
 
