@@ -1,0 +1,393 @@
+import { Ionicons } from '@expo/vector-icons'
+import * as Sentry from '@sentry/react-native'
+import {
+  router,
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router'
+import { useCallback, useState } from 'react'
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
+
+import { AuthButton } from '../../components/auth-form'
+import { SettingsGroup, SettingsRow } from '../../components/settings-group'
+import { TestimonySignedOut } from '../../components/testimony-signed-out'
+import { useAuth } from '../../hooks/use-auth'
+import { useTestimonyDb } from '../../hooks/use-testimony-db'
+import {
+  formatOccurred,
+  formatWrittenDate,
+  isWaitingToSync,
+  storageLabel,
+} from '../../lib/testimony-format'
+import {
+  getTestimony,
+  softDeleteTestimony,
+} from '../../lib/testimony-repository'
+import type { Testimony, TestimonyDb } from '../../lib/testimony-types'
+import { fontFamily } from '../../theme/typography'
+import { useThemeColors } from '../../theme/use-theme-colors'
+
+type TestimonyDetailParams = { id: string }
+
+// Read-only view of one testimony, with edit and delete.
+export default function TestimonyDetailScreen() {
+  const { id } = useLocalSearchParams<TestimonyDetailParams>()
+  const colors = useThemeColors()
+  const { isReady, user, isAnonymous } = useAuth()
+
+  if (!isReady) {
+    return (
+      <View style={[styles.centered, { backgroundColor: colors.background }]}>
+        <ActivityIndicator color={colors.textMuted} />
+      </View>
+    )
+  }
+
+  if (user === null || isAnonymous) {
+    return <TestimonySignedOut />
+  }
+
+  return <TestimonyDetail id={id} userId={user.id} />
+}
+
+function TestimonyDetail({ id, userId }: { id: string; userId: string }) {
+  const colors = useThemeColors()
+  const { db, error: dbError, retry } = useTestimonyDb()
+  const [testimony, setTestimony] = useState<Testimony | null | undefined>(
+    undefined,
+  )
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  const load = useCallback(() => {
+    if (db === null) {
+      return
+    }
+
+    getTestimony(db, userId, id)
+      .then(found => {
+        setTestimony(found)
+        setLoadFailed(false)
+      })
+      .catch((error: unknown) => {
+        Sentry.captureException(error, {
+          tags: { feature: 'testimony-detail' },
+        })
+        setLoadFailed(true)
+      })
+  }, [db, id, userId])
+
+  // Runs on every focus, so an edit made in the form shows here when it closes.
+  useFocusEffect(
+    useCallback(() => {
+      load()
+    }, [load]),
+  )
+
+  const editHeader = (
+    <Stack.Screen
+      options={{
+        title: 'Testimony',
+        headerRight:
+          testimony === null || testimony === undefined
+            ? undefined
+            : () => <EditButton id={id} />,
+      }}
+    />
+  )
+
+  if (dbError || loadFailed) {
+    return (
+      <>
+        {editHeader}
+        <View style={[styles.centered, { backgroundColor: colors.background }]}>
+          <Text
+            accessibilityRole="alert"
+            style={[styles.message, { color: colors.textMuted }]}
+          >
+            {"We couldn't open this testimony. Try again."}
+          </Text>
+          <AuthButton
+            label="Try again"
+            variant="secondary"
+            onPress={() => {
+              if (dbError) {
+                retry()
+              } else {
+                load()
+              }
+            }}
+          />
+        </View>
+      </>
+    )
+  }
+
+  if (testimony === undefined) {
+    return (
+      <>
+        {editHeader}
+        <View style={[styles.centered, { backgroundColor: colors.background }]}>
+          <ActivityIndicator color={colors.textMuted} />
+        </View>
+      </>
+    )
+  }
+
+  if (testimony === null) {
+    return (
+      <>
+        {editHeader}
+        <View style={[styles.centered, { backgroundColor: colors.background }]}>
+          <Text style={[styles.message, { color: colors.textMuted }]}>
+            This testimony is no longer available.
+          </Text>
+        </View>
+      </>
+    )
+  }
+
+  // db must be open here, because a testimony was loaded from it.
+  return (
+    <>
+      {editHeader}
+      <TestimonyBody
+        testimony={testimony}
+        db={db}
+        userId={userId}
+        deleting={deleting}
+        onDeleting={setDeleting}
+      />
+    </>
+  )
+}
+
+type TestimonyBodyProps = {
+  testimony: Testimony
+  db: TestimonyDb | null
+  userId: string
+  deleting: boolean
+  onDeleting: (value: boolean) => void
+}
+
+function TestimonyBody({
+  testimony,
+  db,
+  userId,
+  deleting,
+  onDeleting,
+}: TestimonyBodyProps) {
+  const colors = useThemeColors()
+  const occurred = formatOccurred(
+    testimony.occurredYear,
+    testimony.occurredMonth,
+  )
+  const waiting = isWaitingToSync(testimony)
+
+  function confirmDelete() {
+    Alert.alert(
+      'Delete this testimony?',
+      'It will be removed from your testimonies. Device backups may still keep a copy.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void deleteTestimony()
+          },
+        },
+      ],
+    )
+  }
+
+  async function deleteTestimony() {
+    if (db === null) {
+      return
+    }
+
+    onDeleting(true)
+
+    try {
+      const removed = await softDeleteTestimony(db, {
+        id: testimony.id,
+        userId,
+        now: new Date().toISOString(),
+      })
+
+      if (!removed) {
+        throw new Error('Testimony not found')
+      }
+
+      router.back()
+    } catch (error: unknown) {
+      Sentry.captureException(error, { tags: { feature: 'testimony-delete' } })
+      onDeleting(false)
+      Alert.alert("Couldn't delete", 'Try again in a moment.')
+    }
+  }
+
+  return (
+    <ScrollView
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      contentContainerStyle={styles.content}
+    >
+      {testimony.title !== null ? (
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: colors.text }]}
+        >
+          {testimony.title}
+        </Text>
+      ) : null}
+
+      <View style={styles.meta}>
+        {occurred !== null ? (
+          <MetaLine icon="calendar-outline" text={`Happened ${occurred}`} />
+        ) : null}
+        <MetaLine
+          icon="create-outline"
+          text={`Written ${formatWrittenDate(testimony.createdAt)}`}
+        />
+        <MetaLine
+          icon={
+            testimony.storage === 'synced'
+              ? 'cloud-done-outline'
+              : 'lock-closed-outline'
+          }
+          text={
+            waiting
+              ? `${storageLabel(testimony.storage)} · Waiting to sync`
+              : storageLabel(testimony.storage)
+          }
+        />
+      </View>
+
+      <Text selectable style={[styles.story, { color: colors.text }]}>
+        {testimony.body}
+      </Text>
+
+      <SettingsGroup>
+        <SettingsRow
+          title={deleting ? 'Deleting' : 'Delete testimony'}
+          icon="trash-outline"
+          destructive
+          busy={deleting}
+          onPress={confirmDelete}
+          accessibilityHint="Asks for confirmation before deleting"
+        />
+      </SettingsGroup>
+    </ScrollView>
+  )
+}
+
+type MetaLineProps = {
+  icon:
+    | 'calendar-outline'
+    | 'create-outline'
+    | 'cloud-done-outline'
+    | 'lock-closed-outline'
+  text: string
+}
+
+function MetaLine({ icon, text }: MetaLineProps) {
+  const colors = useThemeColors()
+
+  return (
+    <View style={styles.metaLine}>
+      <Ionicons
+        name={icon}
+        size={16}
+        color={colors.textMuted}
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+      />
+      <Text style={[styles.metaText, { color: colors.textMuted }]}>{text}</Text>
+    </View>
+  )
+}
+
+// Header button that opens the form for this testimony. Sized to the 44 pt target.
+function EditButton({ id }: { id: string }) {
+  const colors = useThemeColors()
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Edit testimony"
+      accessibilityHint="Opens the form to change this testimony"
+      onPress={() => {
+        router.push({ pathname: '/testimony-form', params: { id } })
+      }}
+      hitSlop={8}
+      style={({ pressed }) => [
+        styles.editButton,
+        { opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <Ionicons name="create-outline" size={24} color={colors.text} />
+    </Pressable>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  content: {
+    padding: 24,
+    gap: 20,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 16,
+  },
+  message: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  title: {
+    fontFamily: fontFamily.title,
+    fontSize: 26,
+    lineHeight: 32,
+  },
+  meta: {
+    gap: 6,
+  },
+  metaLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  metaText: {
+    flexShrink: 1,
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  story: {
+    fontFamily: fontFamily.body,
+    fontSize: 17,
+    lineHeight: 26,
+  },
+  editButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+})

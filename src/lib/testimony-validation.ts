@@ -1,9 +1,10 @@
 import type { TestimonyInput } from './testimony-types'
 
-// Limits match the database checks in supabase/migrations/20261222130000_testimonies.sql.
+// Title and body limits match the database checks in supabase/migrations/20261222130000_testimonies.sql.
+// The happened-year floor is stricter in the app (1970) than in the database (1900), so the database never needs to change for it.
 export const TESTIMONY_TITLE_MAX = 200
 export const TESTIMONY_BODY_MAX = 10000
-export const OCCURRED_YEAR_MIN = 1900
+export const OCCURRED_YEAR_MIN = 1970
 export const OCCURRED_YEAR_MAX = 2100
 
 export type TestimonyFieldErrors = {
