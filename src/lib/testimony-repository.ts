@@ -1,4 +1,8 @@
 import {
+  deleteUnreferencedPhotoFiles,
+  localPhotoUrisFor,
+} from './testimony-local-files'
+import {
   hasTestimonyErrors,
   validateTestimonyInput,
   type TestimonyFieldErrors,
@@ -273,6 +277,8 @@ export async function setTestimonyPhoto(
   db: TestimonyDb,
   params: SetTestimonyPhotoParams,
 ): Promise<void> {
+  let replacedUris: string[] = []
+
   await db.withExclusiveTransactionAsync(async txn => {
     const owned = await txn.getFirstAsync<{ id: string }>(
       'SELECT id FROM testimonies WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
@@ -282,6 +288,8 @@ export async function setTestimonyPhoto(
     if (owned === null) {
       throw new Error('Testimony not found')
     }
+
+    replacedUris = await localPhotoUrisFor(txn, params.testimonyId)
 
     await recordOldPhotosForRemoval(txn, params.testimonyId, params.now)
 
@@ -307,6 +315,9 @@ export async function setTestimonyPhoto(
       [params.now, params.testimonyId],
     )
   })
+
+  // Only after the new row is saved, so a failed save never leaves a testimony pointing at a deleted file.
+  await deleteUnreferencedPhotoFiles(db, replacedUris)
 }
 
 // Removes the photo from a testimony. Returns false if the testimony isn't the caller's.
@@ -315,6 +326,7 @@ export async function removeTestimonyPhoto(
   params: { testimonyId: string; userId: string; now: string },
 ): Promise<boolean> {
   let removed = false
+  let removedUris: string[] = []
 
   await db.withExclusiveTransactionAsync(async txn => {
     const owned = await txn.getFirstAsync<{ id: string }>(
@@ -325,6 +337,8 @@ export async function removeTestimonyPhoto(
     if (owned === null) {
       return
     }
+
+    removedUris = await localPhotoUrisFor(txn, params.testimonyId)
 
     await recordOldPhotosForRemoval(txn, params.testimonyId, params.now)
 
@@ -339,6 +353,8 @@ export async function removeTestimonyPhoto(
 
     removed = true
   })
+
+  await deleteUnreferencedPhotoFiles(db, removedUris)
 
   return removed
 }

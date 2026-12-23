@@ -1,3 +1,7 @@
+import {
+  deleteUnreferencedPhotoFiles,
+  localPhotoUrisFor,
+} from './testimony-local-files'
 import type { TestimonyDb } from './testimony-types'
 
 // Sync between the device database and the server copy of a user's testimonies.
@@ -204,8 +208,11 @@ async function pushDeletes(
 }
 
 async function deleteLocal(db: TestimonyDb, id: string): Promise<void> {
+  const localUris = await localPhotoUrisFor(db, id)
+
   await db.runAsync('DELETE FROM testimony_media WHERE testimony_id = ?', [id])
   await db.runAsync('DELETE FROM testimonies WHERE id = ?', [id])
+  await deleteUnreferencedPhotoFiles(db, localUris)
 }
 
 // Moved to "Only on this device" and still has a server copy: remove the copy.
@@ -538,6 +545,8 @@ async function pullPhotos(
     }
 
     // Another device replaced the photo. Drop this device's copy and take the new one. Its file is fetched below.
+    const replacedUris = await localPhotoUrisFor(db, photo.testimonyId)
+
     await db.runAsync(
       'DELETE FROM testimony_media WHERE testimony_id = ? AND dirty = 0',
       [photo.testimonyId],
@@ -554,21 +563,27 @@ async function pullPhotos(
         photo.blurhash,
       ],
     )
+    await deleteUnreferencedPhotoFiles(db, replacedUris)
   }
 
   // Photos this device still has that the server no longer lists were removed on another device.
-  const local = await db.getAllAsync<{ id: string }>(
-    `SELECT m.id FROM testimony_media m
+  const local = await db.getAllAsync<{ id: string; local_uri: string }>(
+    `SELECT m.id, m.local_uri FROM testimony_media m
        JOIN testimonies t ON t.id = m.testimony_id
       WHERE t.user_id = ? AND m.dirty = 0 AND m.storage_path IS NOT NULL`,
     [userId],
   )
 
+  const removedUris: string[] = []
+
   for (const row of local) {
     if (!serverIds.has(row.id)) {
       await db.runAsync('DELETE FROM testimony_media WHERE id = ?', [row.id])
+      removedUris.push(row.local_uri)
     }
   }
+
+  await deleteUnreferencedPhotoFiles(db, removedUris)
 
   const missing = await db.getAllAsync<{ id: string; storage_path: string }>(
     `SELECT m.id, m.storage_path FROM testimony_media m

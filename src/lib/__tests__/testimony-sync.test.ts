@@ -21,6 +21,29 @@ import {
 } from '../testimony-sync'
 import type { SqlParam, TestimonyDb } from '../testimony-types'
 
+// Device files: the test records which ones exist and which ones were deleted.
+const mockFiles = new Set<string>()
+const mockDeleted: string[] = []
+
+jest.mock('expo-file-system', () => ({
+  File: class {
+    uri: string
+
+    constructor(uri: string) {
+      this.uri = uri
+    }
+
+    get exists(): boolean {
+      return mockFiles.has(this.uri)
+    }
+
+    delete(): void {
+      mockFiles.delete(this.uri)
+      mockDeleted.push(this.uri)
+    }
+  },
+}))
+
 // Same approach as testimony-repository.test.ts: real SQL on in-memory SQLite.
 function createTestDb(): { db: TestimonyDb; raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:')
@@ -292,6 +315,8 @@ describe('syncTestimonies', () => {
     ;({ db, raw } = createTestDb())
     await migrateTestimonyDatabase(db)
     remote = new FakeRemote()
+    mockFiles.clear()
+    mockDeleted.length = 0
   })
 
   afterEach(() => {
@@ -967,6 +992,88 @@ describe('syncTestimonies', () => {
 
     expect(second.photosDownloaded).toBe(1)
     expect(remote.downloads).toEqual(['m9'])
+  })
+
+  it('deletes the local file of a photo that another device replaced', async () => {
+    mockFiles.add('file:///docs/m1.jpg')
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Replaced elsewhere'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+    await syncTestimonies(db, remote, USER)
+
+    remote.photoRows.delete('m1')
+    remote.photoRows.set('m2', {
+      testimonyId: 't1',
+      storagePath: 'user-1/t1/m2.jpg',
+      width: null,
+      height: null,
+      blurhash: null,
+    })
+    await syncTestimonies(db, remote, USER)
+
+    expect(mockDeleted).toEqual(['file:///docs/m1.jpg'])
+  })
+
+  it('deletes the local file of a photo that another device removed', async () => {
+    mockFiles.add('file:///docs/m1.jpg')
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Photo removed elsewhere'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+    await syncTestimonies(db, remote, USER)
+
+    remote.photoRows.delete('m1')
+    await syncTestimonies(db, remote, USER)
+
+    const media = await db.getAllAsync('SELECT id FROM testimony_media', [])
+    expect(media).toEqual([])
+    expect(mockDeleted).toEqual(['file:///docs/m1.jpg'])
+  })
+
+  it('deletes the local photo file when another device deletes the testimony', async () => {
+    mockFiles.add('file:///docs/m1.jpg')
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Deleted elsewhere'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+    await syncTestimonies(db, remote, USER)
+
+    await remote.deleteCopy('t1', 'deleted')
+    await syncTestimonies(db, remote, USER)
+
+    expect(await localRow(db, 't1')).toBeNull()
+    expect(mockDeleted).toEqual(['file:///docs/m1.jpg'])
   })
 
   it('carries the blurhash to the server and to another device', async () => {
