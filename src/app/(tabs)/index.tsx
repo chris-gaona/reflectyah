@@ -29,7 +29,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AvatarImage } from '../../components/avatar-image'
 import { DecorativeCircles } from '../../components/decorative-circles'
 import { useAuth } from '../../hooks/use-auth'
+import { useAutoPlaySetting } from '../../hooks/use-auto-play-setting'
 import { useAvatar } from '../../hooks/use-avatar'
+import { useSearchSpeech } from '../../hooks/use-search-speech'
 import { ensureSession } from '../../lib/auth'
 import { searchBible, type SearchOutcome } from '../../lib/bible-search'
 import { OfflineBanner } from '../../components/offline-banner'
@@ -109,6 +111,11 @@ export default function SearchScreen() {
   const avatar = useAvatar(
     isAuthReady && !isAnonymous ? (user?.id ?? null) : null,
   )
+  // Signed-in accounts only. Anonymous and signed-out users always get it off.
+  const { enabled: autoPlayResults } = useAutoPlaySetting(
+    isAuthReady && !isAnonymous ? (user?.id ?? null) : null,
+  )
+  const speech = useSearchSpeech({ outcome, autoPlay: autoPlayResults })
   const toast = useToast()
   const { show: showToast } = toast
   const { cancel: cancelVoice } = voice
@@ -225,6 +232,8 @@ export default function SearchScreen() {
       toast.show(VOICE_OFFLINE_MESSAGE)
       return
     }
+    // Speech output and speech input would fight over the audio, so reading stops first.
+    speech.stop()
     voiceBaseRef.current = query
     void voice.start()
   }
@@ -406,6 +415,7 @@ export default function SearchScreen() {
             question={submittedQuery}
             outcome={outcome}
             isSearching={isSearching}
+            speech={speech}
           />
         ) : null}
       </KeyboardAwareScrollView>
