@@ -69,6 +69,26 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       ALTER TABLE testimony_media ADD COLUMN blurhash TEXT;
     `,
   },
+  {
+    version: 4,
+    sql: `
+      -- Why sync could not finish this testimony's data, shown to the user. Null when nothing needs attention.
+      -- 'photo_missing': the photo's file was gone from the device, so sync skipped the photo.
+      ALTER TABLE testimonies ADD COLUMN sync_error TEXT;
+    `,
+  },
+  {
+    version: 5,
+    sql: `
+      -- Store the file name, not the full path. The app's folder can change between releases, which left
+      -- saved full paths pointing at nothing. The full path is built from the name when it's needed.
+      ALTER TABLE testimony_media RENAME COLUMN local_uri TO local_file_name;
+
+      -- Keep only the text after the last '/'. An empty value (not downloaded yet) stays empty.
+      UPDATE testimony_media
+         SET local_file_name = substr(local_file_name, length(rtrim(local_file_name, replace(local_file_name, '/', ''))) + 1);
+    `,
+  },
 ]
 
 export const TESTIMONY_SCHEMA_VERSION =

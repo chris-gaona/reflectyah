@@ -1,14 +1,16 @@
 import { Directory, File, Paths } from 'expo-file-system'
 
 import { supabase } from './supabase'
-import type {
-  RemotePhotoRow,
-  RemotePhotoWrite,
-  RemoteTestimonyRow,
-  RemoteTestimonyWrite,
-  RemoteTombstone,
-  TestimonyRemote,
-  TombstoneReason,
+import { photoFileName, photoFileUri } from './testimony-local-files'
+import {
+  MissingPhotoFileError,
+  type RemotePhotoRow,
+  type RemotePhotoWrite,
+  type RemoteTestimonyRow,
+  type RemoteTestimonyWrite,
+  type RemoteTombstone,
+  type TestimonyRemote,
+  type TombstoneReason,
 } from './testimony-sync'
 
 const TABLE = 'testimonies'
@@ -202,9 +204,15 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
       assertNoError(rowError)
     },
 
-    async uploadPhoto(storagePath: string, localUri: string) {
+    async uploadPhoto(storagePath: string, fileName: string) {
       // Read the prepared JPEG from the device. The upload replaces any earlier object at this path.
-      const bytes = new Uint8Array(await new File(localUri).arrayBuffer())
+      const file = new File(photoFileUri(fileName))
+
+      if (!file.exists) {
+        throw new MissingPhotoFileError(fileName)
+      }
+
+      const bytes = new Uint8Array(await file.arrayBuffer())
 
       const { error } = await supabase.storage
         .from(BUCKET)
@@ -258,14 +266,15 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
       const directory = new Directory(Paths.document, 'testimony-media')
       directory.create({ intermediates: true, idempotent: true })
 
-      const destination = new File(directory, `${mediaId}.jpg`)
+      const fileName = photoFileName(mediaId)
+      const destination = new File(photoFileUri(fileName))
       if (destination.exists) {
         destination.delete()
       }
 
       await File.downloadFileAsync(signedUrl, destination)
 
-      return destination.uri
+      return fileName
     },
 
     async savePhoto(row: RemotePhotoWrite) {

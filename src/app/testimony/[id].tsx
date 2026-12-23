@@ -437,6 +437,12 @@ function TestimonyBody({
               : storageLabel(testimony.storage)
           }
         />
+        {testimony.syncError === 'photo_missing' ? (
+          <MetaLine
+            icon="alert-circle-outline"
+            text="The photo is no longer on this device, so it wasn’t synced. Add it again to sync it."
+          />
+        ) : null}
       </View>
 
       <Text selectable style={[styles.story, { color: colors.text }]}>
@@ -463,6 +469,7 @@ type MetaLineProps = {
     | 'create-outline'
     | 'cloud-done-outline'
     | 'lock-closed-outline'
+    | 'alert-circle-outline'
   text: string
 }
 

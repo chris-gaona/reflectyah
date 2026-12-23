@@ -9,6 +9,7 @@ import {
   updateTestimony,
 } from '../testimony-repository'
 import {
+  MissingPhotoFileError,
   syncTestimonies,
   type RemotePhotoWrite,
   type RemotePhotoRow,
@@ -19,30 +20,19 @@ import {
   type TestimonyUpdateOutcome,
   type TombstoneReason,
 } from '../testimony-sync'
+import {
+  deletedFiles,
+  fakeFiles,
+  resetFakeFiles,
+} from '../../test-utils/fake-expo-file-system'
 import type { SqlParam, TestimonyDb } from '../testimony-types'
 
-// Device files: the test records which ones exist and which ones were deleted.
-const mockFiles = new Set<string>()
-const mockDeleted: string[] = []
+jest.mock('expo-file-system', () =>
+  require('../../test-utils/fake-expo-file-system'),
+)
 
-jest.mock('expo-file-system', () => ({
-  File: class {
-    uri: string
-
-    constructor(uri: string) {
-      this.uri = uri
-    }
-
-    get exists(): boolean {
-      return mockFiles.has(this.uri)
-    }
-
-    delete(): void {
-      mockFiles.delete(this.uri)
-      mockDeleted.push(this.uri)
-    }
-  },
-}))
+// Where the photo files live in the fake file system: the photo folder plus the file name.
+const PHOTO_DIR = 'file:///docs/testimony-media'
 
 // Same approach as testimony-repository.test.ts: real SQL on in-memory SQLite.
 function createTestDb(): { db: TestimonyDb; raw: DatabaseSync } {
@@ -103,6 +93,8 @@ class FakeRemote implements TestimonyRemote {
   uploads: string[] = []
   // Fails the next upload only, so a test can check the retry.
   failUploadNext = false
+  // Local photo files that no longer exist on the device.
+  missingLocalUris = new Set<string>()
   // Photo ids downloaded, in order. Fails the next download only.
   downloads: string[] = []
   failDownloadNext = false
@@ -217,12 +209,17 @@ class FakeRemote implements TestimonyRemote {
     }
   }
 
-  async uploadPhoto(storagePath: string): Promise<void> {
+  async uploadPhoto(storagePath: string, fileName: string): Promise<void> {
     this.maybeFail()
 
     if (this.failUploadNext) {
       this.failUploadNext = false
       throw new Error('network down')
+    }
+
+    // Like the adapter: a file that is no longer on the device can't be read.
+    if (this.missingLocalUris.has(fileName)) {
+      throw new MissingPhotoFileError(fileName)
     }
 
     this.uploads.push(storagePath)
@@ -267,7 +264,7 @@ class FakeRemote implements TestimonyRemote {
     }
 
     this.downloads.push(mediaId)
-    return `file:///docs/testimony-media/${mediaId}.jpg`
+    return `${mediaId}.jpg`
   }
 
   // Simulates another device editing the server copy.
@@ -315,8 +312,7 @@ describe('syncTestimonies', () => {
     ;({ db, raw } = createTestDb())
     await migrateTestimonyDatabase(db)
     remote = new FakeRemote()
-    mockFiles.clear()
-    mockDeleted.length = 0
+    resetFakeFiles()
   })
 
   afterEach(() => {
@@ -921,11 +917,11 @@ describe('syncTestimonies', () => {
     expect(remote.downloads).toEqual(['m9'])
 
     const media = await db.getFirstAsync(
-      'SELECT local_uri, storage_path, width, height FROM testimony_media WHERE id = ?',
+      'SELECT local_file_name, storage_path, width, height FROM testimony_media WHERE id = ?',
       ['m9'],
     )
     expect(media).toEqual({
-      local_uri: 'file:///docs/testimony-media/m9.jpg',
+      local_file_name: 'm9.jpg',
       storage_path: 'user-1/t1/m9.jpg',
       width: 640,
       height: 480,
@@ -995,7 +991,7 @@ describe('syncTestimonies', () => {
   })
 
   it('deletes the local file of a photo that another device replaced', async () => {
-    mockFiles.add('file:///docs/m1.jpg')
+    fakeFiles.add(`${PHOTO_DIR}/m1.jpg`)
     await createTestimony(db, {
       id: 't1',
       userId: USER,
@@ -1022,11 +1018,11 @@ describe('syncTestimonies', () => {
     })
     await syncTestimonies(db, remote, USER)
 
-    expect(mockDeleted).toEqual(['file:///docs/m1.jpg'])
+    expect(deletedFiles).toEqual([`${PHOTO_DIR}/m1.jpg`])
   })
 
   it('deletes the local file of a photo that another device removed', async () => {
-    mockFiles.add('file:///docs/m1.jpg')
+    fakeFiles.add(`${PHOTO_DIR}/m1.jpg`)
     await createTestimony(db, {
       id: 't1',
       userId: USER,
@@ -1048,11 +1044,11 @@ describe('syncTestimonies', () => {
 
     const media = await db.getAllAsync('SELECT id FROM testimony_media', [])
     expect(media).toEqual([])
-    expect(mockDeleted).toEqual(['file:///docs/m1.jpg'])
+    expect(deletedFiles).toEqual([`${PHOTO_DIR}/m1.jpg`])
   })
 
   it('deletes the local photo file when another device deletes the testimony', async () => {
-    mockFiles.add('file:///docs/m1.jpg')
+    fakeFiles.add(`${PHOTO_DIR}/m1.jpg`)
     await createTestimony(db, {
       id: 't1',
       userId: USER,
@@ -1073,7 +1069,62 @@ describe('syncTestimonies', () => {
     await syncTestimonies(db, remote, USER)
 
     expect(await localRow(db, 't1')).toBeNull()
-    expect(mockDeleted).toEqual(['file:///docs/m1.jpg'])
+    expect(deletedFiles).toEqual([`${PHOTO_DIR}/m1.jpg`])
+  })
+
+  it('skips a photo whose file is missing, flags the testimony, and keeps syncing the rest', async () => {
+    remote.missingLocalUris.add('gone.jpg')
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Photo lost'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/gone.jpg',
+        width: null,
+        height: null,
+        blurhash: null,
+      },
+    })
+    await createTestimony(db, {
+      id: 't2',
+      userId: USER,
+      input: input('Still syncs'),
+      storage: 'synced',
+      now: NOW,
+    })
+
+    const result = await syncTestimonies(db, remote, USER)
+
+    expect(result.photosSkipped).toBe(1)
+    expect(result.photosUploaded).toBe(0)
+    expect(remote.rows.get('t1')?.body).toBe('Photo lost')
+    expect(remote.rows.get('t2')?.body).toBe('Still syncs')
+    expect(remote.photoRows.size).toBe(0)
+    expect(await db.getAllAsync('SELECT id FROM testimony_media', [])).toEqual(
+      [],
+    )
+
+    const flagged = await db.getFirstAsync<{
+      sync_error: string | null
+      dirty: number
+    }>('SELECT sync_error, dirty FROM testimonies WHERE id = ?', ['t1'])
+    expect(flagged).toEqual({ sync_error: 'photo_missing', dirty: 0 })
+
+    // The flag stays until the user adds a photo, and the next run has nothing left to skip.
+    const again = await syncTestimonies(db, remote, USER)
+
+    expect(again.photosSkipped).toBe(0)
+    expect(
+      (
+        await db.getFirstAsync<{ sync_error: string | null }>(
+          'SELECT sync_error FROM testimonies WHERE id = ?',
+          ['t1'],
+        )
+      )?.sync_error,
+    ).toBe('photo_missing')
   })
 
   it('carries the blurhash to the server and to another device', async () => {

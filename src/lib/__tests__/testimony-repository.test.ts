@@ -17,30 +17,16 @@ import {
   TestimonyValidationError,
   updateTestimony,
 } from '../testimony-repository'
+import {
+  deletedFiles,
+  fakeFiles,
+  resetFakeFiles,
+} from '../../test-utils/fake-expo-file-system'
 import type { SqlParam, TestimonyDb } from '../testimony-types'
 
-// Device files: the test records which ones exist and which ones were deleted.
-const mockFiles = new Set<string>()
-const mockDeleted: string[] = []
-
-jest.mock('expo-file-system', () => ({
-  File: class {
-    uri: string
-
-    constructor(uri: string) {
-      this.uri = uri
-    }
-
-    get exists(): boolean {
-      return mockFiles.has(this.uri)
-    }
-
-    delete(): void {
-      mockFiles.delete(this.uri)
-      mockDeleted.push(this.uri)
-    }
-  },
-}))
+jest.mock('expo-file-system', () =>
+  require('../../test-utils/fake-expo-file-system'),
+)
 
 // Runs the real SQL against an in-memory SQLite (Node's built-in driver), wrapped in the async
 // interface the app uses. Transactions use BEGIN/COMMIT, like expo-sqlite's exclusive transactions.
@@ -102,8 +88,7 @@ describe('testimony repository', () => {
     db = created.db
     raw = created.raw
     await migrateTestimonyDatabase(db)
-    mockFiles.clear()
-    mockDeleted.length = 0
+    resetFakeFiles()
   })
 
   afterEach(() => {
@@ -145,6 +130,7 @@ describe('testimony repository', () => {
         updatedAt: T1,
         deletedAt: null,
         dirty: true,
+        syncError: null,
         photo: null,
       })
     })
@@ -267,7 +253,7 @@ describe('testimony repository', () => {
 
       expect(row.photo).toEqual({
         id: 'm1',
-        localUri: 'file:///photo.jpg',
+        localUri: 'file:///docs/testimony-media/photo.jpg',
         storagePath: null,
         width: 800,
         height: 600,
@@ -571,7 +557,7 @@ describe('testimony repository', () => {
     })
 
     it('replacing the photo deletes the old device file', async () => {
-      mockFiles.add('file:///one.jpg')
+      fakeFiles.add('file:///docs/testimony-media/one.jpg')
       await setTestimonyPhoto(db, {
         testimonyId: 'a',
         userId: USER,
@@ -594,11 +580,32 @@ describe('testimony repository', () => {
         now: T3,
       })
 
-      expect(mockDeleted).toEqual(['file:///one.jpg'])
+      expect(deletedFiles).toEqual(['file:///docs/testimony-media/one.jpg'])
+    })
+
+    it('adding a photo clears a missing-photo flag', async () => {
+      raw
+        .prepare(
+          "UPDATE testimonies SET sync_error = 'photo_missing' WHERE id = 'a'",
+        )
+        .run()
+
+      await setTestimonyPhoto(db, {
+        testimonyId: 'a',
+        userId: USER,
+        mediaId: 'm1',
+        localUri: 'file:///one.jpg',
+        width: null,
+        height: null,
+        blurhash: null,
+        now: T2,
+      })
+
+      expect((await getTestimony(db, USER, 'a'))?.syncError).toBeNull()
     })
 
     it('removeTestimonyPhoto deletes the device file', async () => {
-      mockFiles.add('file:///one.jpg')
+      fakeFiles.add('file:///docs/testimony-media/one.jpg')
       await setTestimonyPhoto(db, {
         testimonyId: 'a',
         userId: USER,
@@ -616,7 +623,7 @@ describe('testimony repository', () => {
         now: T3,
       })
 
-      expect(mockDeleted).toEqual(['file:///one.jpg'])
+      expect(deletedFiles).toEqual(['file:///docs/testimony-media/one.jpg'])
     })
   })
 
@@ -640,7 +647,7 @@ describe('testimony repository', () => {
       const saved = await getTestimony(db, USER, 'a')
       expect(saved?.photo).toEqual({
         id: 'm1',
-        localUri: 'file:///documents/m1.jpg',
+        localUri: 'file:///docs/testimony-media/m1.jpg',
         storagePath: null,
         width: 1600,
         height: 900,

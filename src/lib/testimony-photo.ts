@@ -7,6 +7,7 @@ import * as Crypto from 'expo-crypto'
 
 import { takeStillPhoto } from './camera-photo'
 import { stripJpegMetadata } from './jpeg-metadata'
+import { photoFileName } from './testimony-local-files'
 
 // Testimony photos: one per testimony, JPEG, under 2 MB, with location and other metadata removed.
 // The prepared file lives in the app's document directory, so it survives the picker's temporary files.
@@ -91,7 +92,7 @@ export async function preparePhoto(sourceUri: string): Promise<PreparedPhoto> {
       const directory = new Directory(Paths.document, 'testimony-media')
       directory.create({ intermediates: true, idempotent: true })
 
-      const file = new File(directory, `${mediaId}.jpg`)
+      const file = new File(directory, photoFileName(mediaId))
       file.create({ overwrite: true })
 
       const handle = file.open(FileMode.WriteOnly)

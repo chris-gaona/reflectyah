@@ -1,6 +1,8 @@
 import {
   deleteUnreferencedPhotoFiles,
-  localPhotoUrisFor,
+  fileNameOf,
+  localPhotoFileNamesFor,
+  photoFileUri,
 } from './testimony-local-files'
 import {
   hasTestimonyErrors,
@@ -12,6 +14,7 @@ import type {
   TestimonyDb,
   TestimonyInput,
   TestimonyStorage,
+  TestimonySyncError,
 } from './testimony-types'
 
 // Local CRUD for testimonies. Every write sets dirty = 1 so the sync engine pushes it later.
@@ -39,8 +42,9 @@ type TestimonyRow = {
   updated_at: string
   deleted_at: string | null
   dirty: number
+  sync_error: TestimonySyncError | null
   photo_id: string | null
-  photo_local_uri: string | null
+  photo_file_name: string | null
   photo_storage_path: string | null
   photo_width: number | null
   photo_height: number | null
@@ -51,8 +55,8 @@ type TestimonyRow = {
 const SELECT_TESTIMONY = `
   SELECT
     t.id, t.user_id, t.title, t.body, t.occurred_year, t.occurred_month,
-    t.storage, t.created_at, t.updated_at, t.deleted_at, t.dirty,
-    m.id AS photo_id, m.local_uri AS photo_local_uri, m.storage_path AS photo_storage_path,
+    t.storage, t.created_at, t.updated_at, t.deleted_at, t.dirty, t.sync_error,
+    m.id AS photo_id, m.local_file_name AS photo_file_name, m.storage_path AS photo_storage_path,
     m.width AS photo_width, m.height AS photo_height, m.blurhash AS photo_blurhash
   FROM testimonies t
   LEFT JOIN testimony_media m ON m.testimony_id = t.id AND m.position = 0
@@ -71,12 +75,13 @@ function rowToTestimony(row: TestimonyRow): Testimony {
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
     dirty: row.dirty === 1,
+    syncError: row.sync_error,
     photo:
-      row.photo_id === null || row.photo_local_uri === null
+      row.photo_id === null || row.photo_file_name === null
         ? null
         : {
             id: row.photo_id,
-            localUri: row.photo_local_uri,
+            localUri: photoFileUri(row.photo_file_name),
             storagePath: row.photo_storage_path,
             width: row.photo_width,
             height: row.photo_height,
@@ -139,12 +144,12 @@ export async function createTestimony(
 
     if (params.photo !== undefined) {
       await txn.runAsync(
-        `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, blurhash, dirty)
+        `INSERT INTO testimony_media (id, testimony_id, position, local_file_name, storage_path, width, height, blurhash, dirty)
          VALUES (?, ?, 0, ?, NULL, ?, ?, ?, 1)`,
         [
           params.photo.mediaId,
           params.id,
-          params.photo.localUri,
+          fileNameOf(params.photo.localUri),
           params.photo.width,
           params.photo.height,
           params.photo.blurhash,
@@ -289,7 +294,7 @@ export async function setTestimonyPhoto(
       throw new Error('Testimony not found')
     }
 
-    replacedUris = await localPhotoUrisFor(txn, params.testimonyId)
+    replacedUris = await localPhotoFileNamesFor(txn, params.testimonyId)
 
     await recordOldPhotosForRemoval(txn, params.testimonyId, params.now)
 
@@ -298,12 +303,12 @@ export async function setTestimonyPhoto(
     ])
 
     await txn.runAsync(
-      `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, blurhash, dirty)
+      `INSERT INTO testimony_media (id, testimony_id, position, local_file_name, storage_path, width, height, blurhash, dirty)
        VALUES (?, ?, 0, ?, NULL, ?, ?, ?, 1)`,
       [
         params.mediaId,
         params.testimonyId,
-        params.localUri,
+        fileNameOf(params.localUri),
         params.width,
         params.height,
         params.blurhash,
@@ -311,7 +316,8 @@ export async function setTestimonyPhoto(
     )
 
     await txn.runAsync(
-      'UPDATE testimonies SET updated_at = ?, dirty = 1 WHERE id = ?',
+      // A new or removed photo resolves a missing-photo problem, so the flag is cleared here.
+      'UPDATE testimonies SET updated_at = ?, dirty = 1, sync_error = NULL WHERE id = ?',
       [params.now, params.testimonyId],
     )
   })
@@ -338,7 +344,7 @@ export async function removeTestimonyPhoto(
       return
     }
 
-    removedUris = await localPhotoUrisFor(txn, params.testimonyId)
+    removedUris = await localPhotoFileNamesFor(txn, params.testimonyId)
 
     await recordOldPhotosForRemoval(txn, params.testimonyId, params.now)
 
@@ -347,7 +353,8 @@ export async function removeTestimonyPhoto(
     ])
 
     await txn.runAsync(
-      'UPDATE testimonies SET updated_at = ?, dirty = 1 WHERE id = ?',
+      // A new or removed photo resolves a missing-photo problem, so the flag is cleared here.
+      'UPDATE testimonies SET updated_at = ?, dirty = 1, sync_error = NULL WHERE id = ?',
       [params.now, params.testimonyId],
     )
 

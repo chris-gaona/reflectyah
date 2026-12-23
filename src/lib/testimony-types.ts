@@ -20,6 +20,9 @@ export type TestimonyPhoto = {
   blurhash: string | null
 }
 
+// A problem sync couldn't fix on its own, shown on the testimony so the user can act on it.
+export type TestimonySyncError = 'photo_missing'
+
 export type Testimony = {
   id: string
   userId: string
@@ -32,6 +35,7 @@ export type Testimony = {
   updatedAt: string
   deletedAt: string | null
   dirty: boolean
+  syncError: TestimonySyncError | null
   // The first photo, or null. One photo per testimony for now.
   photo: TestimonyPhoto | null
 }
