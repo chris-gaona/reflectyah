@@ -5,10 +5,11 @@ import {
   BottomSheetView,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet'
-import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
+import { useReduceMotion } from '../hooks/use-reduce-motion'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -139,32 +140,6 @@ export function AvatarOptionsSheet({
       </BottomSheetModal>
     </BottomSheetModalProvider>
   )
-}
-
-// Reads the system reduce-motion setting and keeps it up to date.
-function useReduceMotion(): boolean {
-  const [reduceMotion, setReduceMotion] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    AccessibilityInfo.isReduceMotionEnabled().then(value => {
-      if (active) {
-        setReduceMotion(value)
-      }
-    })
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      value => {
-        setReduceMotion(value)
-      },
-    )
-    return () => {
-      active = false
-      subscription.remove()
-    }
-  }, [])
-
-  return reduceMotion
 }
 
 const styles = StyleSheet.create({
