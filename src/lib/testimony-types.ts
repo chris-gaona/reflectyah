@@ -37,9 +37,26 @@ export type Testimony = {
   updatedAt: string
   deletedAt: string | null
   dirty: boolean
+  // True when this device has unsaved edits for the testimony (a current draft).
+  hasDraft: boolean
   syncError: TestimonySyncError | null
   // The first photo, or null. One photo per testimony for now.
   photo: TestimonyPhoto | null
+}
+
+// Unsaved form text, kept on the device until the testimony is saved or discarded. Photos are not kept in drafts.
+export type TestimonyDraft = {
+  title: string
+  body: string
+  occurredYear: number | null
+  occurredMonth: number | null
+  storage: TestimonyStorage
+}
+
+// Where the form keeps its draft. The route builds one for a user and a draft key.
+export type TestimonyDraftStore = {
+  save: (draft: TestimonyDraft) => Promise<void>
+  clear: () => Promise<void>
 }
 
 // The subset of expo-sqlite's SQLiteDatabase that the repository uses.

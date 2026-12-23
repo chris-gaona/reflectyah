@@ -38,7 +38,7 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${heading}. ${dateLabel}. ${storageLabel(testimony.storage)}${syncStatus !== null ? `. ${syncStatus}` : ''}${testimony.photo !== null ? '. Has a photo' : ''}`}
+      accessibilityLabel={`${heading}. ${dateLabel}. ${storageLabel(testimony.storage)}${syncStatus !== null ? `. ${syncStatus}` : ''}${testimony.hasDraft ? '. Unsaved changes' : ''}${testimony.photo !== null ? '. Has a photo' : ''}`}
       accessibilityHint="Opens this testimony"
       onPress={() => onPress(testimony.id)}
       style={({ pressed }) => [
@@ -84,6 +84,28 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
             <View style={[styles.chip, { backgroundColor: colors.accent }]}>
               <Text style={[styles.chipText, { color: colors.onAccent }]}>
                 {syncStatus}
+              </Text>
+            </View>
+          ) : null}
+          {testimony.hasDraft ? (
+            <View
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="create-outline"
+                size={14}
+                color={colors.textMuted}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              />
+              <Text style={[styles.chipText, { color: colors.text }]}>
+                Unsaved changes
               </Text>
             </View>
           ) : null}

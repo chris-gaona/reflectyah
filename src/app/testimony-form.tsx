@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react-native'
 import * as Crypto from 'expo-crypto'
 import { Stack, useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 
 import { AuthButton } from '../components/auth-form'
@@ -12,9 +12,13 @@ import { notifyTestimoniesChanged } from '../hooks/use-testimony-sync'
 import { useTestimonyDb } from '../hooks/use-testimony-db'
 import {
   createTestimony,
+  deleteTestimonyDraft,
   getLastNewStorage,
   getTestimony,
+  loadTestimonyDraft,
+  NEW_DRAFT_KEY,
   removeTestimonyPhoto,
+  saveTestimonyDraft,
   setLastNewStorage,
   setTestimonyPhoto,
   setTestimonyStorage,
@@ -24,6 +28,8 @@ import type { PhotoChange } from '../lib/testimony-photo'
 import type {
   Testimony,
   TestimonyDb,
+  TestimonyDraft,
+  TestimonyDraftStore,
   TestimonyInput,
   TestimonyStorage,
 } from '../lib/testimony-types'
@@ -65,6 +71,7 @@ type LoadState =
       kind: 'ready'
       initial: Testimony | null
       defaultStorage: TestimonyStorage
+      draft: TestimonyDraft | null
     }
   | { kind: 'missing' }
   | { kind: 'error' }
@@ -80,6 +87,25 @@ async function loadNewDefaultStorage(
   } catch (error) {
     Sentry.captureException(error, { tags: { feature: 'testimony-form' } })
     return 'synced'
+  }
+}
+
+// A saved draft is a convenience. If it can't be read, the form opens empty rather than failing.
+async function loadDraftSafely(
+  db: TestimonyDb,
+  userId: string,
+  id: string | undefined,
+  initial: Testimony | null,
+): Promise<TestimonyDraft | null> {
+  try {
+    return await loadTestimonyDraft(db, {
+      userId,
+      draftKey: id ?? NEW_DRAFT_KEY,
+      baseUpdatedAt: initial?.updatedAt ?? null,
+    })
+  } catch (error) {
+    Sentry.captureException(error, { tags: { feature: 'testimony-draft' } })
+    return null
   }
 }
 
@@ -113,7 +139,7 @@ function TestimonyFormLoader({ id, userId }: { id?: string; userId: string }) {
           }))
 
     lookup
-      .then(({ initial, defaultStorage }) => {
+      .then(async ({ initial, defaultStorage }) => {
         if (!active) {
           return
         }
@@ -123,7 +149,13 @@ function TestimonyFormLoader({ id, userId }: { id?: string; userId: string }) {
           return
         }
 
-        setState({ kind: 'ready', initial, defaultStorage })
+        const draft = await loadDraftSafely(db, userId, id, initial)
+
+        if (!active) {
+          return
+        }
+
+        setState({ kind: 'ready', initial, defaultStorage, draft })
       })
       .catch((error: unknown) => {
         Sentry.captureException(error, { tags: { feature: 'testimony-form' } })
@@ -188,6 +220,7 @@ function TestimonyFormLoader({ id, userId }: { id?: string; userId: string }) {
       userId={userId}
       initial={state.initial}
       defaultStorage={state.defaultStorage}
+      draft={state.draft}
     />
   )
 }
@@ -198,6 +231,7 @@ type TestimonyFormContentProps = {
   userId: string
   initial: Testimony | null
   defaultStorage: TestimonyStorage
+  draft: TestimonyDraft | null
 }
 
 // Writes the form to the database. A new testimony remembers the storage choice, so the next one starts from it.
@@ -207,7 +241,26 @@ function TestimonyFormContent({
   userId,
   initial,
   defaultStorage,
+  draft,
 }: TestimonyFormContentProps) {
+  // The draft is kept under the same base as the testimony, so an edit whose row changed later starts clean.
+  const baseUpdatedAt = initial?.updatedAt ?? null
+  const draftStore = useMemo<TestimonyDraftStore>(() => {
+    const draftKey = id ?? NEW_DRAFT_KEY
+
+    return {
+      save: nextDraft =>
+        saveTestimonyDraft(db, {
+          userId,
+          draftKey,
+          baseUpdatedAt,
+          draft: nextDraft,
+          now: new Date().toISOString(),
+        }),
+      clear: () => deleteTestimonyDraft(db, { userId, draftKey }),
+    }
+  }, [db, id, userId, baseUpdatedAt])
+
   async function save(
     input: TestimonyInput,
     storage: TestimonyStorage,
@@ -275,6 +328,8 @@ function TestimonyFormContent({
       initial={initial}
       defaultStorage={defaultStorage}
       onSave={save}
+      draft={draft}
+      draftStore={draftStore}
     />
   )
 }

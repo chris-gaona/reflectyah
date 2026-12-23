@@ -49,6 +49,7 @@ function toTestimony(row: RemoteRow, photo: TestimonyPhoto | null): Testimony {
     updatedAt: normalizeTimestamp(row.updated_at),
     deletedAt: null,
     dirty: false,
+    hasDraft: false,
     // The web copy is read-only and never runs sync, so it has no sync problems to show.
     syncError: null,
     photo,

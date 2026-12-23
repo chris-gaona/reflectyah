@@ -12,6 +12,7 @@ import {
 import type {
   Testimony,
   TestimonyDb,
+  TestimonyDraft,
   TestimonyInput,
   TestimonyStorage,
   TestimonySyncError,
@@ -43,6 +44,7 @@ type TestimonyRow = {
   deleted_at: string | null
   dirty: number
   sync_error: TestimonySyncError | null
+  has_draft: number
   photo_id: string | null
   photo_file_name: string | null
   photo_storage_path: string | null
@@ -56,6 +58,10 @@ const SELECT_TESTIMONY = `
   SELECT
     t.id, t.user_id, t.title, t.body, t.occurred_year, t.occurred_month,
     t.storage, t.created_at, t.updated_at, t.deleted_at, t.dirty, t.sync_error,
+    EXISTS (
+      SELECT 1 FROM testimony_drafts d
+       WHERE d.user_id = t.user_id AND d.draft_key = t.id AND d.base_updated_at IS t.updated_at
+    ) AS has_draft,
     m.id AS photo_id, m.local_file_name AS photo_file_name, m.storage_path AS photo_storage_path,
     m.width AS photo_width, m.height AS photo_height, m.blurhash AS photo_blurhash
   FROM testimonies t
@@ -75,6 +81,7 @@ function rowToTestimony(row: TestimonyRow): Testimony {
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
     dirty: row.dirty === 1,
+    hasDraft: row.has_draft === 1,
     syncError: row.sync_error,
     photo:
       row.photo_id === null || row.photo_file_name === null
@@ -307,6 +314,92 @@ export async function setLastNewStorage(
 
 function lastNewStorageKey(userId: string): string {
   return `${userId}:last_new_storage`
+}
+
+// Draft keys: 'new' for a new testimony, or the testimony id for an edit.
+export const NEW_DRAFT_KEY = 'new'
+
+// Returns the saved draft, or null. A draft whose base_updated_at no longer matches the testimony's
+// (the testimony changed since the edit started) is deleted and not returned.
+export async function loadTestimonyDraft(
+  db: TestimonyDb,
+  params: { userId: string; draftKey: string; baseUpdatedAt: string | null },
+): Promise<TestimonyDraft | null> {
+  const row = await db.getFirstAsync<{
+    base_updated_at: string | null
+    title: string | null
+    body: string
+    occurred_year: number | null
+    occurred_month: number | null
+    storage: TestimonyStorage
+  }>(
+    `SELECT base_updated_at, title, body, occurred_year, occurred_month, storage
+       FROM testimony_drafts WHERE user_id = ? AND draft_key = ?`,
+    [params.userId, params.draftKey],
+  )
+
+  if (row === null) {
+    return null
+  }
+
+  if (row.base_updated_at !== params.baseUpdatedAt) {
+    await deleteTestimonyDraft(db, params)
+    return null
+  }
+
+  return {
+    title: row.title ?? '',
+    body: row.body,
+    occurredYear: row.occurred_year,
+    occurredMonth: row.occurred_month,
+    storage: row.storage,
+  }
+}
+
+export async function saveTestimonyDraft(
+  db: TestimonyDb,
+  params: {
+    userId: string
+    draftKey: string
+    baseUpdatedAt: string | null
+    draft: TestimonyDraft
+    now: string
+  },
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO testimony_drafts
+       (user_id, draft_key, base_updated_at, title, body, occurred_year, occurred_month, storage, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (user_id, draft_key) DO UPDATE SET
+       base_updated_at = excluded.base_updated_at,
+       title = excluded.title,
+       body = excluded.body,
+       occurred_year = excluded.occurred_year,
+       occurred_month = excluded.occurred_month,
+       storage = excluded.storage,
+       updated_at = excluded.updated_at`,
+    [
+      params.userId,
+      params.draftKey,
+      params.baseUpdatedAt,
+      params.draft.title === '' ? null : params.draft.title,
+      params.draft.body,
+      params.draft.occurredYear,
+      params.draft.occurredMonth,
+      params.draft.storage,
+      params.now,
+    ],
+  )
+}
+
+export async function deleteTestimonyDraft(
+  db: TestimonyDb,
+  params: { userId: string; draftKey: string },
+): Promise<void> {
+  await db.runAsync(
+    'DELETE FROM testimony_drafts WHERE user_id = ? AND draft_key = ?',
+    [params.userId, params.draftKey],
+  )
 }
 
 export type SetTestimonyPhotoParams = {

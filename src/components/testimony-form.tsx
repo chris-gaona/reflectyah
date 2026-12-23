@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { router, usePreventRemove } from 'expo-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Pressable,
@@ -25,9 +25,12 @@ import {
 } from '../lib/testimony-validation'
 import type {
   Testimony,
+  TestimonyDraft,
+  TestimonyDraftStore,
   TestimonyInput,
   TestimonyStorage,
 } from '../lib/testimony-types'
+import { useTestimonyDraft } from '../hooks/use-testimony-draft'
 import {
   chooseLibraryPhoto,
   takeTestimonyPhoto,
@@ -43,6 +46,7 @@ import { useThemeColors } from '../theme/use-theme-colors'
 import { AuthButton, AuthField } from './auth-form'
 import { OptionPicker, type PickerOption } from './option-picker'
 
+import { Callout } from './callout'
 import { SettingsGroup, SettingsRow } from './settings-group'
 import { TestimonyPhotoImage } from './testimony-image'
 
@@ -66,6 +70,10 @@ type TestimonyFormProps = {
     storage: TestimonyStorage,
     photo: PhotoChange,
   ) => Promise<void>
+  // Unsaved text from an earlier visit, restored into the form. Null when there is none.
+  draft: TestimonyDraft | null
+  // Where autosaved text goes. Its draft is cleared on save and on discard.
+  draftStore: TestimonyDraftStore
 }
 
 type PhotoSource = 'camera' | 'library'
@@ -140,6 +148,29 @@ function photoChangeFrom(
   }
 }
 
+// The text fields a draft holds. Photos are not in drafts.
+function valuesFromDraft(
+  draft: TestimonyDraft,
+): Pick<FormValues, 'title' | 'body' | 'month' | 'year' | 'storage'> {
+  return {
+    title: draft.title,
+    body: draft.body,
+    month: draft.occurredMonth,
+    year: draft.occurredYear,
+    storage: draft.storage,
+  }
+}
+
+function draftFrom(values: FormValues): TestimonyDraft {
+  return {
+    title: values.title,
+    body: values.body,
+    occurredYear: values.year,
+    occurredMonth: values.month,
+    storage: values.storage,
+  }
+}
+
 function toInput(values: FormValues): TestimonyInput {
   return normalizeTestimonyInput({
     title: values.title,
@@ -154,11 +185,16 @@ export function TestimonyForm({
   initial,
   defaultStorage,
   onSave,
+  draft,
+  draftStore,
 }: TestimonyFormProps) {
   const colors = useThemeColors()
   const insets = useSafeAreaInsets()
   const [baseline] = useState(() => valuesFrom(initial, defaultStorage))
-  const [values, setValues] = useState<FormValues>(baseline)
+  // A restored draft replaces the saved text, so the form starts dirty and the discard prompt still applies.
+  const [values, setValues] = useState<FormValues>(() =>
+    draft === null ? baseline : { ...baseline, ...valuesFromDraft(draft) },
+  )
   // Fixed when the form opens, so the list doesn't shift while it is open.
   const [yearOptions] = useState<PickerOption[]>(() =>
     occurredYearOptions().map(year => ({ value: year, label: String(year) })),
@@ -209,6 +245,19 @@ export function TestimonyForm({
     key => values[key] !== baseline[key],
   )
 
+  // The text as a draft, or null when it matches the saved testimony. Photos are not part of the draft.
+  const draftNow = useMemo<TestimonyDraft | null>(() => {
+    const textChanged =
+      values.title !== baseline.title ||
+      values.body !== baseline.body ||
+      values.month !== baseline.month ||
+      values.year !== baseline.year ||
+      values.storage !== baseline.storage
+
+    return textChanged ? draftFrom(values) : null
+  }, [values, baseline])
+  const { close: closeDraft } = useTestimonyDraft(draftStore, draftNow)
+
   const disablePrevention = usePreventRemove(
     isDirty && !leaving,
     ({ repeat }) => {
@@ -221,6 +270,7 @@ export function TestimonyForm({
             text: 'Discard',
             style: 'destructive',
             onPress: () => {
+              void closeDraft()
               setLeaving(true)
               repeat()
             },
@@ -268,6 +318,8 @@ export function TestimonyForm({
     }
 
     savedRef.current = true
+    // The testimony is saved, so its draft goes. This happens before leaving, so nothing is written after the close.
+    await closeDraft()
     // Turn off the discard prompt before leaving, so the close doesn't ask again.
     setLeaving(true)
     disablePrevention()
@@ -387,6 +439,15 @@ export function TestimonyForm({
           setMoving('momentum', false)
         }}
       >
+        {draftNow !== null ? (
+          <Callout
+            text={
+              initial === null
+                ? 'Draft. Your changes are kept on this device until you save.'
+                : 'Unsaved changes. Your changes are kept on this device until you save.'
+            }
+          />
+        ) : null}
         <View style={styles.section}>
           <AuthField
             label="Title (optional)"

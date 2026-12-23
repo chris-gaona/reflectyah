@@ -6,12 +6,16 @@ import {
 } from '../testimony-schema'
 import {
   createTestimony,
+  deleteTestimonyDraft,
   deleteUnsyncedTestimonies,
   getLastNewStorage,
   getTestimony,
   listTestimonies,
   listUnsyncedTestimonyIds,
+  loadTestimonyDraft,
+  NEW_DRAFT_KEY,
   removeTestimonyPhoto,
+  saveTestimonyDraft,
   setLastNewStorage,
   setTestimonyPhoto,
   setTestimonyStorage,
@@ -792,6 +796,155 @@ describe('testimony repository', () => {
         .run(`${USER}:last_new_storage`)
 
       expect(await getLastNewStorage(db, USER)).toBeNull()
+    })
+  })
+
+  describe('drafts', () => {
+    const NOW = '2026-12-22T10:00:00.000Z'
+    const draft = {
+      title: 'Half written',
+      body: 'Still typing',
+      occurredYear: 2026,
+      occurredMonth: 3,
+      storage: 'device_only' as const,
+    }
+
+    it('keeps a draft for a new testimony and returns it on the next load', async () => {
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: NEW_DRAFT_KEY,
+        baseUpdatedAt: null,
+        draft,
+        now: NOW,
+      })
+
+      expect(
+        await loadTestimonyDraft(db, {
+          userId: USER,
+          draftKey: NEW_DRAFT_KEY,
+          baseUpdatedAt: null,
+        }),
+      ).toEqual(draft)
+    })
+
+    it('overwrites the draft with the latest text', async () => {
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: NEW_DRAFT_KEY,
+        baseUpdatedAt: null,
+        draft,
+        now: NOW,
+      })
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: NEW_DRAFT_KEY,
+        baseUpdatedAt: null,
+        draft: { ...draft, body: 'Typed more' },
+        now: NOW,
+      })
+
+      const loaded = await loadTestimonyDraft(db, {
+        userId: USER,
+        draftKey: NEW_DRAFT_KEY,
+        baseUpdatedAt: null,
+      })
+
+      expect(loaded?.body).toBe('Typed more')
+    })
+
+    it('drops an edit draft when the testimony changed since the edit started', async () => {
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: 't1',
+        baseUpdatedAt: '2026-12-01T10:00:00.000Z',
+        draft,
+        now: NOW,
+      })
+
+      const loaded = await loadTestimonyDraft(db, {
+        userId: USER,
+        draftKey: 't1',
+        baseUpdatedAt: '2026-12-02T10:00:00.000Z',
+      })
+
+      expect(loaded).toBeNull()
+      expect(
+        await db.getAllAsync(
+          'SELECT * FROM testimony_drafts WHERE draft_key = ?',
+          ['t1'],
+        ),
+      ).toEqual([])
+    })
+
+    it('keeps drafts separate for each user', async () => {
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: NEW_DRAFT_KEY,
+        baseUpdatedAt: null,
+        draft,
+        now: NOW,
+      })
+
+      expect(
+        await loadTestimonyDraft(db, {
+          userId: 'user-2',
+          draftKey: NEW_DRAFT_KEY,
+          baseUpdatedAt: null,
+        }),
+      ).toBeNull()
+    })
+
+    it('marks a testimony with a current draft, and not one whose draft is stale', async () => {
+      await createTestimony(db, {
+        id: 't1',
+        userId: USER,
+        input: {
+          title: null,
+          body: 'Saved',
+          occurredYear: null,
+          occurredMonth: null,
+        },
+        storage: 'device_only',
+        now: NOW,
+      })
+      const saved = await getTestimony(db, USER, 't1')
+
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: 't1',
+        baseUpdatedAt: saved?.updatedAt ?? null,
+        draft: { ...draft, body: 'Edited' },
+        now: NOW,
+      })
+      expect((await listTestimonies(db, USER))[0]?.hasDraft).toBe(true)
+
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: 't1',
+        baseUpdatedAt: '1999-01-01T00:00:00.000Z',
+        draft: { ...draft, body: 'Edited' },
+        now: NOW,
+      })
+      expect((await listTestimonies(db, USER))[0]?.hasDraft).toBe(false)
+    })
+
+    it('deletes a draft', async () => {
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: NEW_DRAFT_KEY,
+        baseUpdatedAt: null,
+        draft,
+        now: NOW,
+      })
+      await deleteTestimonyDraft(db, { userId: USER, draftKey: NEW_DRAFT_KEY })
+
+      expect(
+        await loadTestimonyDraft(db, {
+          userId: USER,
+          draftKey: NEW_DRAFT_KEY,
+          baseUpdatedAt: null,
+        }),
+      ).toBeNull()
     })
   })
 })

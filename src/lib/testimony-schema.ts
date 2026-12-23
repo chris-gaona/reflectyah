@@ -97,6 +97,26 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       ALTER TABLE testimonies ADD COLUMN push_failures INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 7,
+    sql: `
+      -- Unsaved text from the testimony form, kept so a crash or interruption doesn't lose it. Never synced.
+      -- draft_key is 'new' for a new testimony, or the testimony id for an edit.
+      -- base_updated_at is the testimony's updated_at when the edit started (null for new). A changed row drops the draft.
+      CREATE TABLE testimony_drafts (
+        user_id TEXT NOT NULL,
+        draft_key TEXT NOT NULL,
+        base_updated_at TEXT,
+        title TEXT,
+        body TEXT NOT NULL,
+        occurred_year INTEGER,
+        occurred_month INTEGER,
+        storage TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, draft_key)
+      );
+    `,
+  },
 ]
 
 export const TESTIMONY_SCHEMA_VERSION =
