@@ -1,6 +1,7 @@
 import {
   matchWhenPreset,
   resolveWhenPreset,
+  storyLabel,
   suggestTitle,
   WHEN_PRESETS,
 } from '../testimony-form-helpers'
@@ -97,5 +98,26 @@ describe('suggestTitle', () => {
     expect(title?.length ?? 0).toBeLessThanOrEqual(49)
     expect(title?.startsWith('I had been praying for months')).toBe(true)
     expect(title).not.toMatch(/ …$/)
+  })
+})
+
+describe('storyLabel', () => {
+  it('says the story is not written yet when empty', () => {
+    expect(storyLabel('')).toBe('Your story, not written yet')
+    expect(storyLabel('   \n  ')).toBe('Your story, not written yet')
+  })
+
+  it('reads a short story in full, with whitespace collapsed', () => {
+    expect(storyLabel('I was there.\n\nIt rained.')).toBe(
+      'Your story: I was there. It rained.',
+    )
+  })
+
+  it('cuts a long story and adds an ellipsis', () => {
+    const label = storyLabel('a'.repeat(500))
+
+    expect(label.startsWith('Your story: ')).toBe(true)
+    expect(label.endsWith('…')).toBe(true)
+    expect(label.length).toBeLessThan(200)
   })
 })

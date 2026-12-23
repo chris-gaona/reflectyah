@@ -3,6 +3,9 @@ import { codePointLength } from './testimony-validation'
 // Longest title the form suggests. Shorter than the field limit, so a suggestion reads as a title.
 const SUGGESTED_TITLE_MAX = 48
 
+// How much of the story the field's spoken label reads before it stops.
+const STORY_LABEL_MAX = 160
+
 export type WhenPresetId =
   'this-month' | 'last-month' | 'last-year' | 'three-years-ago'
 
@@ -52,6 +55,23 @@ export function matchWhenPreset(
   })
 
   return match?.id ?? null
+}
+
+// The spoken name of the story field. It reads the start of the story, so a screen reader user hears what is written.
+export function storyLabel(body: string): string {
+  const collapsed = body.replace(/\s+/g, ' ').trim()
+
+  if (collapsed === '') {
+    return 'Your story, not written yet'
+  }
+
+  const chars = [...collapsed]
+
+  if (chars.length <= STORY_LABEL_MAX) {
+    return `Your story: ${collapsed}`
+  }
+
+  return `Your story: ${chars.slice(0, STORY_LABEL_MAX).join('').trimEnd()}…`
 }
 
 // Suggests a title from the first sentence or line of the story. Returns null when there is nothing to suggest.

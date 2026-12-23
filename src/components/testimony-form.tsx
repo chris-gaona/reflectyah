@@ -35,6 +35,7 @@ import { successHaptic } from '../lib/haptics'
 import {
   matchWhenPreset,
   resolveWhenPreset,
+  storyLabel,
   suggestTitle,
   WHEN_PRESETS,
 } from '../lib/testimony-form-helpers'
@@ -705,7 +706,7 @@ export function TestimonyForm({
             {/* Opens the story editor screen, where the text is typed. The preview shows the start of the story. */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Your story"
+              accessibilityLabel={storyLabel(values.body)}
               accessibilityHint="Opens the story editor"
               accessibilityState={{ disabled: busy }}
               disabled={busy}
@@ -783,6 +784,17 @@ export function TestimonyForm({
                 )
               })}
               <Chip
+                label="Not sure"
+                selected={
+                  !showPickers && values.month === null && values.year === null
+                }
+                disabled={busy}
+                onPress={() => {
+                  update({ month: null, year: null }, ['occurred'])
+                  setShowPickers(false)
+                }}
+              />
+              <Chip
                 label="Pick a month"
                 selected={showPickers}
                 disabled={busy}
@@ -834,7 +846,7 @@ export function TestimonyForm({
           ) : null}
         </View>
 
-        <SettingsGroup footer="Only on this device is never uploaded. Device backups can still keep a copy.">
+        <SettingsGroup footer="Stays on this device and is never uploaded. Device backups can still keep a copy.">
           <StorageOption
             label="Saved to my account"
             icon="cloud-done-outline"
@@ -872,6 +884,12 @@ export function TestimonyForm({
             style={[styles.error, { color: colors.dangerText }]}
           >
             {"We couldn't save your testimony. Try again."}
+          </Text>
+        ) : null}
+
+        {values.body.trim() === '' && !saved ? (
+          <Text style={[styles.hint, { color: colors.textMuted }]}>
+            Write your story to save.
           </Text>
         ) : null}
 
@@ -1089,6 +1107,11 @@ const styles = StyleSheet.create({
   },
   whenNote: {
     textAlign: 'left',
+  },
+  hint: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+    textAlign: 'center',
   },
   option: {
     minHeight: 52,
