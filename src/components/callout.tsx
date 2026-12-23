@@ -24,6 +24,7 @@ export function Callout({
   style,
 }: CalloutProps) {
   const colors = useThemeColors()
+  const textColor = colors.textMuted
 
   return (
     <View
@@ -36,11 +37,11 @@ export function Callout({
       <Ionicons
         name={icon}
         size={20}
-        color={colors.textMuted}
+        color={textColor}
         importantForAccessibility="no"
         accessibilityElementsHidden
       />
-      <Text style={[styles.text, { color: colors.textMuted }]}>{text}</Text>
+      <Text style={[styles.text, { color: textColor }]}>{text}</Text>
     </View>
   )
 }

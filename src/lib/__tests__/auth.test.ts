@@ -258,6 +258,16 @@ describe('auth', () => {
 
       await expect(signOut()).rejects.toBe(error)
     })
+
+    it('succeeds offline: the device is signed out even when the server revoke cannot be sent', async () => {
+      auth.getSession.mockResolvedValue(sessionFor(REAL_USER))
+      const offline = Object.assign(new Error('fetch failed'), {
+        name: 'AuthRetryableFetchError',
+      })
+      auth.signOut.mockResolvedValue({ error: offline })
+
+      await expect(signOut()).resolves.toBeUndefined()
+    })
   })
 
   describe('deleteAccount', () => {

@@ -1,6 +1,6 @@
 import Constants from 'expo-constants'
 import { router, Stack } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Ionicons } from '@expo/vector-icons'
 import {
   Alert,
@@ -15,8 +15,11 @@ import { useAppToast } from '../components/app-toast-provider'
 import { AvatarImage } from '../components/avatar-image'
 import { AvatarOptionsSheet } from '../components/avatar-options-sheet'
 import { SettingsGroup, SettingsRow } from '../components/settings-group'
+import { SignOutSheet, type UnsyncedChoice } from '../components/sign-out-sheet'
 import { useAuth } from '../hooks/use-auth'
+import { useIsOnline } from '../hooks/use-is-online'
 import { forgetAvatar, useAvatar, type AvatarState } from '../hooks/use-avatar'
+import { useTestimonyDb } from '../hooks/use-testimony-db'
 import { removeAvatar } from '../lib/avatar'
 import {
   chooseAvatarPhoto,
@@ -33,11 +36,20 @@ import {
   getCachedFullName,
   subscribeToFullNameChanges,
 } from '../lib/profile'
+import {
+  deleteUnsyncedTestimonies,
+  listUnsyncedTestimonyIds,
+} from '../lib/testimony-repository'
+import { syncTestimonies } from '../lib/testimony-sync'
+import { createSupabaseTestimonyRemote } from '../lib/testimony-sync-remote'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
 // Which action is running. Every row is disabled until it finishes, so only one runs at a time.
 type PendingAction = 'signOut' | 'signOutAll' | 'delete' | 'removePhoto'
+
+// Sign-out comes in two forms: this device only, or every device.
+type SignOutKind = 'device' | 'everywhere'
 
 // Photo size in dp. Large enough to be the screen's main element.
 const AVATAR_SIZE = 128
@@ -47,7 +59,6 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets()
   const { isReady, user, isAnonymous } = useAuth()
   const [pending, setPending] = useState<PendingAction>()
-  const [message, setMessage] = useState<string>()
   // Set while sign-out or delete runs. Keeps the signed-in view on screen until the redirect,
   // so the signed-out list never flashes before the screen leaves.
   const [leaving, setLeaving] = useState<{ email: string }>()
@@ -55,7 +66,14 @@ export default function AccountScreen() {
   // so the live avatar would show the placeholder and the circle would jump.
   const [leavingAvatar, setLeavingAvatar] = useState<AvatarState>()
   const [photoOptionsOpen, setPhotoOptionsOpen] = useState(false)
+  // Shown at sign-out when synced testimonies have changes the server doesn't have yet.
+  const [unsyncedPromptOpen, setUnsyncedPromptOpen] = useState(false)
+  const [unsyncedCount, setUnsyncedCount] = useState(0)
+  // Read when the user picks an option, so it can't be stale by then.
+  const signOutKind = useRef<SignOutKind>('device')
+  const { db } = useTestimonyDb()
   const showAppToast = useAppToast()
+  const isOnline = useIsOnline()
 
   const signedIn = isReady && user !== null && !isAnonymous
   const showSignedIn = signedIn || leaving !== undefined
@@ -124,14 +142,16 @@ export default function AccountScreen() {
     if (isBusy) {
       return
     }
-    setMessage(undefined)
     try {
       const photo = await pick()
       if (photo !== null) {
         router.push({ pathname: '/avatar-crop', params: { uri: photo.uri } })
       }
     } catch {
-      setMessage("We couldn't open the camera or photo library. Try again.")
+      showAppToast(
+        "We couldn't open the camera or photo library. Try again.",
+        'danger',
+      )
     }
   }
 
@@ -139,62 +159,132 @@ export default function AccountScreen() {
     if (isBusy || !signedIn || !user) {
       return
     }
-    setMessage(undefined)
     setPending('removePhoto')
     try {
       await removeAvatar(user.id)
       showAppToast('Profile photo removed.', 'neutral')
     } catch {
-      setMessage(
+      showAppToast(
         "We couldn't remove your photo. Check your connection and try again.",
+        'danger',
       )
     } finally {
       setPending(undefined)
     }
   }
 
-  async function handleSignOut() {
-    if (isBusy) {
+  // Starts sign-out. If synced testimonies have changes the server doesn't have yet, asks what to do first.
+  async function requestSignOut(kind: SignOutKind) {
+    if (isBusy || userId === null || db === null) {
+      if (db === null) {
+        showAppToast(
+          'Your testimonies are still loading. Try again in a moment.',
+          'danger',
+        )
+      }
       return
     }
-    setMessage(undefined)
-    setPending('signOut')
+    setPending(kind === 'device' ? 'signOut' : 'signOutAll')
+
+    let unsynced: string[]
+    try {
+      unsynced = await listUnsyncedTestimonyIds(db, userId)
+    } catch {
+      setPending(undefined)
+      showAppToast("We couldn't check your testimonies. Try again.", 'danger')
+      return
+    }
+
+    setPending(undefined)
+
+    if (unsynced.length === 0) {
+      await performSignOut(kind)
+      return
+    }
+
+    signOutKind.current = kind
+    setUnsyncedCount(unsynced.length)
+    setUnsyncedPromptOpen(true)
+  }
+
+  // Runs the choice from the unsynced-testimonies sheet, then signs out.
+  async function chooseUnsynced(choice: UnsyncedChoice) {
+    if (userId === null || db === null) {
+      return
+    }
+    const kind = signOutKind.current
+
+    if (choice === 'delete') {
+      try {
+        await deleteUnsyncedTestimonies(db, {
+          userId,
+          now: new Date().toISOString(),
+        })
+      } catch {
+        showAppToast(
+          "We couldn't delete those testimonies. Try again.",
+          'danger',
+        )
+        return
+      }
+      await performSignOut(kind)
+      return
+    }
+
+    if (choice === 'keep') {
+      await performSignOut(kind)
+      return
+    }
+
+    // Sync now: send the changes first. If any are still waiting, stay signed in so nothing is left behind.
+    setPending(kind === 'device' ? 'signOut' : 'signOutAll')
+    try {
+      await syncTestimonies(db, createSupabaseTestimonyRemote(userId), userId)
+      const left = await listUnsyncedTestimonyIds(db, userId)
+      if (left.length > 0) {
+        showAppToast(
+          "Some testimonies didn't sync, so you're still signed in. Check your connection and try again.",
+          'danger',
+        )
+        return
+      }
+    } catch {
+      showAppToast(
+        "Your testimonies couldn't sync, so you're still signed in. Check your connection and try again.",
+        'danger',
+      )
+      return
+    } finally {
+      setPending(undefined)
+    }
+
+    await performSignOut(kind)
+  }
+
+  async function performSignOut(kind: SignOutKind) {
+    setPending(kind === 'device' ? 'signOut' : 'signOutAll')
     beginLeaving(user?.email ?? 'Your account')
     try {
-      await signOut()
+      if (kind === 'device') {
+        await signOut()
+      } else {
+        await signOutEverywhere()
+      }
       if (user) {
         forgetAvatar(user.id)
         forgetFullName(user.id)
       }
-      showAppToast("You're signed out on this device.", 'neutral')
+      showAppToast(
+        kind === 'device'
+          ? "You're signed out on this device."
+          : 'You’re signed out on all devices.',
+        'neutral',
+      )
       // Back to the search landing screen, which works signed out (it uses an anonymous session).
       router.replace('/')
     } catch (error) {
       setLeaving(undefined)
-      setMessage(authErrorMessage(error))
-    } finally {
-      setPending(undefined)
-    }
-  }
-
-  async function handleSignOutEverywhere() {
-    if (isBusy) {
-      return
-    }
-    setMessage(undefined)
-    setPending('signOutAll')
-    beginLeaving(user?.email ?? 'Your account')
-    try {
-      await signOutEverywhere()
-      if (user) {
-        forgetAvatar(user.id)
-        forgetFullName(user.id)
-      }
-      showAppToast('You’re signed out on all devices.', 'neutral')
-      router.replace('/')
-    } catch (error) {
-      setLeaving(undefined)
-      setMessage(authErrorMessage(error))
+      showAppToast(authErrorMessage(error), 'danger')
     } finally {
       setPending(undefined)
     }
@@ -204,7 +294,6 @@ export default function AccountScreen() {
     if (isBusy) {
       return
     }
-    setMessage(undefined)
     setPending('delete')
     beginLeaving(user?.email ?? 'Your account')
     try {
@@ -217,8 +306,9 @@ export default function AccountScreen() {
       router.replace('/')
     } catch {
       setLeaving(undefined)
-      setMessage(
+      showAppToast(
         "We couldn't delete your account. Check your connection and try again.",
+        'danger',
       )
     } finally {
       setPending(undefined)
@@ -235,7 +325,7 @@ export default function AccountScreen() {
         {
           text: 'Sign out everywhere',
           style: 'destructive',
-          onPress: handleSignOutEverywhere,
+          onPress: () => void requestSignOut('everywhere'),
         },
       ],
     )
@@ -366,23 +456,31 @@ export default function AccountScreen() {
 
             <SettingsGroup
               title="Sessions"
-              footer="Sign out only affects this device. Sign out everywhere also signs you out on your other devices."
+              footer={
+                isOnline
+                  ? 'Sign out only affects this device. Sign out everywhere also signs you out on your other devices.'
+                  : 'Sign out only affects this device. Sign out everywhere needs an internet connection.'
+              }
             >
               <SettingsRow
                 title="Sign out"
                 icon="log-out-outline"
                 busy={pending === 'signOut'}
                 disabled={isBusy}
-                onPress={handleSignOut}
+                onPress={() => void requestSignOut('device')}
                 accessibilityHint="Signs you out on this device only"
               />
               <SettingsRow
                 title="Sign out everywhere"
                 icon="globe-outline"
                 busy={pending === 'signOutAll'}
-                disabled={isBusy}
+                disabled={isBusy || !isOnline}
                 onPress={confirmSignOutEverywhere}
-                accessibilityHint="Signs you out on every device after you confirm"
+                accessibilityHint={
+                  isOnline
+                    ? 'Signs you out on every device after you confirm'
+                    : 'Needs an internet connection'
+                }
               />
             </SettingsGroup>
 
@@ -453,16 +551,6 @@ export default function AccountScreen() {
             />
           </SettingsGroup>
         ) : null}
-
-        {message !== undefined ? (
-          <Text
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-            style={[styles.message, { color: colors.dangerText }]}
-          >
-            {message}
-          </Text>
-        ) : null}
       </ScrollView>
       <AvatarOptionsSheet
         visible={photoOptionsOpen}
@@ -471,6 +559,12 @@ export default function AccountScreen() {
         onTakePhoto={() => void openCropper(takeAvatarPhoto)}
         onChoosePhoto={() => void openCropper(chooseAvatarPhoto)}
         onRemovePhoto={confirmRemovePhoto}
+      />
+      <SignOutSheet
+        visible={unsyncedPromptOpen}
+        count={unsyncedCount}
+        onClose={() => setUnsyncedPromptOpen(false)}
+        onChoose={choice => void chooseUnsynced(choice)}
       />
     </>
   )
@@ -518,10 +612,5 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.body,
     fontSize: 16,
     textAlign: 'center',
-  },
-  message: {
-    fontFamily: fontFamily.body,
-    fontSize: 16,
-    lineHeight: 22,
   },
 })

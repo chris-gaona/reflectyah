@@ -207,6 +207,48 @@ export async function softDeleteTestimony(
   return result.changes > 0
 }
 
+// Synced testimonies with changes the server doesn't have yet: new or edited, or with a photo
+// still waiting to upload. Pending deletes are left out, since the user already chose to delete them.
+export async function listUnsyncedTestimonyIds(
+  db: TestimonyDb,
+  userId: string,
+): Promise<string[]> {
+  const rows = await db.getAllAsync<{ id: string }>(
+    `SELECT t.id FROM testimonies t
+      WHERE t.user_id = ? AND t.storage = 'synced' AND t.deleted_at IS NULL
+        AND (t.dirty = 1 OR EXISTS (
+          SELECT 1 FROM testimony_media m WHERE m.testimony_id = t.id AND m.dirty = 1
+        ))`,
+    [userId],
+  )
+
+  return rows.map(row => row.id)
+}
+
+// Soft-deletes every unsynced testimony. The sync engine removes the server copies on the next sync,
+// so they're removed once the user signs in again. Returns how many were deleted.
+export async function deleteUnsyncedTestimonies(
+  db: TestimonyDb,
+  params: { userId: string; now: string },
+): Promise<number> {
+  const ids = await listUnsyncedTestimonyIds(db, params.userId)
+  let deleted = 0
+
+  for (const id of ids) {
+    if (
+      await softDeleteTestimony(db, {
+        id,
+        userId: params.userId,
+        now: params.now,
+      })
+    ) {
+      deleted += 1
+    }
+  }
+
+  return deleted
+}
+
 // Switches between 'synced' and 'device_only'. Moving to device_only marks the server copy for removal.
 // Moving back to synced clears that mark, and the next sync uploads the testimony and its photo.
 // server_updated_at is cleared too: the sync engine then treats the row as new to the server, so

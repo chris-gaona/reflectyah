@@ -6,9 +6,11 @@ import {
 } from '../testimony-schema'
 import {
   createTestimony,
+  deleteUnsyncedTestimonies,
   getLastNewStorage,
   getTestimony,
   listTestimonies,
+  listUnsyncedTestimonyIds,
   removeTestimonyPhoto,
   setLastNewStorage,
   setTestimonyPhoto,
@@ -369,6 +371,118 @@ describe('testimony repository', () => {
       expect(
         await softDeleteTestimony(db, { id: 'a', userId: USER, now: T3 }),
       ).toBe(false)
+    })
+  })
+
+  describe('unsynced testimonies', () => {
+    const photo = {
+      mediaId: 'm1',
+      localUri: 'file:///docs/testimony-media/m1.jpg',
+      width: 10,
+      height: 10,
+      blurhash: null,
+    }
+
+    beforeEach(async () => {
+      // New, not yet uploaded.
+      await createTestimony(db, {
+        id: 'new',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      // Synced, then edited.
+      await createTestimony(db, {
+        id: 'edited',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await db.runAsync('UPDATE testimonies SET dirty = 0 WHERE id = ?', [
+        'edited',
+      ])
+      await updateTestimony(db, {
+        id: 'edited',
+        userId: USER,
+        input,
+        now: T2,
+      })
+      // Synced and clean, but its photo is still waiting to upload.
+      await createTestimony(db, {
+        id: 'photo-waiting',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+        photo,
+      })
+      await db.runAsync('UPDATE testimonies SET dirty = 0 WHERE id = ?', [
+        'photo-waiting',
+      ])
+      // Clean: already on the server.
+      await createTestimony(db, {
+        id: 'clean',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await db.runAsync('UPDATE testimonies SET dirty = 0 WHERE id = ?', [
+        'clean',
+      ])
+      // Device-only: never sent to the server.
+      await createTestimony(db, {
+        id: 'private',
+        userId: USER,
+        input,
+        storage: 'device_only',
+        now: T1,
+      })
+      // Pending delete: already chosen, so it isn't offered again.
+      await createTestimony(db, {
+        id: 'deleting',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await softDeleteTestimony(db, { id: 'deleting', userId: USER, now: T2 })
+      // Another user's unsynced testimony.
+      await createTestimony(db, {
+        id: 'theirs',
+        userId: OTHER_USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+    })
+
+    it('lists synced testimonies with changes the server does not have', async () => {
+      const ids = await listUnsyncedTestimonyIds(db, USER)
+
+      expect(ids.sort()).toEqual(['edited', 'new', 'photo-waiting'])
+    })
+
+    it('deleteUnsyncedTestimonies deletes only those, and leaves the rest alone', async () => {
+      const count = await deleteUnsyncedTestimonies(db, {
+        userId: USER,
+        now: T3,
+      })
+
+      expect(count).toBe(3)
+      expect(await listUnsyncedTestimonyIds(db, USER)).toEqual([])
+      expect((await getTestimony(db, USER, 'clean'))?.storage).toBe('synced')
+      expect((await getTestimony(db, USER, 'private'))?.storage).toBe(
+        'device_only',
+      )
+      expect(
+        await db.getFirstAsync<{ deleted_at: string | null }>(
+          'SELECT deleted_at FROM testimonies WHERE id = ?',
+          ['theirs'],
+        ),
+      ).toEqual({ deleted_at: null })
     })
   })
 

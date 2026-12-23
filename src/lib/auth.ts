@@ -136,7 +136,9 @@ export async function signOut() {
   }
 
   const { error } = await supabase.auth.signOut({ scope: 'local' })
-  if (error) {
+  // Supabase clears this device's session before it asks the server to revoke the token. When the
+  // server can't be reached, the device is still signed out, so that failure is not reported.
+  if (error && error.name !== 'AuthRetryableFetchError') {
     throw error
   }
 }
