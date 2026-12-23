@@ -120,25 +120,30 @@ function StoryEditor({ binding }: StoryEditorProps) {
         options={{
           title: 'Your story',
           headerBackTitle: 'Back',
-          headerRight: () => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Done"
-              accessibilityHint="Returns to the testimony form"
-              onPress={() => {
-                router.back()
-              }}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              style={({ pressed }) => [
-                styles.done,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <Text style={[styles.doneLabel, { color: colors.text }]}>
-                Done
-              </Text>
-            </Pressable>
-          ),
+          // iOS has no back arrow here, so Done sits on the left where the back control would be.
+          // Android keeps its back arrow on the left and needs no extra button.
+          headerLeft:
+            Platform.OS === 'ios'
+              ? () => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Done"
+                    accessibilityHint="Returns to the testimony form"
+                    onPress={() => {
+                      router.back()
+                    }}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    style={({ pressed }) => [
+                      styles.done,
+                      { opacity: pressed ? 0.6 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.doneLabel, { color: colors.text }]}>
+                      Done
+                    </Text>
+                  </Pressable>
+                )
+              : undefined,
         }}
       />
       <KeyboardAwareScrollView
