@@ -2,14 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { router, usePreventRemove } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import {
   KeyboardAwareScrollView,
   KeyboardToolbar,
@@ -31,6 +24,7 @@ import type {
   TestimonyStorage,
 } from '../lib/testimony-types'
 import { useTestimonyDraft } from '../hooks/use-testimony-draft'
+import { bindStoryEditor } from '../lib/testimony-story-editor'
 import {
   chooseLibraryPhoto,
   takeTestimonyPhoto,
@@ -226,20 +220,31 @@ export function TestimonyForm({
     }
   }, [])
 
-  // A tap that ends a scroll can focus the story and open the keyboard. The story is locked while the page moves.
-  const dragging = useRef(false)
-  const momentum = useRef(false)
-  const [pageMoving, setPageMoving] = useState(false)
+  // The story editor reads and writes the form's text through this binding while the form is open.
+  const valuesRef = useRef(values)
 
-  function setMoving(kind: 'drag' | 'momentum', active: boolean) {
-    if (kind === 'drag') {
-      dragging.current = active
-    } else {
-      momentum.current = active
-    }
+  useEffect(() => {
+    valuesRef.current = values
+  }, [values])
 
-    setPageMoving(dragging.current || momentum.current)
-  }
+  useEffect(() => {
+    return bindStoryEditor({
+      read: () => valuesRef.current.body,
+      write: body => {
+        setValues(current => ({ ...current, body }))
+        setSaveFailed(false)
+        setErrors(current => {
+          if (current.body === undefined) {
+            return current
+          }
+
+          const next = { ...current }
+          delete next.body
+          return next
+        })
+      },
+    })
+  }, [])
 
   const isDirty = (Object.keys(values) as (keyof FormValues)[]).some(
     key => values[key] !== baseline[key],
@@ -426,18 +431,6 @@ export function TestimonyForm({
         style={styles.scroll}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        onScrollBeginDrag={() => {
-          setMoving('drag', true)
-        }}
-        onScrollEndDrag={() => {
-          setMoving('drag', false)
-        }}
-        onMomentumScrollBegin={() => {
-          setMoving('momentum', true)
-        }}
-        onMomentumScrollEnd={() => {
-          setMoving('momentum', false)
-        }}
       >
         {draftNow !== null ? (
           <Callout
@@ -465,31 +458,42 @@ export function TestimonyForm({
             <Text style={[styles.label, { color: colors.text }]}>
               Your story
             </Text>
-            <TextInput
+            {/* Opens the story editor screen, where the text is typed. The preview shows the start of the story. */}
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Your story"
-              value={values.body}
-              onChangeText={text => {
-                update({ body: text }, ['body'])
+              accessibilityHint="Opens the story editor"
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
+              onPress={() => {
+                router.push('/testimony-story')
               }}
-              multiline
-              editable={!pageMoving}
-              // The field grows with its text and the form scrolls it. An inner scroll here fights the page scroll and can open the keyboard.
-              scrollEnabled={false}
-              textAlignVertical="top"
-              placeholder="Tell what happened and what it meant to you"
-              placeholderTextColor={colors.textMuted}
-              style={[
+              style={({ pressed }) => [
                 styles.bodyInput,
                 {
-                  color: colors.text,
                   backgroundColor: colors.surface,
                   borderColor:
                     errors.body !== undefined
                       ? colors.dangerText
                       : colors.border,
+                  opacity: pressed ? 0.6 : 1,
                 },
               ]}
-            />
+            >
+              <Text
+                numberOfLines={6}
+                style={[
+                  styles.bodyPreview,
+                  {
+                    color: values.body === '' ? colors.textMuted : colors.text,
+                  },
+                ]}
+              >
+                {values.body === ''
+                  ? 'Tell what happened and what it meant to you'
+                  : values.body}
+              </Text>
+            </Pressable>
             {errors.body !== undefined ? (
               <Text
                 accessibilityRole="alert"
@@ -653,7 +657,7 @@ export function TestimonyForm({
           accessibilityHint="Saves this testimony"
         />
       </View>
-      {/* Done bar above the keyboard. The story field is multiline, so it has no return key that closes the keyboard. */}
+      {/* Done bar above the keyboard for the title, which has no key that closes it. */}
       <KeyboardToolbar>
         <KeyboardToolbar.Done text="Done" />
       </KeyboardToolbar>
@@ -757,6 +761,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
+  },
+  bodyPreview: {
     fontFamily: fontFamily.body,
     fontSize: 16,
     lineHeight: 22,
