@@ -130,6 +130,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - ExpoSpeech (58.0.4):
+    - ExpoModulesCore
   - ExpoSpeechRecognition (58.2.0):
     - ExpoModulesCore
   - ExpoSQLite (58.0.19):
@@ -2341,6 +2343,7 @@ DEPENDENCIES:
   - ExpoNetwork (from `../node_modules/expo-network/ios`)
   - ExpoRouter (from `../node_modules/expo-router/ios`)
   - ExpoScreenOrientation (from `../node_modules/expo-screen-orientation/ios`)
+  - ExpoSpeech (from `../node_modules/expo-speech/ios`)
   - ExpoSpeechRecognition (from `../node_modules/expo-speech-recognition/ios`)
   - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
   - ExpoStatusBar (from `../node_modules/expo-status-bar/ios`)
@@ -2503,6 +2506,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-router/ios"
   ExpoScreenOrientation:
     :path: "../node_modules/expo-screen-orientation/ios"
+  ExpoSpeech:
+    :path: "../node_modules/expo-speech/ios"
   ExpoSpeechRecognition:
     :path: "../node_modules/expo-speech-recognition/ios"
   ExpoSQLite:
@@ -2732,6 +2737,7 @@ SPEC CHECKSUMS:
   ExpoNetwork: cfb7231304e44a4962719a17cc1fbc1f6bf31b56
   ExpoRouter: 6aaeaab058f537cb916c80b646c88abec9484bb0
   ExpoScreenOrientation: 35a570ce183c24c5253ebd6c3f06bc1c939344ec
+  ExpoSpeech: 4710dc3bb82beac8886f926d15f8e6892ff69b33
   ExpoSpeechRecognition: fe5034b710eaeec7f856b1b59257b70b3ecf73e3
   ExpoSQLite: ab8bf5403a510847899328c1447da8338a14f838
   ExpoStatusBar: 2c483956629695fe37c84629ba590c7e5025a8b0
