@@ -14,10 +14,13 @@ import {
   createTestimony,
   getLastNewStorage,
   getTestimony,
+  removeTestimonyPhoto,
   setLastNewStorage,
+  setTestimonyPhoto,
   setTestimonyStorage,
   updateTestimony,
 } from '../lib/testimony-repository'
+import type { PhotoChange } from '../lib/testimony-photo'
 import type {
   Testimony,
   TestimonyDb,
@@ -205,7 +208,11 @@ function TestimonyFormContent({
   initial,
   defaultStorage,
 }: TestimonyFormContentProps) {
-  async function save(input: TestimonyInput, storage: TestimonyStorage) {
+  async function save(
+    input: TestimonyInput,
+    storage: TestimonyStorage,
+    photo: PhotoChange,
+  ) {
     const now = new Date().toISOString()
 
     if (id === undefined) {
@@ -215,6 +222,15 @@ function TestimonyFormContent({
         input,
         storage,
         now,
+        photo:
+          photo.kind === 'set'
+            ? {
+                mediaId: photo.mediaId,
+                localUri: photo.localUri,
+                width: photo.width,
+                height: photo.height,
+              }
+            : undefined,
       })
 
       // Remembering the choice is a convenience. If it fails, the testimony is still saved.
@@ -232,6 +248,20 @@ function TestimonyFormContent({
 
       if (initial !== null && initial.storage !== storage) {
         await setTestimonyStorage(db, { id, userId, storage, now })
+      }
+
+      if (photo.kind === 'set') {
+        await setTestimonyPhoto(db, {
+          testimonyId: id,
+          userId,
+          mediaId: photo.mediaId,
+          localUri: photo.localUri,
+          width: photo.width,
+          height: photo.height,
+          now,
+        })
+      } else if (photo.kind === 'removed') {
+        await removeTestimonyPhoto(db, { testimonyId: id, userId, now })
       }
     }
 

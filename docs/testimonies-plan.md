@@ -32,7 +32,7 @@ Checked against the current Expo SDK 58 docs and Supabase docs. Items marked **s
 - Picker: `launchImageLibraryAsync` and `launchCameraAsync`, with `mediaTypes: 'images'`. Don't use the deprecated `MediaTypeOptions`. Set `exif: false` and `quality` on the picker.
 - Bare workflow: add `NSPhotoLibraryUsageDescription` and `NSCameraUsageDescription` to `Info.plist` by hand. Android adds its camera and storage permissions automatically. The config plugin is not used.
 - Manipulator: `ImageManipulator.manipulate(source)` returns a context. Chain `resize`, then `renderAsync()`, then `saveAsync({ format: SaveFormat.JPEG, compress })`. The old `manipulateAsync` is deprecated.
-- The docs don't say whether output strips EXIF/GPS, or whether HEIC input is supported. **Spike:** convert an iPhone HEIC photo, then check the output file for GPS data.
+- **Spike result (2026-12-22):** re-encoding to JPEG with `saveAsync` removes GPS on both platforms. iPhone HEIC input (picker reports GPS keys) gave a JPEG with no GPS pointer and no "GPS" text. Android JPEG input (GPS keys present) gave the same result. The output keeps the EXIF block (camera and capture metadata), and Android's output also has XMP with no "GPS" text. The picker's `exif: false` is not what strips location; the re-encode is.
 
 **Share page (EAS Hosting)**
 

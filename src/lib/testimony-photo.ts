@@ -1,0 +1,110 @@
+import { Directory, File, FileMode, Paths } from 'expo-file-system'
+import * as ImageManipulator from 'expo-image-manipulator'
+import * as ImagePicker from 'expo-image-picker'
+import * as Crypto from 'expo-crypto'
+
+import { stripJpegMetadata } from './jpeg-metadata'
+
+// Testimony photos: one per testimony, JPEG, under 2 MB, with location and other metadata removed.
+// The prepared file lives in the app's document directory, so it survives the picker's temporary files.
+
+export const TESTIMONY_PHOTO_MAX_BYTES = 2 * 1024 * 1024
+const MAX_SIDE = 2048
+// Tried in order until the file fits. Each step makes the file smaller.
+const QUALITY_STEPS = [0.8, 0.6, 0.45]
+
+export class PhotoTooLargeError extends Error {
+  constructor() {
+    super('Photo is still too large after compressing')
+    this.name = 'PhotoTooLargeError'
+  }
+}
+
+// A photo the user has chosen and that is ready to save. The file is written but not yet attached.
+export type PreparedPhoto = {
+  mediaId: string
+  localUri: string
+  width: number
+  height: number
+}
+
+// What a save does to the testimony's photo. 'unchanged' leaves it alone.
+export type PhotoChange =
+  | { kind: 'unchanged' }
+  | { kind: 'removed' }
+  | {
+      kind: 'set'
+      mediaId: string
+      localUri: string
+      width: number | null
+      height: number | null
+    }
+
+// Opens the library and returns the chosen image's URI, or null if the user cancels.
+export async function chooseLibraryPhoto(): Promise<string | null> {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsEditing: false,
+    quality: 1,
+    exif: false,
+  })
+
+  return result.canceled ? null : result.assets[0].uri
+}
+
+// Shrinks, re-encodes as JPEG, strips metadata, and writes the file. Throws PhotoTooLargeError if no step fits.
+export async function preparePhoto(sourceUri: string): Promise<PreparedPhoto> {
+  for (const compress of QUALITY_STEPS) {
+    const ref = await ImageManipulator.ImageManipulator.manipulate(sourceUri, {
+      maxWidth: MAX_SIDE,
+      maxHeight: MAX_SIDE,
+    }).renderAsync()
+
+    // Re-encoding is what removes location data. The picker's exif option is off, so it adds nothing back.
+    const saved = await ref.saveAsync({
+      format: ImageManipulator.SaveFormat.JPEG,
+      compress,
+    })
+
+    const bytes = stripJpegMetadata(
+      new Uint8Array(await new File(saved.uri).arrayBuffer()),
+    )
+
+    if (bytes.byteLength <= TESTIMONY_PHOTO_MAX_BYTES) {
+      const mediaId = Crypto.randomUUID()
+      const directory = new Directory(Paths.document, 'testimony-media')
+      directory.create({ intermediates: true, idempotent: true })
+
+      const file = new File(directory, `${mediaId}.jpg`)
+      file.create({ overwrite: true })
+
+      const handle = file.open(FileMode.WriteOnly)
+      try {
+        await handle.writeBytes(bytes)
+      } finally {
+        handle.close()
+      }
+
+      return {
+        mediaId,
+        localUri: file.uri,
+        width: saved.width,
+        height: saved.height,
+      }
+    }
+  }
+
+  throw new PhotoTooLargeError()
+}
+
+// Deletes a prepared file that was never saved to a testimony. Missing files are ignored.
+export function discardPreparedPhoto(localUri: string): void {
+  try {
+    const file = new File(localUri)
+    if (file.exists) {
+      file.delete()
+    }
+  } catch {
+    // A leftover file in the document directory is harmless. Don't fail the screen over it.
+  }
+}

@@ -539,6 +539,33 @@ describe('testimony repository', () => {
     })
   })
 
+  describe('createTestimony with a photo', () => {
+    it('saves the photo row with the testimony', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+        photo: {
+          mediaId: 'm1',
+          localUri: 'file:///documents/m1.jpg',
+          width: 1600,
+          height: 900,
+        },
+      })
+
+      const saved = await getTestimony(db, USER, 'a')
+      expect(saved?.photo).toEqual({
+        id: 'm1',
+        localUri: 'file:///documents/m1.jpg',
+        storagePath: null,
+        width: 1600,
+        height: 900,
+      })
+    })
+  })
+
   describe('last new storage', () => {
     it('is null before anything is saved', async () => {
       expect(await getLastNewStorage(db, USER)).toBeNull()

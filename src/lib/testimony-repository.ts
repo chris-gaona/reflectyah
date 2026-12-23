@@ -93,6 +93,15 @@ export type CreateTestimonyParams = {
   input: TestimonyInput
   storage: TestimonyStorage
   now: string
+  // Saved in the same transaction as the testimony, so a failure never leaves a testimony without its photo.
+  photo?: PreparedPhotoRow
+}
+
+export type PreparedPhotoRow = {
+  mediaId: string
+  localUri: string
+  width: number | null
+  height: number | null
 }
 
 // Expects normalized input (see normalizeTestimonyInput). Throws TestimonyValidationError if invalid.
@@ -102,23 +111,39 @@ export async function createTestimony(
 ): Promise<void> {
   assertValid(params.input)
 
-  await db.runAsync(
-    `INSERT INTO testimonies
-       (id, user_id, title, body, occurred_year, occurred_month, storage,
-        created_at, updated_at, deleted_at, server_updated_at, server_remove_pending, dirty)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 1)`,
-    [
-      params.id,
-      params.userId,
-      params.input.title,
-      params.input.body,
-      params.input.occurredYear,
-      params.input.occurredMonth,
-      params.storage,
-      params.now,
-      params.now,
-    ],
-  )
+  await db.withExclusiveTransactionAsync(async txn => {
+    await txn.runAsync(
+      `INSERT INTO testimonies
+         (id, user_id, title, body, occurred_year, occurred_month, storage,
+          created_at, updated_at, deleted_at, server_updated_at, server_remove_pending, dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 1)`,
+      [
+        params.id,
+        params.userId,
+        params.input.title,
+        params.input.body,
+        params.input.occurredYear,
+        params.input.occurredMonth,
+        params.storage,
+        params.now,
+        params.now,
+      ],
+    )
+
+    if (params.photo !== undefined) {
+      await txn.runAsync(
+        `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, dirty)
+         VALUES (?, ?, 0, ?, NULL, ?, ?, 1)`,
+        [
+          params.photo.mediaId,
+          params.id,
+          params.photo.localUri,
+          params.photo.width,
+          params.photo.height,
+        ],
+      )
+    }
+  })
 }
 
 export type UpdateTestimonyParams = {

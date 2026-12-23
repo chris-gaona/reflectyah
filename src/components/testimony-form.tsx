@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons'
+import * as Sentry from '@sentry/react-native'
+import { Image } from 'expo-image'
 import { router, usePreventRemove } from 'expo-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Pressable,
@@ -27,6 +29,13 @@ import type {
   TestimonyInput,
   TestimonyStorage,
 } from '../lib/testimony-types'
+import {
+  chooseLibraryPhoto,
+  discardPreparedPhoto,
+  PhotoTooLargeError,
+  preparePhoto,
+  type PhotoChange,
+} from '../lib/testimony-photo'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MONTH_NAMES, occurredYearOptions } from '../lib/testimony-format'
 import { fontFamily } from '../theme/typography'
@@ -34,7 +43,7 @@ import { useThemeColors } from '../theme/use-theme-colors'
 import { AuthButton, AuthField } from './auth-form'
 import { OptionPicker, type PickerOption } from './option-picker'
 
-import { SettingsGroup } from './settings-group'
+import { SettingsGroup, SettingsRow } from './settings-group'
 
 // Show the character count once the story is within this many characters of the limit.
 const COUNT_WARNING_WITHIN = 500
@@ -50,8 +59,21 @@ type TestimonyFormProps = {
   initial: Testimony | null
   // The storage choice for a new testimony. Edits start from the saved choice.
   defaultStorage: TestimonyStorage
-  // Persists the testimony. Throws if the save fails. The form closes itself after a successful save.
-  onSave: (input: TestimonyInput, storage: TestimonyStorage) => Promise<void>
+  // Persists the testimony and its photo change. Throws if the save fails. The form closes itself after a successful save.
+  onSave: (
+    input: TestimonyInput,
+    storage: TestimonyStorage,
+    photo: PhotoChange,
+  ) => Promise<void>
+}
+
+// The photo the form shows. Staged photos are prepared files that no testimony points to yet.
+type StagedPhoto = {
+  mediaId: string
+  localUri: string
+  width: number | null
+  height: number | null
+  staged: boolean
 }
 
 type FormValues = {
@@ -61,6 +83,7 @@ type FormValues = {
   month: number | null
   year: number | null
   storage: TestimonyStorage
+  photo: StagedPhoto | null
 }
 
 // A new testimony starts at the current month and year. An edit keeps what was saved, even if that is not set.
@@ -76,6 +99,38 @@ function valuesFrom(
     month: initial === null ? now.getMonth() + 1 : initial.occurredMonth,
     year: initial === null ? now.getFullYear() : initial.occurredYear,
     storage: initial?.storage ?? defaultStorage,
+    photo:
+      initial?.photo == null
+        ? null
+        : {
+            mediaId: initial.photo.id,
+            localUri: initial.photo.localUri,
+            width: initial.photo.width,
+            height: initial.photo.height,
+            staged: false,
+          },
+  }
+}
+
+// Compares by identity: the baseline photo object is kept until the user changes the photo.
+function photoChangeFrom(
+  baseline: StagedPhoto | null,
+  current: StagedPhoto | null,
+): PhotoChange {
+  if (current === baseline) {
+    return { kind: 'unchanged' }
+  }
+
+  if (current === null) {
+    return { kind: 'removed' }
+  }
+
+  return {
+    kind: 'set',
+    mediaId: current.mediaId,
+    localUri: current.localUri,
+    width: current.width,
+    height: current.height,
   }
 }
 
@@ -107,6 +162,25 @@ export function TestimonyForm({
   const [saveFailed, setSaveFailed] = useState(false)
   // Set when the user confirms a discard, so the screen can close without asking again.
   const [leaving, setLeaving] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
+
+  // A staged photo that is never saved is deleted when the form closes. A saved one is kept.
+  const photoRef = useRef<StagedPhoto | null>(values.photo)
+  const savedRef = useRef(false)
+
+  useEffect(() => {
+    photoRef.current = values.photo
+  }, [values.photo])
+
+  useEffect(() => {
+    return () => {
+      const staged = photoRef.current
+
+      if (!savedRef.current && staged !== null && staged.staged) {
+        discardPreparedPhoto(staged.localUri)
+      }
+    }
+  }, [])
 
   // A tap that ends a scroll can focus the story and open the keyboard. The story is locked while the page moves.
   const dragging = useRef(false)
@@ -149,7 +223,7 @@ export function TestimonyForm({
   )
 
   const bodyLength = codePointLength(values.body)
-  const canSave = !busy && values.body.trim() !== ''
+  const canSave = !busy && !photoBusy && values.body.trim() !== ''
 
   function update(
     patch: Partial<FormValues>,
@@ -174,17 +248,77 @@ export function TestimonyForm({
     setSaveFailed(false)
 
     try {
-      await onSave(input, values.storage)
+      await onSave(
+        input,
+        values.storage,
+        photoChangeFrom(baseline.photo, values.photo),
+      )
     } catch {
       setSaveFailed(true)
       setBusy(false)
       return
     }
 
+    savedRef.current = true
     // Turn off the discard prompt before leaving, so the close doesn't ask again.
     setLeaving(true)
     disablePrevention()
     router.back()
+  }
+
+  // Lets the user pick a library photo and prepares it. A replaced staged photo is deleted right away.
+  async function choosePhoto() {
+    setPhotoBusy(true)
+
+    try {
+      const uri = await chooseLibraryPhoto()
+
+      if (uri === null) {
+        return
+      }
+
+      const prepared = await preparePhoto(uri)
+      const previous = values.photo
+
+      if (previous !== null && previous.staged) {
+        discardPreparedPhoto(previous.localUri)
+      }
+
+      update(
+        {
+          photo: {
+            mediaId: prepared.mediaId,
+            localUri: prepared.localUri,
+            width: prepared.width,
+            height: prepared.height,
+            staged: true,
+          },
+        },
+        [],
+      )
+    } catch (error) {
+      if (error instanceof PhotoTooLargeError) {
+        Alert.alert(
+          'Photo too large',
+          'That photo is still too large after shrinking. Try a different one.',
+        )
+      } else {
+        Sentry.captureException(error, { tags: { feature: 'testimony-photo' } })
+        Alert.alert('Photo not added', "We couldn't add that photo. Try again.")
+      }
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  function removePhoto() {
+    const current = values.photo
+
+    if (current !== null && current.staged) {
+      discardPreparedPhoto(current.localUri)
+    }
+
+    update({ photo: null }, [])
   }
 
   function submit() {
@@ -223,14 +357,10 @@ export function TestimonyForm({
   }
 
   return (
-    <>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <KeyboardAwareScrollView
-        style={[styles.screen, { backgroundColor: colors.background }]}
-        // Pads past the Android navigation bar so Save isn't pinned against it.
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: 24 + insets.bottom },
-        ]}
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
           setMoving('drag', true)
@@ -333,6 +463,59 @@ export function TestimonyForm({
               {errors.occurred}
             </Text>
           ) : null}
+
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: colors.text }]}>
+              Photo (optional)
+            </Text>
+            <SettingsGroup footer="One photo per testimony. Location data is removed when the photo is saved.">
+              {values.photo !== null ? (
+                <View style={styles.previewWrap}>
+                  <Image
+                    accessibilityRole="image"
+                    accessibilityLabel="Photo for this testimony"
+                    source={{ uri: values.photo.localUri }}
+                    contentFit="contain"
+                    style={[
+                      styles.photo,
+                      {
+                        aspectRatio:
+                          values.photo.width !== null &&
+                          values.photo.height !== null
+                            ? values.photo.width / values.photo.height
+                            : 4 / 3,
+                        backgroundColor: colors.background,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : null}
+              <SettingsRow
+                title={values.photo === null ? 'Add a photo' : 'Replace photo'}
+                icon={
+                  values.photo === null
+                    ? 'image-outline'
+                    : 'swap-horizontal-outline'
+                }
+                onPress={() => {
+                  void choosePhoto()
+                }}
+                disabled={busy}
+                busy={photoBusy}
+                accessibilityHint="Chooses a photo from your library"
+              />
+              {values.photo !== null ? (
+                <SettingsRow
+                  title="Remove photo"
+                  icon="trash-outline"
+                  destructive
+                  onPress={removePhoto}
+                  disabled={busy || photoBusy}
+                  accessibilityHint="Removes the photo from this testimony when you save"
+                />
+              ) : null}
+            </SettingsGroup>
+          </View>
         </View>
 
         <SettingsGroup footer="Only on this device is never uploaded. Device backups can still keep a copy.">
@@ -353,7 +536,19 @@ export function TestimonyForm({
             }}
           />
         </SettingsGroup>
-
+      </KeyboardAwareScrollView>
+      {/* Save stays pinned at the bottom, outside the scroll, so it shows however long the form is. */}
+      <View
+        style={[
+          styles.footer,
+          {
+            backgroundColor: colors.background,
+            borderTopColor: colors.border,
+            // Pads past the Android navigation bar so Save isn't pinned against it.
+            paddingBottom: 12 + insets.bottom,
+          },
+        ]}
+      >
         {saveFailed ? (
           <Text
             accessibilityRole="alert"
@@ -371,12 +566,12 @@ export function TestimonyForm({
           busy={busy}
           accessibilityHint="Saves this testimony"
         />
-      </KeyboardAwareScrollView>
+      </View>
       {/* Done bar above the keyboard. The story field is multiline, so it has no return key that closes the keyboard. */}
       <KeyboardToolbar>
         <KeyboardToolbar.Done text="Done" />
       </KeyboardToolbar>
-    </>
+    </View>
   )
 }
 
@@ -439,9 +634,18 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
+  scroll: {
+    flex: 1,
+  },
   content: {
     padding: 24,
     gap: 24,
+  },
+  footer: {
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    gap: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   section: {
     gap: 16,
@@ -452,6 +656,14 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: fontFamily.body,
     fontSize: 15,
+  },
+  previewWrap: {
+    padding: 12,
+  },
+  photo: {
+    width: '100%',
+    maxHeight: 360,
+    borderRadius: 8,
   },
   bodyInput: {
     minHeight: 200,
