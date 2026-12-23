@@ -258,6 +258,46 @@ export async function deleteUnsyncedTestimonies(
   return deleted
 }
 
+// Removes everything this device holds for one account: its testimonies, photo rows and files, drafts,
+// pending photo removals, and sync cursors. Used after the server has deleted the account, so nothing
+// about the account stays on the device. Other accounts' data is left alone.
+export async function deleteAllLocalTestimonyData(
+  db: TestimonyDb,
+  userId: string,
+): Promise<void> {
+  const files = await db.getAllAsync<{ local_file_name: string }>(
+    `SELECT m.local_file_name FROM testimony_media m
+     JOIN testimonies t ON t.id = m.testimony_id
+     WHERE t.user_id = ? AND m.local_file_name <> ''`,
+    [userId],
+  )
+
+  await db.withExclusiveTransactionAsync(async txn => {
+    await txn.runAsync(
+      'DELETE FROM testimony_media WHERE testimony_id IN (SELECT id FROM testimonies WHERE user_id = ?)',
+      [userId],
+    )
+    await txn.runAsync('DELETE FROM testimonies WHERE user_id = ?', [userId])
+    await txn.runAsync('DELETE FROM testimony_drafts WHERE user_id = ?', [
+      userId,
+    ])
+    // Photo paths are stored as "<user id>/...", so this matches only this account's removals.
+    await txn.runAsync(
+      'DELETE FROM testimony_media_removals WHERE storage_path LIKE ?',
+      [`${userId}/%`],
+    )
+    await txn.runAsync('DELETE FROM testimony_sync_state WHERE key LIKE ?', [
+      `${userId}:%`,
+    ])
+  })
+
+  // Files go only after their rows are gone, so a failed transaction never leaves rows pointing at deleted files.
+  await deleteUnreferencedPhotoFiles(
+    db,
+    files.map(row => row.local_file_name),
+  )
+}
+
 // Switches between 'synced' and 'device_only'. Moving to device_only marks the server copy for removal.
 // Moving back to synced clears that mark, and the next sync uploads the testimony and its photo.
 // server_updated_at is cleared too: the sync engine then treats the row as new to the server, so

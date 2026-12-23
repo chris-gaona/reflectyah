@@ -6,6 +6,7 @@ import {
 } from '../testimony-schema'
 import {
   createTestimony,
+  deleteAllLocalTestimonyData,
   deleteTestimonyDraft,
   deleteUnsyncedTestimonies,
   getLastNewStorage,
@@ -945,6 +946,108 @@ describe('testimony repository', () => {
           baseUpdatedAt: null,
         }),
       ).toBeNull()
+    })
+  })
+
+  describe('deleteAllLocalTestimonyData', () => {
+    beforeEach(async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      await createTestimony(db, {
+        id: 'b',
+        userId: USER,
+        input,
+        storage: 'device_only',
+        now: T1,
+      })
+      await createTestimony(db, {
+        id: 'other',
+        userId: OTHER_USER,
+        input,
+        storage: 'synced',
+        now: T1,
+      })
+      fakeFiles.add('file:///docs/testimony-media/one.jpg')
+      fakeFiles.add('file:///docs/testimony-media/other.jpg')
+      await setTestimonyPhoto(db, {
+        testimonyId: 'a',
+        userId: USER,
+        mediaId: 'one',
+        localUri: 'file:///one.jpg',
+        width: null,
+        height: null,
+        blurhash: null,
+        now: T2,
+      })
+      await setTestimonyPhoto(db, {
+        testimonyId: 'other',
+        userId: OTHER_USER,
+        mediaId: 'other',
+        localUri: 'file:///other.jpg',
+        width: null,
+        height: null,
+        blurhash: null,
+        now: T2,
+      })
+      await saveTestimonyDraft(db, {
+        userId: USER,
+        draftKey: NEW_DRAFT_KEY,
+        baseUpdatedAt: null,
+        draft: {
+          title: 'Draft',
+          body: 'Text',
+          occurredYear: 2026,
+          occurredMonth: 3,
+          storage: 'device_only',
+        },
+        now: T2,
+      })
+      await setLastNewStorage(db, USER, 'synced')
+      await setLastNewStorage(db, OTHER_USER, 'device_only')
+    })
+
+    it('removes the user’s testimonies, photos, drafts, and sync state', async () => {
+      await deleteAllLocalTestimonyData(db, USER)
+
+      expect(await listTestimonies(db, USER)).toEqual([])
+      expect(
+        raw
+          .prepare(
+            'SELECT COUNT(*) AS n FROM testimony_media WHERE testimony_id = ?',
+          )
+          .get('a'),
+      ).toEqual({ n: 0 })
+      expect(
+        raw
+          .prepare(
+            'SELECT COUNT(*) AS n FROM testimony_drafts WHERE user_id = ?',
+          )
+          .get(USER),
+      ).toEqual({ n: 0 })
+      expect(await getLastNewStorage(db, USER)).toBeNull()
+      expect(deletedFiles).toEqual(['file:///docs/testimony-media/one.jpg'])
+    })
+
+    it('leaves other users’ testimonies, photos, and sync state alone', async () => {
+      await deleteAllLocalTestimonyData(db, USER)
+
+      expect(await getTestimony(db, OTHER_USER, 'other')).not.toBeNull()
+      expect(
+        raw
+          .prepare(
+            'SELECT COUNT(*) AS n FROM testimony_media WHERE testimony_id = ?',
+          )
+          .get('other'),
+      ).toEqual({ n: 1 })
+      expect(await getLastNewStorage(db, OTHER_USER)).toBe('device_only')
+      expect(deletedFiles).not.toContain(
+        'file:///docs/testimony-media/other.jpg',
+      )
     })
   })
 })

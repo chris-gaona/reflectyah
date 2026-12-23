@@ -37,6 +37,7 @@ import {
   subscribeToFullNameChanges,
 } from '../lib/profile'
 import {
+  deleteAllLocalTestimonyData,
   deleteUnsyncedTestimonies,
   listUnsyncedTestimonyIds,
 } from '../lib/testimony-repository'
@@ -302,6 +303,15 @@ export default function AccountScreen() {
         forgetAvatar(user.id)
         forgetFullName(user.id)
       }
+      // The server has deleted the testimonies, so the device copies go too. Their rows are keyed by
+      // this user, so a failure here leaves nothing another account can see. The delete still counts.
+      if (user && db) {
+        try {
+          await deleteAllLocalTestimonyData(db, user.id)
+        } catch {
+          // Ignored on purpose: see the comment above.
+        }
+      }
       showAppToast('Your account was deleted.', 'neutral')
       router.replace('/')
     } catch {
@@ -349,7 +359,7 @@ export default function AccountScreen() {
   function confirmDeleteAccount() {
     Alert.alert(
       'Delete your account?',
-      'Your account and its search history will be removed. This can’t be undone.',
+      'Your account, its search history, and all your testimonies will be removed, on this device and on the server. This can’t be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
