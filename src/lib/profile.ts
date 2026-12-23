@@ -73,6 +73,84 @@ export async function fetchFullName(userId: string): Promise<string | null> {
   return name
 }
 
+// Read-results-aloud setting. Stored on the profile row, with a per-device copy so the
+// search screen knows the value at once, including offline. Row rules are in
+// supabase/migrations/20261223160000_profile_auto_play.sql.
+const autoPlayListeners = new Set<() => void>()
+const AUTO_PLAY_STORAGE_PREFIX = 'auto-play-cache:'
+
+export function subscribeToAutoPlayChanges(listener: () => void): () => void {
+  autoPlayListeners.add(listener)
+  return () => {
+    autoPlayListeners.delete(listener)
+  }
+}
+
+// Returns undefined when this device has no saved value for the user yet.
+export function getCachedAutoPlay(userId: string): boolean | undefined {
+  try {
+    const raw = localStorage.getItem(AUTO_PLAY_STORAGE_PREFIX + userId)
+    return raw === null ? undefined : (JSON.parse(raw) as boolean)
+  } catch {
+    return undefined
+  }
+}
+
+function saveAutoPlayCache(userId: string, enabled: boolean) {
+  try {
+    localStorage.setItem(
+      AUTO_PLAY_STORAGE_PREFIX + userId,
+      JSON.stringify(enabled),
+    )
+  } catch {
+    // Best effort. The server value is still the source of truth.
+  }
+}
+
+// Call when the user signs out or deletes the account, so the setting isn't left on a shared device.
+export function forgetAutoPlay(userId: string) {
+  try {
+    localStorage.removeItem(AUTO_PLAY_STORAGE_PREFIX + userId)
+  } catch {
+    // Nothing to remove if storage is unavailable.
+  }
+}
+
+// Returns false when the user has no profile row yet. Off is the default.
+export async function fetchAutoPlay(userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('auto_play_search_results')
+    .eq('id', userId)
+    .maybeSingle()
+
+  if (error) {
+    throw error
+  }
+  const enabled = data?.auto_play_search_results === true
+  saveAutoPlayCache(userId, enabled)
+  return enabled
+}
+
+// Upserts only this column, so the name and photo columns are left alone.
+export async function saveAutoPlay(
+  userId: string,
+  enabled: boolean,
+): Promise<void> {
+  const { error } = await supabase
+    .from('profiles')
+    .upsert(
+      { id: userId, auto_play_search_results: enabled },
+      { onConflict: 'id' },
+    )
+
+  if (error) {
+    throw error
+  }
+  saveAutoPlayCache(userId, enabled)
+  autoPlayListeners.forEach(listener => listener())
+}
+
 // Creates the profile row if it doesn't exist yet. Only full_name is sent, so the photo columns are left alone.
 export async function saveFullName(
   userId: string,

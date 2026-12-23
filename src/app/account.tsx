@@ -14,9 +14,14 @@ import {
 import { useAppToast } from '../components/app-toast-provider'
 import { AvatarImage } from '../components/avatar-image'
 import { AvatarOptionsSheet } from '../components/avatar-options-sheet'
-import { SettingsGroup, SettingsRow } from '../components/settings-group'
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsSwitchRow,
+} from '../components/settings-group'
 import { SignOutSheet, type UnsyncedChoice } from '../components/sign-out-sheet'
 import { useAuth } from '../hooks/use-auth'
+import { useAutoPlaySetting } from '../hooks/use-auto-play-setting'
 import { useIsOnline } from '../hooks/use-is-online'
 import { forgetAvatar, useAvatar, type AvatarState } from '../hooks/use-avatar'
 import { useTestimonyDb } from '../hooks/use-testimony-db'
@@ -32,6 +37,7 @@ import { deleteAccount, signOut, signOutEverywhere } from '../lib/auth'
 import { authErrorMessage } from '../lib/auth-errors'
 import {
   fetchFullName,
+  forgetAutoPlay,
   forgetFullName,
   getCachedFullName,
   subscribeToFullNameChanges,
@@ -81,6 +87,8 @@ export default function AccountScreen() {
   const version = Constants.expoConfig?.version ?? 'Unknown'
   const isBusy = pending !== undefined
   const avatar = useAvatar(signedIn ? (user?.id ?? null) : null)
+  const { enabled: autoPlayResults, setEnabled: setAutoPlayResults } =
+    useAutoPlaySetting(signedIn ? (user?.id ?? null) : null)
   // Set only while leaving; otherwise the live avatar is shown.
   const shownAvatar =
     leaving !== undefined && leavingAvatar ? leavingAvatar : avatar
@@ -171,6 +179,17 @@ export default function AccountScreen() {
       )
     } finally {
       setPending(undefined)
+    }
+  }
+
+  async function handleAutoPlayChange(next: boolean) {
+    try {
+      await setAutoPlayResults(next)
+    } catch {
+      showAppToast(
+        "We couldn't save that setting. Check your connection and try again.",
+        'danger',
+      )
     }
   }
 
@@ -274,6 +293,7 @@ export default function AccountScreen() {
       if (user) {
         forgetAvatar(user.id)
         forgetFullName(user.id)
+        forgetAutoPlay(user.id)
       }
       showAppToast(
         kind === 'device'
@@ -302,6 +322,7 @@ export default function AccountScreen() {
       if (user) {
         forgetAvatar(user.id)
         forgetFullName(user.id)
+        forgetAutoPlay(user.id)
       }
       // The server has deleted the testimonies, so the device copies go too. Their rows are keyed by
       // this user, so a failure here leaves nothing another account can see. The delete still counts.
@@ -461,6 +482,20 @@ export default function AccountScreen() {
                 disabled={isBusy}
                 onPress={() => router.push('/change-password')}
                 accessibilityHint="Sets a new password for this account"
+              />
+            </SettingsGroup>
+
+            <SettingsGroup
+              title="Search"
+              footer="Reads each search's commentary and passages aloud as soon as the results arrive. The AI disclaimer and passage credits are not read. On iPhone, sound stays off while the silent switch is on."
+            >
+              <SettingsSwitchRow
+                title="Read results aloud"
+                icon="volume-high-outline"
+                value={autoPlayResults}
+                disabled={isBusy || !isOnline}
+                onValueChange={next => void handleAutoPlayChange(next)}
+                accessibilityHint="Starts reading each search result aloud when it arrives"
               />
             </SettingsGroup>
 

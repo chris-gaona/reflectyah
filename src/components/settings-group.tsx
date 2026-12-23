@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native'
@@ -131,6 +132,56 @@ export function SettingsRow({
       ]}
     >
       {content}
+    </Pressable>
+  )
+}
+
+type SettingsSwitchRowProps = {
+  title: string
+  icon: IconName
+  value: boolean
+  onValueChange: (value: boolean) => void
+  disabled?: boolean
+  accessibilityHint?: string
+}
+
+// A row with an on/off switch. The whole row is the tap target, not only the switch.
+export function SettingsSwitchRow({
+  title,
+  icon,
+  value,
+  onValueChange,
+  disabled = false,
+  accessibilityHint,
+}: SettingsSwitchRowProps) {
+  const colors = useThemeColors()
+
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={title}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={() => onValueChange(!value)}
+      style={({ pressed }) => [
+        styles.row,
+        { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 },
+      ]}
+    >
+      <Ionicons name={icon} size={22} color={colors.text} />
+      <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
+      {/* Not focusable on its own: the row above is the control. */}
+      <View pointerEvents="none" importantForAccessibility="no">
+        <Switch
+          value={value}
+          disabled={disabled}
+          onValueChange={onValueChange}
+          trackColor={{ false: colors.border, true: colors.accent }}
+          thumbColor={colors.surface}
+          ios_backgroundColor={colors.border}
+        />
+      </View>
     </Pressable>
   )
 }
