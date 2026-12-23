@@ -80,7 +80,7 @@ async function runTestimonySync(
   clearRetry(control)
 
   try {
-    const result = await syncTestimonies(
+    await syncTestimonies(
       target.db,
       createSupabaseTestimonyRemote(target.userId),
       target.userId,
@@ -88,9 +88,9 @@ async function runTestimonySync(
 
     control.retryDelay = MIN_RETRY_MS
 
-    if (result.pulled > 0 || result.removedFromServer > 0) {
-      syncedListeners.forEach(listener => listener())
-    }
+    // Every successful run can change local data, including photos alone, which the counts below don't cover.
+    // Screens reload from the local database, so this costs little.
+    syncedListeners.forEach(listener => listener())
   } catch (error: unknown) {
     Sentry.captureException(error, { tags: { feature: 'testimony-sync' } })
 

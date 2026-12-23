@@ -6,7 +6,7 @@ import {
   useFocusEffect,
   useLocalSearchParams,
 } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -26,7 +26,11 @@ import { TestimonySignedOut } from '../../components/testimony-signed-out'
 import { useAuth } from '../../hooks/use-auth'
 import { TestimonyPhotoImage } from '../../components/testimony-image'
 import { useTestimonyDb } from '../../hooks/use-testimony-db'
-import { notifyTestimoniesChanged } from '../../hooks/use-testimony-sync'
+import {
+  notifyTestimoniesChanged,
+  subscribeToTestimonySync,
+  syncTestimoniesNow,
+} from '../../hooks/use-testimony-sync'
 import {
   formatOccurred,
   formatWrittenDate,
@@ -226,11 +230,17 @@ function TestimonyDetail({ id, userId }: { id: string; userId: string }) {
   }, [db, id, userId])
 
   // Runs on every focus, so an edit made in the form shows here when it closes.
+  // Shows the saved copy right away, then asks for a sync. A change from another device shows up
+  // the next time the screen is opened.
   useFocusEffect(
     useCallback(() => {
       load()
+      void syncTestimoniesNow()
     }, [load]),
   )
+
+  // A sync can change this testimony (edited, photo added or removed, or deleted) while the screen is open.
+  useEffect(() => subscribeToTestimonySync(load), [load])
 
   const editHeader = (
     <Stack.Screen
