@@ -89,6 +89,14 @@ const MIGRATIONS: { version: number; sql: string }[] = [
          SET local_file_name = substr(local_file_name, length(rtrim(local_file_name, replace(local_file_name, '/', ''))) + 1);
     `,
   },
+  {
+    version: 6,
+    sql: `
+      -- Sync runs in a row that failed to save this testimony or its photo. Kept across app restarts.
+      -- At the limit, sync_error becomes 'push_failed'. A successful save resets it to 0.
+      ALTER TABLE testimonies ADD COLUMN push_failures INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ]
 
 export const TESTIMONY_SCHEMA_VERSION =

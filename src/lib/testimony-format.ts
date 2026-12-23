@@ -75,6 +75,22 @@ export function isWaitingToSync(
   return testimony.storage === 'synced' && testimony.dirty
 }
 
+// The sync line for a testimony, or null when it's fine. A failed save wins over waiting,
+// since a failed row is still dirty.
+export function syncStatusLabel(
+  testimony: Pick<Testimony, 'storage' | 'dirty' | 'syncError'>,
+): string | null {
+  if (testimony.storage !== 'synced') {
+    return null
+  }
+
+  if (testimony.syncError === 'push_failed') {
+    return 'Sync failed'
+  }
+
+  return testimony.dirty ? 'Waiting to sync' : null
+}
+
 // The first two lines of the story, used when a testimony has no title.
 export function storyExcerpt(body: string): string {
   return body.split('\n').slice(0, 2).join('\n')

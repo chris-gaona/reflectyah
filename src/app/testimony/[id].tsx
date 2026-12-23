@@ -34,8 +34,8 @@ import {
 import {
   formatOccurred,
   formatWrittenDate,
-  isWaitingToSync,
   storageLabel,
+  syncStatusLabel,
 } from '../../lib/testimony-format'
 import { getRemoteTestimony } from '../../lib/testimony-remote-read'
 import {
@@ -360,7 +360,7 @@ function TestimonyBody({
     testimony.occurredYear,
     testimony.occurredMonth,
   )
-  const waiting = isWaitingToSync(testimony)
+  const syncStatus = syncStatusLabel(testimony)
 
   function confirmDelete() {
     Alert.alert(
@@ -443,8 +443,8 @@ function TestimonyBody({
               : 'lock-closed-outline'
           }
           text={
-            waiting
-              ? `${storageLabel(testimony.storage)} · Waiting to sync`
+            syncStatus !== null
+              ? `${storageLabel(testimony.storage)} · ${syncStatus}`
               : storageLabel(testimony.storage)
           }
         />
@@ -462,6 +462,13 @@ function TestimonyBody({
           icon="alert-circle-outline"
           style={styles.callout}
           text="The photo couldn’t be downloaded to this device yet. It will try again on the next sync."
+        />
+      ) : null}
+      {testimony.syncError === 'push_failed' ? (
+        <Callout
+          icon="alert-circle-outline"
+          style={styles.callout}
+          text="This testimony couldn’t be saved to your account. It stays on this device and will keep trying."
         />
       ) : null}
 

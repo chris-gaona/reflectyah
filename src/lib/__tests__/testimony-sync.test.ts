@@ -10,6 +10,7 @@ import {
 } from '../testimony-repository'
 import {
   MissingPhotoFileError,
+  PUSH_FAILURE_LIMIT,
   syncTestimonies,
   type RemotePhotoWrite,
   type RemotePhotoRow,
@@ -77,6 +78,8 @@ class FakeRemote implements TestimonyRemote {
   storageRemoved: string[] = []
   clock = 0
   failNext = false
+  // Fails only the next save of a testimony. failNext would hit the tombstone read first, which runs before pushes.
+  failUpsertNext = false
   // Fails only the tombstone read, so a test can stop a run after the removal but before the cursor moves.
   failTombstones = false
   // Server photo rows by photo id, and the storage paths uploaded, in order.
@@ -112,6 +115,11 @@ class FakeRemote implements TestimonyRemote {
   }
 
   async upsert(row: RemoteTestimonyWrite): Promise<string> {
+    if (this.failUpsertNext) {
+      this.failUpsertNext = false
+      throw new Error('network down')
+    }
+
     this.maybeFail()
     const updated = this.tick()
     const existing = this.rows.get(row.id)
@@ -632,6 +640,115 @@ describe('syncTestimonies', () => {
     await syncTestimonies(db, remote, USER)
     expect(remote.rows.get('t1')?.body).toBe('Retry me')
     expect((await localRow(db, 't1'))?.dirty).toBe(0)
+  })
+
+  it('flags a testimony as push failed after repeated failed runs, and keeps it dirty', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Keeps failing'),
+      storage: 'synced',
+      now: NOW,
+    })
+
+    for (let run = 1; run < PUSH_FAILURE_LIMIT; run++) {
+      remote.failUpsertNext = true
+      await expect(syncTestimonies(db, remote, USER)).rejects.toThrow(
+        'network down',
+      )
+      expect(await syncErrorOf(db, 't1')).toBeNull()
+    }
+
+    remote.failUpsertNext = true
+    await expect(syncTestimonies(db, remote, USER)).rejects.toThrow(
+      'network down',
+    )
+
+    expect(await syncErrorOf(db, 't1')).toBe('push_failed')
+    expect((await localRow(db, 't1'))?.dirty).toBe(1)
+  })
+
+  it('clears the push failure once a save goes through', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Eventually saves'),
+      storage: 'synced',
+      now: NOW,
+    })
+
+    for (let run = 0; run < PUSH_FAILURE_LIMIT; run++) {
+      remote.failUpsertNext = true
+      await expect(syncTestimonies(db, remote, USER)).rejects.toThrow()
+    }
+    expect(await syncErrorOf(db, 't1')).toBe('push_failed')
+
+    await syncTestimonies(db, remote, USER)
+
+    expect(await syncErrorOf(db, 't1')).toBeNull()
+    expect(
+      (
+        await db.getFirstAsync<{ push_failures: number }>(
+          'SELECT push_failures FROM testimonies WHERE id = ?',
+          ['t1'],
+        )
+      )?.push_failures,
+    ).toBe(0)
+  })
+
+  it('keeps syncing other testimonies when one save fails', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('First'),
+      storage: 'synced',
+      now: NOW,
+    })
+    await createTestimony(db, {
+      id: 't2',
+      userId: USER,
+      input: input('Second'),
+      storage: 'synced',
+      now: NOW,
+    })
+
+    remote.failUpsertNext = true
+    await expect(syncTestimonies(db, remote, USER)).rejects.toThrow(
+      'network down',
+    )
+
+    expect(remote.rows.size).toBe(1)
+  })
+
+  it('flags a testimony whose photo keeps failing to upload, and clears the flag after it uploads', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Photo keeps failing'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+
+    // The first run saves the testimony, then every photo attempt fails.
+    for (let run = 0; run < PUSH_FAILURE_LIMIT; run++) {
+      remote.failUploadNext = true
+      await expect(syncTestimonies(db, remote, USER)).rejects.toThrow(
+        'network down',
+      )
+    }
+    expect(await syncErrorOf(db, 't1')).toBe('push_failed')
+
+    await syncTestimonies(db, remote, USER)
+
+    expect(await syncErrorOf(db, 't1')).toBeNull()
+    expect(remote.photoRows.size).toBe(1)
   })
 
   it('ignores another user’s local testimonies', async () => {

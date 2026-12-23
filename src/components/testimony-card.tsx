@@ -4,9 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import {
   formatOccurred,
   formatWrittenDate,
-  isWaitingToSync,
   storageLabel,
   storyExcerpt,
+  syncStatusLabel,
 } from '../lib/testimony-format'
 import type { Testimony } from '../lib/testimony-types'
 import { fontFamily } from '../theme/typography'
@@ -32,13 +32,13 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
     occurred !== null
       ? `Happened ${occurred}`
       : `Written ${formatWrittenDate(testimony.createdAt)}`
-  const waiting = isWaitingToSync(testimony)
+  const syncStatus = syncStatusLabel(testimony)
   const isSynced = testimony.storage === 'synced'
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${heading}. ${dateLabel}. ${storageLabel(testimony.storage)}${waiting ? '. Waiting to sync' : ''}${testimony.photo !== null ? '. Has a photo' : ''}`}
+      accessibilityLabel={`${heading}. ${dateLabel}. ${storageLabel(testimony.storage)}${syncStatus !== null ? `. ${syncStatus}` : ''}${testimony.photo !== null ? '. Has a photo' : ''}`}
       accessibilityHint="Opens this testimony"
       onPress={() => onPress(testimony.id)}
       style={({ pressed }) => [
@@ -80,10 +80,10 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
           </Text>
         ) : null}
         <View style={styles.chipRow}>
-          {waiting ? (
+          {syncStatus !== null ? (
             <View style={[styles.chip, { backgroundColor: colors.accent }]}>
               <Text style={[styles.chipText, { color: colors.onAccent }]}>
-                Waiting to sync
+                {syncStatus}
               </Text>
             </View>
           ) : null}

@@ -175,7 +175,9 @@ export async function updateTestimony(
 
   const result = await db.runAsync(
     `UPDATE testimonies
-        SET title = ?, body = ?, occurred_year = ?, occurred_month = ?, updated_at = ?, dirty = 1
+        SET title = ?, body = ?, occurred_year = ?, occurred_month = ?, updated_at = ?, dirty = 1,
+            push_failures = 0,
+            sync_error = CASE WHEN sync_error = 'push_failed' THEN NULL ELSE sync_error END
       WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
     [
       params.input.title,
@@ -359,7 +361,7 @@ export async function setTestimonyPhoto(
 
     await txn.runAsync(
       // A new or removed photo resolves a missing-photo problem, so the flag is cleared here.
-      'UPDATE testimonies SET updated_at = ?, dirty = 1, sync_error = NULL WHERE id = ?',
+      'UPDATE testimonies SET updated_at = ?, dirty = 1, sync_error = NULL, push_failures = 0 WHERE id = ?',
       [params.now, params.testimonyId],
     )
   })
@@ -396,7 +398,7 @@ export async function removeTestimonyPhoto(
 
     await txn.runAsync(
       // A new or removed photo resolves a missing-photo problem, so the flag is cleared here.
-      'UPDATE testimonies SET updated_at = ?, dirty = 1, sync_error = NULL WHERE id = ?',
+      'UPDATE testimonies SET updated_at = ?, dirty = 1, sync_error = NULL, push_failures = 0 WHERE id = ?',
       [params.now, params.testimonyId],
     )
 

@@ -119,6 +119,10 @@ export type TestimonySyncResult = {
 const PULL_PAGE_SIZE = 200
 const TOMBSTONE_PAGE_SIZE = 200
 
+// Failed runs in a row for one testimony before the user is told it isn't syncing.
+// The runner retries at 30 seconds, then backs off, so the flag appears after a few minutes of failures.
+export const PUSH_FAILURE_LIMIT = 3
+
 // Tombstones are kept one year on the server. A device that hasn't synced for this long (with a margin
 // before the year ends) can't rely on them, so it compares every server id instead.
 export const STALE_AFTER_MS = 330 * 24 * 60 * 60 * 1000
@@ -400,6 +404,8 @@ async function pushEdits(
   )
 
   let pushed = 0
+  // One failed row doesn't stop the others. The first error is thrown at the end, so the run still counts as failed.
+  let firstError: unknown = null
 
   for (const row of rows) {
     const write: RemoteTestimonyWrite = {
@@ -412,30 +418,78 @@ async function pushEdits(
     }
 
     let serverUpdatedAt: string
-    if (row.server_updated_at === null) {
-      serverUpdatedAt = await remote.upsert(write)
-    } else {
-      const outcome = await remote.update(write)
+    try {
+      if (row.server_updated_at === null) {
+        serverUpdatedAt = await remote.upsert(write)
+      } else {
+        const outcome = await remote.update(write)
 
-      // No server copy. The tombstone that explains it arrives on the next run's pull, which resolves the row,
-      // so it stays dirty here and isn't pushed again.
-      if (outcome.status === 'missing') {
-        continue
+        // No server copy. The tombstone that explains it arrives on the next run's pull, which resolves the row,
+        // so it stays dirty here and isn't pushed again.
+        if (outcome.status === 'missing') {
+          continue
+        }
+
+        serverUpdatedAt = outcome.updatedAt
+      }
+    } catch (error) {
+      if (firstError === null) {
+        firstError = error
       }
 
-      serverUpdatedAt = outcome.updatedAt
+      await recordPushFailure(db, row.id)
+      continue
     }
 
     // updated_at is the guard. If the user edited the row during the request, it stays dirty.
+    // A save that goes through clears the failure count and the 'push_failed' flag.
     await db.runAsync(
-      `UPDATE testimonies SET dirty = 0, server_updated_at = ?
+      `UPDATE testimonies
+          SET dirty = 0, server_updated_at = ?, push_failures = 0,
+              sync_error = CASE WHEN sync_error = 'push_failed' THEN NULL ELSE sync_error END
         WHERE id = ? AND updated_at = ?`,
       [serverUpdatedAt, row.id, row.updated_at],
     )
     pushed += 1
   }
 
+  if (firstError !== null) {
+    throw firstError
+  }
+
   return pushed
+}
+
+// Counts a failed save for a testimony. The row stays dirty, so the next run retries it.
+// At PUSH_FAILURE_LIMIT the testimony is flagged. A photo flag already set is kept, since the user needs that message to fix it.
+async function recordPushFailure(
+  db: TestimonyDb,
+  testimonyId: string,
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE testimonies
+        SET push_failures = push_failures + 1,
+            sync_error = CASE
+              WHEN push_failures + 1 >= ? AND sync_error IS NULL THEN 'push_failed'
+              ELSE sync_error
+            END
+      WHERE id = ?`,
+    [PUSH_FAILURE_LIMIT, testimonyId],
+  )
+}
+
+// A photo or save went through, so the testimony is no longer failing.
+async function clearPushFailure(
+  db: TestimonyDb,
+  testimonyId: string,
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE testimonies
+        SET push_failures = 0,
+            sync_error = CASE WHEN sync_error = 'push_failed' THEN NULL ELSE sync_error END
+      WHERE id = ?`,
+    [testimonyId],
+  )
 }
 
 // Deletes files from storage for photos that were replaced or removed locally, then forgets them.
@@ -489,6 +543,8 @@ async function pushPhotos(
   )
 
   let skipped = 0
+  // Like pushEdits: a failed upload doesn't stop the other photos, and the first error is thrown at the end.
+  let firstError: unknown = null
 
   for (const row of rows) {
     // The path must match the server's rule: <user id>/<testimony id>/<photo id>.jpg
@@ -498,7 +554,12 @@ async function pushPhotos(
       await remote.uploadPhoto(storagePath, row.local_file_name)
     } catch (error) {
       if (!(error instanceof MissingPhotoFileError)) {
-        throw error
+        if (firstError === null) {
+          firstError = error
+        }
+
+        await recordPushFailure(db, row.testimony_id)
+        continue
       }
 
       // Skip and flag: drop the row (its file is gone), and mark the testimony so the user can see why.
@@ -514,19 +575,33 @@ async function pushPhotos(
       continue
     }
 
-    await remote.savePhoto({
-      id: row.id,
-      testimonyId: row.testimony_id,
-      storagePath,
-      width: row.width,
-      height: row.height,
-      blurhash: row.blurhash,
-    })
+    try {
+      await remote.savePhoto({
+        id: row.id,
+        testimonyId: row.testimony_id,
+        storagePath,
+        width: row.width,
+        height: row.height,
+        blurhash: row.blurhash,
+      })
+    } catch (error) {
+      if (firstError === null) {
+        firstError = error
+      }
+
+      await recordPushFailure(db, row.testimony_id)
+      continue
+    }
 
     await db.runAsync(
       'UPDATE testimony_media SET storage_path = ?, dirty = 0 WHERE id = ? AND dirty = 1',
       [storagePath, row.id],
     )
+    await clearPushFailure(db, row.testimony_id)
+  }
+
+  if (firstError !== null) {
+    throw firstError
   }
 
   return { uploaded: rows.length - skipped, skipped }

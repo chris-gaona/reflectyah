@@ -94,6 +94,9 @@ async function runTestimonySync(
   } catch (error: unknown) {
     Sentry.captureException(error, { tags: { feature: 'testimony-sync' } })
 
+    // A failed run can still change data (a failure count, or the "Sync failed" flag), so screens reload here too.
+    syncedListeners.forEach(listener => listener())
+
     control.retryTimer = setTimeout(() => {
       control.retryTimer = null
       void runTestimonySync(getTarget, control)

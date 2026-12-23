@@ -21,7 +21,9 @@ export type TestimonyPhoto = {
 }
 
 // A problem sync couldn't fix on its own, shown on the testimony so the user can act on it.
-export type TestimonySyncError = 'photo_missing' | 'photo_download_failed'
+// 'push_failed': saving the testimony or its photo to the account failed on several runs in a row.
+export type TestimonySyncError =
+  'photo_missing' | 'photo_download_failed' | 'push_failed'
 
 export type Testimony = {
   id: string

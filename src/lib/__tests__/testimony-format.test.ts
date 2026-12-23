@@ -5,6 +5,7 @@ import {
   occurredYearOptions,
   storageLabel,
   storyExcerpt,
+  syncStatusLabel,
 } from '../testimony-format'
 
 describe('formatOccurred', () => {
@@ -53,6 +54,31 @@ describe('isWaitingToSync', () => {
     expect(isWaitingToSync({ storage: 'synced', dirty: true })).toBe(true)
     expect(isWaitingToSync({ storage: 'synced', dirty: false })).toBe(false)
     expect(isWaitingToSync({ storage: 'device_only', dirty: true })).toBe(false)
+  })
+})
+
+describe('syncStatusLabel', () => {
+  it('says failed before waiting, and says nothing when the testimony is fine', () => {
+    expect(
+      syncStatusLabel({
+        storage: 'synced',
+        dirty: true,
+        syncError: 'push_failed',
+      }),
+    ).toBe('Sync failed')
+    expect(
+      syncStatusLabel({ storage: 'synced', dirty: true, syncError: null }),
+    ).toBe('Waiting to sync')
+    expect(
+      syncStatusLabel({ storage: 'synced', dirty: false, syncError: null }),
+    ).toBeNull()
+    expect(
+      syncStatusLabel({
+        storage: 'device_only',
+        dirty: true,
+        syncError: 'push_failed',
+      }),
+    ).toBeNull()
   })
 })
 
