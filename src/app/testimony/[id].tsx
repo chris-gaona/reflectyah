@@ -20,6 +20,7 @@ import {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AuthButton } from '../../components/auth-form'
+import { Callout } from '../../components/callout'
 import { SettingsGroup, SettingsRow } from '../../components/settings-group'
 import { TestimonySignedOut } from '../../components/testimony-signed-out'
 import { useAuth } from '../../hooks/use-auth'
@@ -437,13 +438,22 @@ function TestimonyBody({
               : storageLabel(testimony.storage)
           }
         />
-        {testimony.syncError === 'photo_missing' ? (
-          <MetaLine
-            icon="alert-circle-outline"
-            text="The photo is no longer on this device, so it wasn’t synced. Add it again to sync it."
-          />
-        ) : null}
       </View>
+
+      {testimony.syncError === 'photo_missing' ? (
+        <Callout
+          icon="alert-circle-outline"
+          style={styles.callout}
+          text="The photo is no longer on this device, so it wasn’t synced. Add it again to sync it."
+        />
+      ) : null}
+      {testimony.syncError === 'photo_download_failed' ? (
+        <Callout
+          icon="alert-circle-outline"
+          style={styles.callout}
+          text="The photo couldn’t be downloaded to this device yet. It will try again on the next sync."
+        />
+      ) : null}
 
       <Text selectable style={[styles.story, { color: colors.text }]}>
         {testimony.body}
@@ -545,6 +555,9 @@ const styles = StyleSheet.create({
   },
   meta: {
     gap: 6,
+  },
+  callout: {
+    marginBottom: 16,
   },
   metaLine: {
     flexDirection: 'row',

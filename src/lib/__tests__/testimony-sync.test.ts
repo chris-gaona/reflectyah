@@ -287,6 +287,18 @@ function input(body: string) {
   return { title: null, body, occurredYear: null, occurredMonth: null }
 }
 
+async function syncErrorOf(
+  db: TestimonyDb,
+  id: string,
+): Promise<string | null> {
+  const row = await db.getFirstAsync<{ sync_error: string | null }>(
+    'SELECT sync_error FROM testimonies WHERE id = ?',
+    [id],
+  )
+
+  return row?.sync_error ?? null
+}
+
 async function localRow(db: TestimonyDb, id: string) {
   return db.getFirstAsync<{
     storage: string
@@ -983,11 +995,13 @@ describe('syncTestimonies', () => {
 
     expect(first.photosDownloaded).toBe(0)
     expect((await localRow(db, 't1'))?.body).toBe('Download later')
+    expect(await syncErrorOf(db, 't1')).toBe('photo_download_failed')
 
     const second = await syncTestimonies(db, remote, USER)
 
     expect(second.photosDownloaded).toBe(1)
     expect(remote.downloads).toEqual(['m9'])
+    expect(await syncErrorOf(db, 't1')).toBeNull()
   })
 
   it('deletes the local file of a photo that another device replaced', async () => {

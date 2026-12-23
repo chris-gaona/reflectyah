@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AuthButton } from '../../components/auth-form'
 import { AvatarImage } from '../../components/avatar-image'
+import { Callout } from '../../components/callout'
 import { TestimonyCard } from '../../components/testimony-card'
 import { useAuth } from '../../hooks/use-auth'
 import { useAvatar } from '../../hooks/use-avatar'
@@ -127,24 +128,10 @@ function WebTestimonyList({ userId }: { userId: string }) {
   }, [load])
 
   const notice = (
-    <View
-      style={[
-        styles.notice,
-        { backgroundColor: colors.surface, borderColor: colors.border },
-      ]}
-    >
-      <Ionicons
-        name="information-circle-outline"
-        size={20}
-        color={colors.textMuted}
-        importantForAccessibility="no"
-        accessibilityElementsHidden
-      />
-      <Text style={[styles.noticeText, { color: colors.textMuted }]}>
-        Only testimonies saved to your account are shown here. To add or edit
-        one, use the ReflectYah app on your phone.
-      </Text>
-    </View>
+    <Callout
+      style={styles.notice}
+      text="Only testimonies saved to your account are shown here. To add or edit one, use the ReflectYah app on your phone."
+    />
   )
 
   let content
@@ -383,20 +370,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   notice: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
     marginHorizontal: 16,
     marginBottom: 12,
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-  },
-  noticeText: {
-    flex: 1,
-    fontFamily: fontFamily.body,
-    fontSize: 14,
-    lineHeight: 20,
   },
   centered: {
     flex: 1,

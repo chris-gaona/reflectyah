@@ -628,8 +628,12 @@ async function pullPhotos(
 
   await deleteUnreferencedPhotoFiles(db, removedFileNames)
 
-  const missing = await db.getAllAsync<{ id: string; storage_path: string }>(
-    `SELECT m.id, m.storage_path FROM testimony_media m
+  const missing = await db.getAllAsync<{
+    id: string
+    testimony_id: string
+    storage_path: string
+  }>(
+    `SELECT m.id, m.testimony_id, m.storage_path FROM testimony_media m
        JOIN testimonies t ON t.id = m.testimony_id
       WHERE t.user_id = ? AND m.local_file_name = '' AND m.storage_path IS NOT NULL`,
     [userId],
@@ -645,10 +649,20 @@ async function pullPhotos(
         "UPDATE testimony_media SET local_file_name = ? WHERE id = ? AND local_file_name = ''",
         [fileName, row.id],
       )
+      // A download that worked clears an earlier download failure for this testimony.
+      await db.runAsync(
+        "UPDATE testimonies SET sync_error = NULL WHERE id = ? AND sync_error = 'photo_download_failed'",
+        [row.testimony_id],
+      )
       downloaded += 1
     } catch {
       // A failed download leaves the photo without a file, and the next run tries again.
       // It doesn't fail the whole sync, so the testimonies still sync while the photo waits.
+      // The flag tells the user why the photo is not showing.
+      await db.runAsync(
+        "UPDATE testimonies SET sync_error = 'photo_download_failed' WHERE id = ? AND sync_error IS NULL",
+        [row.testimony_id],
+      )
     }
   }
 
