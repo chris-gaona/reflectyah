@@ -3,6 +3,7 @@ import * as ImageManipulator from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
 import * as Crypto from 'expo-crypto'
 
+import { takeStillPhoto } from './camera-photo'
 import { stripJpegMetadata } from './jpeg-metadata'
 
 // Testimony photos: one per testimony, JPEG, under 2 MB, with location and other metadata removed.
@@ -39,6 +40,14 @@ export type PhotoChange =
       width: number | null
       height: number | null
     }
+
+// Opens the camera and returns the taken photo's URI, or null if the user cancels or refuses access.
+// Location is removed later by preparePhoto's re-encode, so the camera's metadata doesn't need handling here.
+export function takeTestimonyPhoto(): Promise<string | null> {
+  return takeStillPhoto(
+    'Allow camera access in Settings to take a photo for this testimony, or choose one from your library instead.',
+  )
+}
 
 // Opens the library and returns the chosen image's URI, or null if the user cancels.
 export async function chooseLibraryPhoto(): Promise<string | null> {

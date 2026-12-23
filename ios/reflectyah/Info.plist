@@ -76,7 +76,7 @@
 		<string>arm64</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>ReflectYah uses the camera so you can take a profile photo.</string>
+	<string>ReflectYah uses the camera so you can take a profile photo or a photo for a testimony.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>ReflectYah lets you choose a profile photo from your photo library.</string>
 	<key>UIUserInterfaceStyle</key>

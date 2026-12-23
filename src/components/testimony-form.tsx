@@ -31,6 +31,7 @@ import type {
 } from '../lib/testimony-types'
 import {
   chooseLibraryPhoto,
+  takeTestimonyPhoto,
   discardPreparedPhoto,
   PhotoTooLargeError,
   preparePhoto,
@@ -66,6 +67,8 @@ type TestimonyFormProps = {
     photo: PhotoChange,
   ) => Promise<void>
 }
+
+type PhotoSource = 'camera' | 'library'
 
 // The photo the form shows. Staged photos are prepared files that no testimony points to yet.
 type StagedPhoto = {
@@ -162,7 +165,9 @@ export function TestimonyForm({
   const [saveFailed, setSaveFailed] = useState(false)
   // Set when the user confirms a discard, so the screen can close without asking again.
   const [leaving, setLeaving] = useState(false)
-  const [photoBusy, setPhotoBusy] = useState(false)
+  // Which photo source is running, so only that row shows a spinner.
+  const [photoSource, setPhotoSource] = useState<PhotoSource | null>(null)
+  const photoBusy = photoSource !== null
 
   // A staged photo that is never saved is deleted when the form closes. A saved one is kept.
   const photoRef = useRef<StagedPhoto | null>(values.photo)
@@ -266,12 +271,15 @@ export function TestimonyForm({
     router.back()
   }
 
-  // Lets the user pick a library photo and prepares it. A replaced staged photo is deleted right away.
-  async function choosePhoto() {
-    setPhotoBusy(true)
+  // Gets a photo from the camera or library and prepares it. A replaced staged photo is deleted right away.
+  async function attachPhoto(
+    source: PhotoSource,
+    getUri: () => Promise<string | null>,
+  ) {
+    setPhotoSource(source)
 
     try {
-      const uri = await chooseLibraryPhoto()
+      const uri = await getUri()
 
       if (uri === null) {
         return
@@ -307,7 +315,7 @@ export function TestimonyForm({
         Alert.alert('Photo not added', "We couldn't add that photo. Try again.")
       }
     } finally {
-      setPhotoBusy(false)
+      setPhotoSource(null)
     }
   }
 
@@ -491,17 +499,31 @@ export function TestimonyForm({
                 </View>
               ) : null}
               <SettingsRow
-                title={values.photo === null ? 'Add a photo' : 'Replace photo'}
-                icon={
+                title={
                   values.photo === null
-                    ? 'image-outline'
-                    : 'swap-horizontal-outline'
+                    ? 'Take a photo'
+                    : 'Replace with a new photo'
                 }
+                icon="camera-outline"
                 onPress={() => {
-                  void choosePhoto()
+                  void attachPhoto('camera', takeTestimonyPhoto)
                 }}
                 disabled={busy}
-                busy={photoBusy}
+                busy={photoSource === 'camera'}
+                accessibilityHint="Opens the camera to take a photo for this testimony"
+              />
+              <SettingsRow
+                title={
+                  values.photo === null
+                    ? 'Choose from library'
+                    : 'Replace from library'
+                }
+                icon="image-outline"
+                onPress={() => {
+                  void attachPhoto('library', chooseLibraryPhoto)
+                }}
+                disabled={busy}
+                busy={photoSource === 'library'}
                 accessibilityHint="Chooses a photo from your library"
               />
               {values.photo !== null ? (
