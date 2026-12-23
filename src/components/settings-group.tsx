@@ -124,7 +124,11 @@ export function SettingsRow({
       accessibilityState={{ disabled: isDisabled, busy }}
       disabled={isDisabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
+      // A disabled row looks disabled. A busy row stays at full strength, so its spinner is easy to see.
+      style={({ pressed }) => [
+        styles.row,
+        { opacity: isDisabled && !busy ? 0.4 : pressed ? 0.6 : 1 },
+      ]}
     >
       {content}
     </Pressable>
