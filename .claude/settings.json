@@ -24,8 +24,6 @@
       "Read(./**)",
       "Read(~/.gitconfig)",
       "Edit(./**)",
-      "Write(./**)",
-      "Glob(./**)",
       "Grep(./**)",
       "Bash(git log *)",
       "Bash(git status *)",
