@@ -6,9 +6,11 @@ import {
 } from '../testimony-schema'
 import {
   createTestimony,
+  getLastNewStorage,
   getTestimony,
   listTestimonies,
   removeTestimonyPhoto,
+  setLastNewStorage,
   setTestimonyPhoto,
   setTestimonyStorage,
   softDeleteTestimony,
@@ -534,6 +536,31 @@ describe('testimony repository', () => {
         .prepare('SELECT COUNT(*) AS n FROM testimony_media_removals')
         .get() as { n: number }
       expect(removals.n).toBe(1)
+    })
+  })
+
+  describe('last new storage', () => {
+    it('is null before anything is saved', async () => {
+      expect(await getLastNewStorage(db, USER)).toBeNull()
+    })
+
+    it('remembers the latest choice per user', async () => {
+      await setLastNewStorage(db, USER, 'device_only')
+      await setLastNewStorage(db, OTHER_USER, 'synced')
+      await setLastNewStorage(db, USER, 'synced')
+
+      expect(await getLastNewStorage(db, USER)).toBe('synced')
+      expect(await getLastNewStorage(db, OTHER_USER)).toBe('synced')
+    })
+
+    it('ignores a stored value that is not a storage choice', async () => {
+      raw
+        .prepare(
+          "INSERT INTO testimony_sync_state (key, value) VALUES (?, 'bogus')",
+        )
+        .run(`${USER}:last_new_storage`)
+
+      expect(await getLastNewStorage(db, USER)).toBeNull()
     })
   })
 })

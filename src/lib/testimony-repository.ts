@@ -194,6 +194,39 @@ export async function setTestimonyStorage(
   return result.changes > 0
 }
 
+// The storage choice the user last saved on a new testimony, kept per user on this device.
+// It lives in testimony_sync_state, the device's per-user key/value table, so it needs no migration.
+// Returns null when nothing was saved yet.
+export async function getLastNewStorage(
+  db: TestimonyDb,
+  userId: string,
+): Promise<TestimonyStorage | null> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM testimony_sync_state WHERE key = ?',
+    [lastNewStorageKey(userId)],
+  )
+
+  return row?.value === 'synced' || row?.value === 'device_only'
+    ? row.value
+    : null
+}
+
+export async function setLastNewStorage(
+  db: TestimonyDb,
+  userId: string,
+  storage: TestimonyStorage,
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO testimony_sync_state (key, value) VALUES (?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    [lastNewStorageKey(userId), storage],
+  )
+}
+
+function lastNewStorageKey(userId: string): string {
+  return `${userId}:last_new_storage`
+}
+
 export type SetTestimonyPhotoParams = {
   testimonyId: string
   userId: string

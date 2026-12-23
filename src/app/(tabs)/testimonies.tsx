@@ -141,9 +141,8 @@ function WebTestimonyList({ userId }: { userId: string }) {
         accessibilityElementsHidden
       />
       <Text style={[styles.noticeText, { color: colors.textMuted }]}>
-        Only testimonies saved to your account are shown here. Testimonies kept
-        only on a phone are not shown. To add or edit one, use the ReflectYah
-        app on your phone.
+        Only testimonies saved to your account are shown here. To add or edit
+        one, use the ReflectYah app on your phone.
       </Text>
     </View>
   )

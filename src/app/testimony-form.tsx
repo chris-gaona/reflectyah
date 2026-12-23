@@ -12,7 +12,9 @@ import { notifyTestimoniesChanged } from '../hooks/use-testimony-sync'
 import { useTestimonyDb } from '../hooks/use-testimony-db'
 import {
   createTestimony,
+  getLastNewStorage,
   getTestimony,
+  setLastNewStorage,
   setTestimonyStorage,
   updateTestimony,
 } from '../lib/testimony-repository'
@@ -56,9 +58,27 @@ export default function TestimonyFormScreen() {
 
 type LoadState =
   | { kind: 'loading' }
-  | { kind: 'ready'; initial: Testimony | null }
+  | {
+      kind: 'ready'
+      initial: Testimony | null
+      defaultStorage: TestimonyStorage
+    }
   | { kind: 'missing' }
   | { kind: 'error' }
+
+// Reads the storage the user last chose for a new testimony. Failing to read it must not block the form,
+// so this falls back to synced.
+async function loadNewDefaultStorage(
+  db: TestimonyDb,
+  userId: string,
+): Promise<TestimonyStorage> {
+  try {
+    return (await getLastNewStorage(db, userId)) ?? 'synced'
+  } catch (error) {
+    Sentry.captureException(error, { tags: { feature: 'testimony-form' } })
+    return 'synced'
+  }
+}
 
 // Opens the database, loads the testimony when editing, then shows the form.
 function TestimonyFormLoader({ id, userId }: { id?: string; userId: string }) {
@@ -74,22 +94,33 @@ function TestimonyFormLoader({ id, userId }: { id?: string; userId: string }) {
 
     let active = true
 
-    // A new testimony needs no lookup. An edit loads the saved row first.
-    const lookup: Promise<Testimony | null> =
-      id === undefined ? Promise.resolve(null) : getTestimony(db, userId, id)
+    // A new testimony starts from the last storage choice. An edit loads the saved row first.
+    const lookup: Promise<{
+      initial: Testimony | null
+      defaultStorage: TestimonyStorage
+    }> =
+      id === undefined
+        ? loadNewDefaultStorage(db, userId).then(defaultStorage => ({
+            initial: null,
+            defaultStorage,
+          }))
+        : getTestimony(db, userId, id).then(found => ({
+            initial: found,
+            defaultStorage: 'synced',
+          }))
 
     lookup
-      .then(found => {
+      .then(({ initial, defaultStorage }) => {
         if (!active) {
           return
         }
 
-        if (id !== undefined && found === null) {
+        if (id !== undefined && initial === null) {
           setState({ kind: 'missing' })
           return
         }
 
-        setState({ kind: 'ready', initial: found })
+        setState({ kind: 'ready', initial, defaultStorage })
       })
       .catch((error: unknown) => {
         Sentry.captureException(error, { tags: { feature: 'testimony-form' } })
@@ -153,6 +184,7 @@ function TestimonyFormLoader({ id, userId }: { id?: string; userId: string }) {
       id={id}
       userId={userId}
       initial={state.initial}
+      defaultStorage={state.defaultStorage}
     />
   )
 }
@@ -162,14 +194,16 @@ type TestimonyFormContentProps = {
   id: string | undefined
   userId: string
   initial: Testimony | null
+  defaultStorage: TestimonyStorage
 }
 
-// Writes the form to the database. A new testimony is synced by default, since sync is the default for signed-in users.
+// Writes the form to the database. A new testimony remembers the storage choice, so the next one starts from it.
 function TestimonyFormContent({
   db,
   id,
   userId,
   initial,
+  defaultStorage,
 }: TestimonyFormContentProps) {
   async function save(input: TestimonyInput, storage: TestimonyStorage) {
     const now = new Date().toISOString()
@@ -182,6 +216,13 @@ function TestimonyFormContent({
         storage,
         now,
       })
+
+      // Remembering the choice is a convenience. If it fails, the testimony is still saved.
+      try {
+        await setLastNewStorage(db, userId, storage)
+      } catch (error) {
+        Sentry.captureException(error, { tags: { feature: 'testimony-form' } })
+      }
     } else {
       const updated = await updateTestimony(db, { id, userId, input, now })
 
@@ -198,7 +239,11 @@ function TestimonyFormContent({
   }
 
   return (
-    <TestimonyForm initial={initial} defaultStorage="synced" onSave={save} />
+    <TestimonyForm
+      initial={initial}
+      defaultStorage={defaultStorage}
+      onSave={save}
+    />
   )
 }
 
