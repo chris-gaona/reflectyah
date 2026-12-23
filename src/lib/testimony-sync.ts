@@ -84,6 +84,9 @@ export type RemotePhotoRow = {
   width: number | null
   height: number | null
   blurhash: string | null
+  // Where the list crop sits, from 0 to 1 on each axis.
+  focusX: number
+  focusY: number
 }
 
 export type RemotePhotoWrite = {
@@ -93,6 +96,8 @@ export type RemotePhotoWrite = {
   width: number | null
   height: number | null
   blurhash: string | null
+  focusX: number
+  focusY: number
 }
 
 // Thrown by the remote's uploadPhoto when the photo's file no longer exists on the device.
@@ -161,6 +166,7 @@ export async function syncTestimonies(
     remote,
     userId,
   )
+  await pushFocusChanges(db, remote, userId)
   const pulled = await pullChanges(db, remote, userId)
   const photosDownloaded = await pullPhotos(db, remote, userId)
 
@@ -532,8 +538,10 @@ async function pushPhotos(
     width: number | null
     height: number | null
     blurhash: string | null
+    focus_x: number
+    focus_y: number
   }>(
-    `SELECT m.id, m.testimony_id, m.local_file_name, m.width, m.height, m.blurhash
+    `SELECT m.id, m.testimony_id, m.local_file_name, m.width, m.height, m.blurhash, m.focus_x, m.focus_y
        FROM testimony_media m
        JOIN testimonies t ON t.id = m.testimony_id
       WHERE t.user_id = ? AND t.storage = 'synced' AND t.dirty = 0
@@ -583,6 +591,75 @@ async function pushPhotos(
         width: row.width,
         height: row.height,
         blurhash: row.blurhash,
+        focusX: row.focus_x,
+        focusY: row.focus_y,
+      })
+    } catch (error) {
+      if (firstError === null) {
+        firstError = error
+      }
+
+      await recordPushFailure(db, row.testimony_id)
+      continue
+    }
+
+    // A crop moved while the upload ran is still pending, so only clear the flag if the crop is the one that was sent.
+    await db.runAsync(
+      `UPDATE testimony_media
+          SET storage_path = ?, dirty = 0,
+              focus_dirty = CASE WHEN focus_x = ? AND focus_y = ? THEN 0 ELSE focus_dirty END
+        WHERE id = ? AND dirty = 1`,
+      [storagePath, row.focus_x, row.focus_y, row.id],
+    )
+    await clearPushFailure(db, row.testimony_id)
+  }
+
+  if (firstError !== null) {
+    throw firstError
+  }
+
+  return { uploaded: rows.length - skipped, skipped }
+}
+
+// Sends list crops that moved on a photo the server already has. The photo file is not sent again, only the crop.
+// A crop that moves while this runs stays flagged, so the next run sends it.
+async function pushFocusChanges(
+  db: TestimonyDb,
+  remote: TestimonyRemote,
+  userId: string,
+): Promise<void> {
+  const rows = await db.getAllAsync<{
+    id: string
+    testimony_id: string
+    storage_path: string
+    width: number | null
+    height: number | null
+    blurhash: string | null
+    focus_x: number
+    focus_y: number
+  }>(
+    `SELECT m.id, m.testimony_id, m.storage_path, m.width, m.height, m.blurhash, m.focus_x, m.focus_y
+       FROM testimony_media m
+       JOIN testimonies t ON t.id = m.testimony_id
+      WHERE t.user_id = ? AND t.storage = 'synced' AND t.dirty = 0
+        AND t.deleted_at IS NULL AND t.server_updated_at IS NOT NULL
+        AND m.focus_dirty = 1 AND m.dirty = 0 AND m.storage_path IS NOT NULL`,
+    [userId],
+  )
+
+  let firstError: unknown = null
+
+  for (const row of rows) {
+    try {
+      await remote.savePhoto({
+        id: row.id,
+        testimonyId: row.testimony_id,
+        storagePath: row.storage_path,
+        width: row.width,
+        height: row.height,
+        blurhash: row.blurhash,
+        focusX: row.focus_x,
+        focusY: row.focus_y,
       })
     } catch (error) {
       if (firstError === null) {
@@ -594,8 +671,8 @@ async function pushPhotos(
     }
 
     await db.runAsync(
-      'UPDATE testimony_media SET storage_path = ?, dirty = 0 WHERE id = ? AND dirty = 1',
-      [storagePath, row.id],
+      'UPDATE testimony_media SET focus_dirty = 0 WHERE id = ? AND focus_x = ? AND focus_y = ?',
+      [row.id, row.focus_x, row.focus_y],
     )
     await clearPushFailure(db, row.testimony_id)
   }
@@ -603,8 +680,6 @@ async function pushPhotos(
   if (firstError !== null) {
     throw firstError
   }
-
-  return { uploaded: rows.length - skipped, skipped }
 }
 
 // The server copy and its photos are gone when a testimony goes device-only, so the next upload must send them again.
@@ -656,6 +731,12 @@ async function pullPhotos(
     )
 
     if (known !== null) {
+      // The same photo, possibly moved on another device. This device's own unsent crop change wins.
+      await db.runAsync(
+        `UPDATE testimony_media SET focus_x = ?, focus_y = ?
+          WHERE id = ? AND focus_dirty = 0 AND dirty = 0`,
+        [photo.focusX, photo.focusY, photo.id],
+      )
       continue
     }
 
@@ -670,8 +751,8 @@ async function pullPhotos(
       [photo.testimonyId],
     )
     await db.runAsync(
-      `INSERT INTO testimony_media (id, testimony_id, position, local_file_name, storage_path, width, height, blurhash, dirty)
-       VALUES (?, ?, 0, '', ?, ?, ?, ?, 0)`,
+      `INSERT INTO testimony_media (id, testimony_id, position, local_file_name, storage_path, width, height, blurhash, focus_x, focus_y, dirty)
+       VALUES (?, ?, 0, '', ?, ?, ?, ?, ?, ?, 0)`,
       [
         photo.id,
         photo.testimonyId,
@@ -679,6 +760,8 @@ async function pullPhotos(
         photo.width,
         photo.height,
         photo.blurhash,
+        photo.focusX,
+        photo.focusY,
       ],
     )
     await deleteUnreferencedPhotoFiles(db, replacedFileNames)

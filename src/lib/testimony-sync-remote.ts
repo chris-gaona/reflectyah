@@ -225,7 +225,9 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
       // PostgREST returns at most 1000 rows per request. That covers one photo per testimony for now.
       const { data, error } = await supabase
         .from(MEDIA_TABLE)
-        .select('id, testimony_id, storage_path, width, height, blurhash')
+        .select(
+          'id, testimony_id, storage_path, width, height, blurhash, focus_x, focus_y',
+        )
         .eq('user_id', userId)
 
       assertNoError(error)
@@ -238,6 +240,8 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
           width: number | null
           height: number | null
           blurhash: string | null
+          focus_x: number
+          focus_y: number
         }[]
       ).map((row): RemotePhotoRow => ({
         id: row.id,
@@ -246,6 +250,8 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
         width: row.width,
         height: row.height,
         blurhash: row.blurhash,
+        focusX: row.focus_x,
+        focusY: row.focus_y,
       }))
     },
 
@@ -289,6 +295,8 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
           width: row.width,
           height: row.height,
           blurhash: row.blurhash,
+          focus_x: row.focusX,
+          focus_y: row.focusY,
         },
         { onConflict: 'id' },
       )

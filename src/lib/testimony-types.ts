@@ -18,6 +18,9 @@ export type TestimonyPhoto = {
   height: number | null
   // Shown while the image loads. Null when there is no hash.
   blurhash: string | null
+  // Where the 16:9 list crop sits, from 0 to 1 on each axis. 0.5 is centered.
+  focusX: number
+  focusY: number
 }
 
 // A problem sync couldn't fix on its own, shown on the testimony so the user can act on it.

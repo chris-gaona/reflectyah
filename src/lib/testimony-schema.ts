@@ -117,6 +117,23 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    version: 8,
+    sql: `
+      -- Where the 16:9 list crop sits in the photo, from 0 (left or top edge) to 1 (right or bottom edge).
+      -- 0.5 is centered, which is what every photo had before. Local only until the server stores it.
+      ALTER TABLE testimony_media ADD COLUMN focus_x REAL NOT NULL DEFAULT 0.5;
+      ALTER TABLE testimony_media ADD COLUMN focus_y REAL NOT NULL DEFAULT 0.5;
+    `,
+  },
+  {
+    version: 9,
+    sql: `
+      -- Set when the crop changed locally and the server doesn't have it yet. Sync sends the crop, then clears this.
+      -- Separate from dirty, which means the photo file itself still needs uploading.
+      ALTER TABLE testimony_media ADD COLUMN focus_dirty INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ]
 
 export const TESTIMONY_SCHEMA_VERSION =

@@ -10,7 +10,10 @@ const PLACEHOLDER_WIDTH = 32
 // (localUri is empty) the blurhash stays up, so the frame never shows an empty box.
 // Pass accessibilityLabel for a photo the user should hear about. Leave it out for a decorative thumbnail.
 type TestimonyPhotoImageProps = {
-  photo: Pick<TestimonyPhoto, 'localUri' | 'width' | 'height' | 'blurhash'>
+  photo: Pick<
+    TestimonyPhoto,
+    'localUri' | 'width' | 'height' | 'blurhash' | 'focusX' | 'focusY'
+  >
   contentFit: 'cover' | 'contain'
   style: StyleProp<ImageStyle>
   accessibilityLabel?: string
@@ -22,6 +25,14 @@ export function TestimonyPhotoImage({
   style,
   accessibilityLabel,
 }: TestimonyPhotoImageProps) {
+  // The focal point only matters when the photo is cropped to fill the frame. A contained photo has nothing to move.
+  const contentPosition =
+    contentFit === 'cover'
+      ? {
+          left: `${Math.round(photo.focusX * 100)}%`,
+          top: `${Math.round(photo.focusY * 100)}%`,
+        }
+      : undefined
   const placeholder: ImageSource | undefined =
     photo.blurhash === null
       ? undefined
@@ -40,6 +51,7 @@ export function TestimonyPhotoImage({
         placeholder={placeholder}
         placeholderContentFit="cover"
         contentFit={contentFit}
+        contentPosition={contentPosition}
         style={style}
       />
     )
@@ -53,6 +65,7 @@ export function TestimonyPhotoImage({
       placeholder={placeholder}
       placeholderContentFit="cover"
       contentFit={contentFit}
+      contentPosition={contentPosition}
       style={style}
     />
   )

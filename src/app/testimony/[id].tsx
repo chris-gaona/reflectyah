@@ -15,6 +15,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native'
 
@@ -24,6 +25,7 @@ import { Callout } from '../../components/callout'
 import { SettingsGroup, SettingsRow } from '../../components/settings-group'
 import { TestimonySignedOut } from '../../components/testimony-signed-out'
 import { useAuth } from '../../hooks/use-auth'
+import { PhotoViewer } from '../../components/photo-viewer'
 import { TestimonyPhotoImage } from '../../components/testimony-image'
 import { useTestimonyDb } from '../../hooks/use-testimony-db'
 import {
@@ -333,22 +335,55 @@ type TestimonyBodyProps = {
   onChanged: () => void
 }
 
-// The whole photo, uncropped. Uses its real shape when the size is known, so the frame fits it.
-// While the file isn't on this device yet, the blurhash shows instead.
+// The most of the screen height a detail photo can take. Keeps a tall photo from pushing the story off the first screen.
+const PHOTO_MAX_SCREEN_SHARE = 0.6
+
+// The whole photo, uncropped, edge to edge at the top of the testimony. Uses its real shape when the size is known.
+// While the file isn't on this device yet, the blurhash shows instead. Tapping it opens the photo full screen.
 function DetailPhoto({ photo }: { photo: TestimonyPhoto }) {
   const colors = useThemeColors()
+  const { height: screenHeight } = useWindowDimensions()
+  const [viewing, setViewing] = useState(false)
   const aspectRatio =
     photo.width !== null && photo.height !== null
       ? photo.width / photo.height
       : 4 / 3
 
   return (
-    <TestimonyPhotoImage
-      photo={photo}
-      contentFit="contain"
-      accessibilityLabel="Photo for this testimony"
-      style={[styles.photo, { aspectRatio, backgroundColor: colors.surface }]}
-    />
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Photo for this testimony"
+        accessibilityHint="Opens the photo full screen"
+        onPress={() => {
+          setViewing(true)
+        }}
+        style={({ pressed }) => [
+          styles.photoFrame,
+          { opacity: pressed ? 0.8 : 1 },
+        ]}
+      >
+        <TestimonyPhotoImage
+          photo={photo}
+          contentFit="contain"
+          style={[
+            styles.photo,
+            {
+              aspectRatio,
+              // A tall photo stops at this height, so the story still starts on the first screen. Tapping opens all of it.
+              maxHeight: screenHeight * PHOTO_MAX_SCREEN_SHARE,
+              backgroundColor: colors.surface,
+            },
+          ]}
+        />
+      </Pressable>
+      <PhotoViewer
+        photo={viewing ? photo : null}
+        onClose={() => {
+          setViewing(false)
+        }}
+      />
+    </>
   )
 }
 
@@ -630,9 +665,12 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlign: 'center',
   },
+  // Runs past the content padding, so the photo reaches the screen edges.
+  photoFrame: {
+    marginHorizontal: -24,
+  },
   photo: {
     width: '100%',
-    borderRadius: 12,
   },
   title: {
     fontFamily: fontFamily.title,

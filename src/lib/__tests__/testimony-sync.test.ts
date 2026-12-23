@@ -4,6 +4,7 @@ import { migrateTestimonyDatabase } from '../testimony-schema'
 import {
   createTestimony,
   setTestimonyPhoto,
+  setTestimonyPhotoFocus,
   setTestimonyStorage,
   softDeleteTestimony,
   updateTestimony,
@@ -91,6 +92,8 @@ class FakeRemote implements TestimonyRemote {
       width: number | null
       height: number | null
       blurhash: string | null
+      focusX?: number
+      focusY?: number
     }
   >()
   uploads: string[] = []
@@ -249,6 +252,8 @@ class FakeRemote implements TestimonyRemote {
       width: row.width,
       height: row.height,
       blurhash: row.blurhash,
+      focusX: row.focusX,
+      focusY: row.focusY,
     })
   }
 
@@ -262,6 +267,8 @@ class FakeRemote implements TestimonyRemote {
       width: photo.width,
       height: photo.height,
       blurhash: photo.blurhash,
+      focusX: photo.focusX ?? 0.5,
+      focusY: photo.focusY ?? 0.5,
     }))
   }
 
@@ -888,6 +895,8 @@ describe('syncTestimonies', () => {
       width: 800,
       height: 600,
       blurhash: null,
+      focusX: 0.5,
+      focusY: 0.5,
     })
 
     const media = await db.getFirstAsync<{
@@ -1201,6 +1210,111 @@ describe('syncTestimonies', () => {
 
     expect(await localRow(db, 't1')).toBeNull()
     expect(deletedFiles).toEqual([`${PHOTO_DIR}/m1.jpg`])
+  })
+
+  it('sends a moved list crop for an uploaded photo, without uploading the file again', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Crop'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+    await syncTestimonies(db, remote, USER)
+
+    await setTestimonyPhotoFocus(db, {
+      testimonyId: 't1',
+      userId: USER,
+      focusX: 0.2,
+      focusY: 0.9,
+    })
+    const result = await syncTestimonies(db, remote, USER)
+
+    expect(result.photosUploaded).toBe(0)
+    expect(remote.uploads).toEqual(['user-1/t1/m1.jpg'])
+    expect(remote.photoRows.get('m1')).toMatchObject({
+      focusX: 0.2,
+      focusY: 0.9,
+    })
+    expect(
+      await db.getFirstAsync(
+        'SELECT focus_dirty FROM testimony_media WHERE id = ?',
+        ['m1'],
+      ),
+    ).toEqual({ focus_dirty: 0 })
+  })
+
+  it('takes the list crop another device set on a photo this device already has', async () => {
+    remote.rows.set('t1', {
+      id: 't1',
+      title: null,
+      body: 'Shared',
+      occurred_year: null,
+      occurred_month: null,
+      created_at: NOW,
+      updated_at: LATER,
+    })
+    remote.photoRows.set('m9', {
+      testimonyId: 't1',
+      storagePath: 'user-1/t1/m9.jpg',
+      width: 640,
+      height: 480,
+      blurhash: null,
+      focusX: 0.3,
+      focusY: 0.7,
+    })
+    await syncTestimonies(db, remote, USER)
+
+    remote.photoRows.set('m9', {
+      ...remote.photoRows.get('m9')!,
+      focusX: 0.1,
+      focusY: 0.2,
+    })
+    await syncTestimonies(db, remote, USER)
+
+    expect(
+      await db.getFirstAsync(
+        'SELECT focus_x, focus_y FROM testimony_media WHERE id = ?',
+        ['m9'],
+      ),
+    ).toEqual({ focus_x: 0.1, focus_y: 0.2 })
+  })
+
+  it('downloads a photo with the list crop the server has for it', async () => {
+    remote.rows.set('t1', {
+      id: 't1',
+      title: null,
+      body: 'Cropped elsewhere',
+      occurred_year: null,
+      occurred_month: null,
+      created_at: NOW,
+      updated_at: LATER,
+    })
+    remote.photoRows.set('m8', {
+      testimonyId: 't1',
+      storagePath: 'user-1/t1/m8.jpg',
+      width: 640,
+      height: 480,
+      blurhash: null,
+      focusX: 0.25,
+      focusY: 0.75,
+    })
+
+    await syncTestimonies(db, remote, USER)
+
+    expect(
+      await db.getFirstAsync(
+        'SELECT focus_x, focus_y FROM testimony_media WHERE id = ?',
+        ['m8'],
+      ),
+    ).toEqual({ focus_x: 0.25, focus_y: 0.75 })
   })
 
   it('skips a photo whose file is missing, flags the testimony, and keeps syncing the rest', async () => {

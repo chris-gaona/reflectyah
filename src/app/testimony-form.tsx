@@ -21,6 +21,7 @@ import {
   saveTestimonyDraft,
   setLastNewStorage,
   setTestimonyPhoto,
+  setTestimonyPhotoFocus,
   setTestimonyStorage,
   updateTestimony,
 } from '../lib/testimony-repository'
@@ -283,6 +284,8 @@ function TestimonyFormContent({
                 width: photo.width,
                 height: photo.height,
                 blurhash: photo.blurhash,
+                focusX: photo.focusX,
+                focusY: photo.focusY,
               }
             : undefined,
       })
@@ -313,7 +316,17 @@ function TestimonyFormContent({
           width: photo.width,
           height: photo.height,
           blurhash: photo.blurhash,
+          focusX: photo.focusX,
+          focusY: photo.focusY,
           now,
+        })
+      } else if (photo.kind === 'refocused') {
+        // Only the crop moved. The photo file and its server copy stay as they are.
+        await setTestimonyPhotoFocus(db, {
+          testimonyId: id,
+          userId,
+          focusX: photo.focusX,
+          focusY: photo.focusY,
         })
       } else if (photo.kind === 'removed') {
         await removeTestimonyPhoto(db, { testimonyId: id, userId, now })

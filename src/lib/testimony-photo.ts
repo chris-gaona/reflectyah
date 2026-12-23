@@ -40,6 +40,8 @@ export type PreparedPhoto = {
 export type PhotoChange =
   | { kind: 'unchanged' }
   | { kind: 'removed' }
+  // Same photo, new list crop. Only the crop is saved, so the file and its server copy stay as they are.
+  | { kind: 'refocused'; focusX: number; focusY: number }
   | {
       kind: 'set'
       mediaId: string
@@ -47,6 +49,8 @@ export type PhotoChange =
       width: number | null
       height: number | null
       blurhash: string | null
+      focusX: number
+      focusY: number
     }
 
 // Opens the camera and returns the taken photo's URI, or null if the user cancels or refuses access.

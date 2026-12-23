@@ -39,6 +39,7 @@ import {
   WHEN_PRESETS,
 } from '../lib/testimony-form-helpers'
 import { bindStoryEditor } from '../lib/testimony-story-editor'
+import { CENTERED } from '../lib/photo-focus'
 import {
   chooseLibraryPhoto,
   takeTestimonyPhoto,
@@ -56,7 +57,7 @@ import { OptionPicker, type PickerOption } from './option-picker'
 
 import { Callout } from './callout'
 import { SettingsGroup, SettingsRow } from './settings-group'
-import { TestimonyPhotoImage } from './testimony-image'
+import { PhotoFocusPicker } from './photo-focus-picker'
 
 // Show the character count once the story is within this many characters of the limit.
 const COUNT_WARNING_WITHIN = 500
@@ -113,6 +114,9 @@ type TestimonyFormProps = {
 
 type PhotoSource = 'camera' | 'library'
 
+// The crop nudge plays once per app session, the first time a photo is shown in a form.
+let focusNudgePlayed = false
+
 // The photo the form shows. Staged photos are prepared files that no testimony points to yet.
 type StagedPhoto = {
   mediaId: string
@@ -121,6 +125,9 @@ type StagedPhoto = {
   height: number | null
   blurhash: string | null
   staged: boolean
+  // Where the list crop sits. Moving it makes a new object with the same mediaId.
+  focusX: number
+  focusY: number
 }
 
 type FormValues = {
@@ -156,6 +163,8 @@ function valuesFrom(
             height: initial.photo.height,
             blurhash: initial.photo.blurhash,
             staged: false,
+            focusX: initial.photo.focusX,
+            focusY: initial.photo.focusY,
           },
   }
 }
@@ -165,22 +174,44 @@ function photoChangeFrom(
   baseline: StagedPhoto | null,
   current: StagedPhoto | null,
 ): PhotoChange {
-  if (current === baseline) {
-    return { kind: 'unchanged' }
-  }
-
   if (current === null) {
-    return { kind: 'removed' }
+    return baseline === null ? { kind: 'unchanged' } : { kind: 'removed' }
   }
 
-  return {
-    kind: 'set',
-    mediaId: current.mediaId,
-    localUri: current.localUri,
-    width: current.width,
-    height: current.height,
-    blurhash: current.blurhash,
+  // A different file (or a first photo) is a new photo. Its file and server copy are replaced.
+  if (baseline === null || current.mediaId !== baseline.mediaId) {
+    return {
+      kind: 'set',
+      mediaId: current.mediaId,
+      localUri: current.localUri,
+      width: current.width,
+      height: current.height,
+      blurhash: current.blurhash,
+      focusX: current.focusX,
+      focusY: current.focusY,
+    }
   }
+
+  // Same file, moved crop: only the focal point is saved.
+  if (
+    current.focusX !== baseline.focusX ||
+    current.focusY !== baseline.focusY
+  ) {
+    return { kind: 'refocused', focusX: current.focusX, focusY: current.focusY }
+  }
+
+  return { kind: 'unchanged' }
+}
+
+// Two photos are the same when they are the same file at the same crop. Used for the discard prompt.
+function samePhoto(a: StagedPhoto | null, b: StagedPhoto | null): boolean {
+  if (a === null || b === null) {
+    return a === b
+  }
+
+  return (
+    a.mediaId === b.mediaId && a.focusX === b.focusX && a.focusY === b.focusY
+  )
 }
 
 // The text fields a draft holds. Photos are not in drafts.
@@ -304,9 +335,10 @@ export function TestimonyForm({
     })
   }, [])
 
-  const isDirty = (Object.keys(values) as (keyof FormValues)[]).some(
-    key => values[key] !== baseline[key],
-  )
+  const isDirty =
+    (Object.keys(values) as (keyof FormValues)[]).some(
+      key => key !== 'photo' && values[key] !== baseline[key],
+    ) || !samePhoto(values.photo, baseline.photo)
 
   // The text as a draft, or null when it matches the saved testimony. Photos are not part of the draft.
   const draftNow = useMemo<TestimonyDraft | null>(() => {
@@ -446,6 +478,8 @@ export function TestimonyForm({
             height: prepared.height,
             blurhash: prepared.blurhash,
             staged: true,
+            focusX: CENTERED,
+            focusY: CENTERED,
           },
         },
         [],
@@ -463,6 +497,17 @@ export function TestimonyForm({
     } finally {
       setPhotoSource(null)
     }
+  }
+
+  // Moves the list crop. The photo object is replaced, so the form sees the change, but the file stays the same.
+  function setPhotoFocus(focusX: number, focusY: number) {
+    const current = values.photo
+
+    if (current === null) {
+      return
+    }
+
+    update({ photo: { ...current, focusX, focusY } }, [])
   }
 
   function removePhoto() {
@@ -534,21 +579,16 @@ export function TestimonyForm({
             <SettingsGroup footer="One photo per testimony. Location data is removed when the photo is saved.">
               {values.photo !== null ? (
                 <View style={styles.previewWrap}>
-                  <TestimonyPhotoImage
+                  <PhotoFocusPicker
+                    key={values.photo.mediaId}
                     photo={values.photo}
-                    contentFit="contain"
-                    accessibilityLabel="Photo for this testimony"
-                    style={[
-                      styles.photo,
-                      {
-                        aspectRatio:
-                          values.photo.width !== null &&
-                          values.photo.height !== null
-                            ? values.photo.width / values.photo.height
-                            : 4 / 3,
-                        backgroundColor: colors.background,
-                      },
-                    ]}
+                    focusX={values.photo.focusX}
+                    focusY={values.photo.focusY}
+                    onChange={setPhotoFocus}
+                    playNudge={!focusNudgePlayed}
+                    onNudged={() => {
+                      focusNudgePlayed = true
+                    }}
                   />
                 </View>
               ) : (
@@ -976,11 +1016,6 @@ const styles = StyleSheet.create({
   },
   previewWrap: {
     padding: 12,
-  },
-  photo: {
-    width: '100%',
-    maxHeight: 360,
-    borderRadius: 8,
   },
   bodyInput: {
     minHeight: 200,

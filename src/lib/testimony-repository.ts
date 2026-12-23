@@ -17,6 +17,7 @@ import type {
   TestimonyStorage,
   TestimonySyncError,
 } from './testimony-types'
+import { CENTERED as CENTERED_FOCUS } from './photo-focus'
 
 // Local CRUD for testimonies. Every write sets dirty = 1 so the sync engine pushes it later.
 // Nothing here talks to the network.
@@ -52,6 +53,8 @@ type TestimonyRow = {
   photo_width: number | null
   photo_height: number | null
   photo_blurhash: string | null
+  photo_focus_x: number | null
+  photo_focus_y: number | null
 }
 
 // Joins the first photo (position 0) so a list row can show its thumbnail in one query.
@@ -64,7 +67,8 @@ const SELECT_TESTIMONY = `
        WHERE d.user_id = t.user_id AND d.draft_key = t.id AND d.base_updated_at IS t.updated_at
     ) AS has_draft,
     m.id AS photo_id, m.local_file_name AS photo_file_name, m.storage_path AS photo_storage_path,
-    m.width AS photo_width, m.height AS photo_height, m.blurhash AS photo_blurhash
+    m.width AS photo_width, m.height AS photo_height, m.blurhash AS photo_blurhash,
+    m.focus_x AS photo_focus_x, m.focus_y AS photo_focus_y
   FROM testimonies t
   LEFT JOIN testimony_media m ON m.testimony_id = t.id AND m.position = 0
 `
@@ -95,6 +99,8 @@ function rowToTestimony(row: TestimonyRow): Testimony {
             width: row.photo_width,
             height: row.photo_height,
             blurhash: row.photo_blurhash,
+            focusX: row.photo_focus_x ?? CENTERED_FOCUS,
+            focusY: row.photo_focus_y ?? CENTERED_FOCUS,
           },
   }
 }
@@ -123,7 +129,12 @@ export type PreparedPhotoRow = {
   width: number | null
   height: number | null
   blurhash: string | null
+  // Where the list crop sits. Defaults to centered, the same as the column default.
+  focusX?: number
+  focusY?: number
 }
+
+// Where the list crop sits when the user hasn't moved it. Matches the column default in the schema.
 
 // Expects normalized input (see normalizeTestimonyInput). Throws TestimonyValidationError if invalid.
 export async function createTestimony(
@@ -153,8 +164,8 @@ export async function createTestimony(
 
     if (params.photo !== undefined) {
       await txn.runAsync(
-        `INSERT INTO testimony_media (id, testimony_id, position, local_file_name, storage_path, width, height, blurhash, dirty)
-         VALUES (?, ?, 0, ?, NULL, ?, ?, ?, 1)`,
+        `INSERT INTO testimony_media (id, testimony_id, position, local_file_name, storage_path, width, height, blurhash, focus_x, focus_y, dirty)
+         VALUES (?, ?, 0, ?, NULL, ?, ?, ?, ?, ?, 1)`,
         [
           params.photo.mediaId,
           params.id,
@@ -162,6 +173,8 @@ export async function createTestimony(
           params.photo.width,
           params.photo.height,
           params.photo.blurhash,
+          params.photo.focusX ?? CENTERED_FOCUS,
+          params.photo.focusY ?? CENTERED_FOCUS,
         ],
       )
     }
@@ -228,7 +241,8 @@ export async function listUnsyncedTestimonyIds(
     `SELECT t.id FROM testimonies t
       WHERE t.user_id = ? AND t.storage = 'synced' AND t.deleted_at IS NULL
         AND (t.dirty = 1 OR EXISTS (
-          SELECT 1 FROM testimony_media m WHERE m.testimony_id = t.id AND m.dirty = 1
+          SELECT 1 FROM testimony_media m
+           WHERE m.testimony_id = t.id AND (m.dirty = 1 OR m.focus_dirty = 1)
         ))`,
     [userId],
   )
@@ -463,6 +477,9 @@ export type SetTestimonyPhotoParams = {
   width: number | null
   height: number | null
   blurhash: string | null
+  // Defaults to centered when omitted.
+  focusX?: number
+  focusY?: number
   now: string
 }
 
@@ -493,8 +510,8 @@ export async function setTestimonyPhoto(
     ])
 
     await txn.runAsync(
-      `INSERT INTO testimony_media (id, testimony_id, position, local_file_name, storage_path, width, height, blurhash, dirty)
-       VALUES (?, ?, 0, ?, NULL, ?, ?, ?, 1)`,
+      `INSERT INTO testimony_media (id, testimony_id, position, local_file_name, storage_path, width, height, blurhash, focus_x, focus_y, dirty)
+       VALUES (?, ?, 0, ?, NULL, ?, ?, ?, ?, ?, 1)`,
       [
         params.mediaId,
         params.testimonyId,
@@ -502,6 +519,8 @@ export async function setTestimonyPhoto(
         params.width,
         params.height,
         params.blurhash,
+        params.focusX ?? CENTERED_FOCUS,
+        params.focusY ?? CENTERED_FOCUS,
       ],
     )
 
@@ -514,6 +533,34 @@ export async function setTestimonyPhoto(
 
   // Only after the new row is saved, so a failed save never leaves a testimony pointing at a deleted file.
   await deleteUnreferencedPhotoFiles(db, replacedUris)
+}
+
+// Moves the list crop of the testimony's current photo. Only the crop changes: the photo file and its server
+// path are left alone, so no photo is re-uploaded or removed. The crop is marked so sync sends it to the server.
+// Returns false when the testimony has no photo or isn't the caller's.
+export async function setTestimonyPhotoFocus(
+  db: TestimonyDb,
+  params: {
+    testimonyId: string
+    userId: string
+    focusX: number
+    focusY: number
+  },
+): Promise<boolean> {
+  const result = await db.runAsync(
+    `UPDATE testimony_media SET focus_x = ?, focus_y = ?, focus_dirty = 1
+      WHERE testimony_id = ? AND position = 0
+        AND testimony_id IN (SELECT id FROM testimonies WHERE id = ? AND user_id = ?)`,
+    [
+      params.focusX,
+      params.focusY,
+      params.testimonyId,
+      params.testimonyId,
+      params.userId,
+    ],
+  )
+
+  return result.changes > 0
 }
 
 // Removes the photo from a testimony. Returns false if the testimony isn't the caller's.

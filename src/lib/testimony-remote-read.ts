@@ -1,5 +1,6 @@
 import { normalizeTimestamp } from './testimony-sync-remote'
 import { supabase } from './supabase'
+import { CENTERED } from './photo-focus'
 import type { Testimony, TestimonyPhoto } from './testimony-types'
 
 // Read-only access to a signed-in user's testimonies on the server, used by web.
@@ -116,6 +117,9 @@ async function loadPhotos(
         width: row.width,
         height: row.height,
         blurhash: row.blurhash,
+        // The server doesn't store the list crop yet, so a photo from the server starts centered.
+        focusX: CENTERED,
+        focusY: CENTERED,
       })
     }
   }

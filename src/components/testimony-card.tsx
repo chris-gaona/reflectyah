@@ -158,21 +158,21 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
 }
 
 const styles = StyleSheet.create({
+  // No padding on the card, so the photo can run to its rounded edges. The text has its own padding.
   card: {
-    gap: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 16,
-    padding: 16,
+    overflow: 'hidden',
   },
   thumbnail: {
     width: '100%',
     aspectRatio: 16 / 9,
-    borderRadius: 12,
     overflow: 'hidden',
   },
   body: {
     flex: 1,
     gap: 6,
+    padding: 16,
   },
   date: {
     fontFamily: fontFamily.body,

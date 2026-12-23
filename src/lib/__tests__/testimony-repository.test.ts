@@ -20,6 +20,7 @@ import {
   saveTestimonyDraft,
   setLastNewStorage,
   setTestimonyPhoto,
+  setTestimonyPhotoFocus,
   setTestimonyStorage,
   softDeleteTestimony,
   TestimonyValidationError,
@@ -266,6 +267,8 @@ describe('testimony repository', () => {
         width: 800,
         height: 600,
         blurhash: null,
+        focusX: 0.5,
+        focusY: 0.5,
       })
     })
   })
@@ -772,7 +775,88 @@ describe('testimony repository', () => {
         width: 1600,
         height: 900,
         blurhash: null,
+        focusX: 0.5,
+        focusY: 0.5,
       })
+    })
+
+    it('saves the list crop with the photo', async () => {
+      await createTestimony(db, {
+        id: 'f',
+        userId: USER,
+        input: {
+          title: null,
+          body: 'Story',
+          occurredYear: null,
+          occurredMonth: null,
+        },
+        storage: 'device_only',
+        now: T1,
+        photo: {
+          mediaId: 'mf',
+          localUri: 'file:///documents/mf.jpg',
+          width: 1600,
+          height: 900,
+          blurhash: null,
+          focusX: 0.2,
+          focusY: 0.8,
+        },
+      })
+
+      const saved = await getTestimony(db, USER, 'f')
+      expect(saved?.photo?.focusX).toBe(0.2)
+      expect(saved?.photo?.focusY).toBe(0.8)
+    })
+  })
+
+  describe('setTestimonyPhotoFocus', () => {
+    it('moves only the crop, and keeps the photo and its sync state', async () => {
+      await createTestimony(db, {
+        id: 'g',
+        userId: USER,
+        input: {
+          title: null,
+          body: 'Story',
+          occurredYear: null,
+          occurredMonth: null,
+        },
+        storage: 'device_only',
+        now: T1,
+        photo: {
+          mediaId: 'mg',
+          localUri: 'file:///documents/mg.jpg',
+          width: 1600,
+          height: 900,
+          blurhash: null,
+        },
+      })
+
+      const before = await getTestimony(db, USER, 'g')
+      const moved = await setTestimonyPhotoFocus(db, {
+        testimonyId: 'g',
+        userId: USER,
+        focusX: 0.9,
+        focusY: 0.1,
+      })
+      const after = await getTestimony(db, USER, 'g')
+
+      expect(moved).toBe(true)
+      expect(after?.photo?.id).toBe(before?.photo?.id)
+      expect(after?.photo?.storagePath).toBe(before?.photo?.storagePath)
+      expect(after?.photo?.focusX).toBe(0.9)
+      expect(after?.photo?.focusY).toBe(0.1)
+      expect(after?.dirty).toBe(before?.dirty)
+    })
+
+    it('does nothing for another user', async () => {
+      const moved = await setTestimonyPhotoFocus(db, {
+        testimonyId: 'g',
+        userId: 'someone-else',
+        focusX: 0,
+        focusY: 0,
+      })
+
+      expect(moved).toBe(false)
     })
   })
 
