@@ -8,7 +8,13 @@
     "allowUnsandboxedCommands": false,
     "filesystem": {
       "denyRead": ["~/"],
-      "allowRead": ["~/Desktop/reflectyah", "~/.nvm", "~/.expo", "~/.npm"]
+      "allowRead": [
+        "~/Desktop/reflectyah",
+        "~/.gitconfig",
+        "~/.nvm",
+        "~/.expo",
+        "~/.npm"
+      ]
     }
   },
   "permissions": {
@@ -16,6 +22,7 @@
     "disableBypassPermissionsMode": "disable",
     "allow": [
       "Read(./**)",
+      "Read(~/.gitconfig)",
       "Edit(./**)",
       "Write(./**)",
       "Glob(./**)",
