@@ -2,7 +2,14 @@ import { Ionicons } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { router, usePreventRemove } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  AccessibilityInfo,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import {
   KeyboardAwareScrollView,
   KeyboardToolbar,
@@ -24,6 +31,13 @@ import type {
   TestimonyStorage,
 } from '../lib/testimony-types'
 import { useTestimonyDraft } from '../hooks/use-testimony-draft'
+import { successHaptic } from '../lib/haptics'
+import {
+  matchWhenPreset,
+  resolveWhenPreset,
+  suggestTitle,
+  WHEN_PRESETS,
+} from '../lib/testimony-form-helpers'
 import { bindStoryEditor } from '../lib/testimony-story-editor'
 import {
   chooseLibraryPhoto,
@@ -46,6 +60,33 @@ import { TestimonyPhotoImage } from './testimony-image'
 
 // Show the character count once the story is within this many characters of the limit.
 const COUNT_WARNING_WITHIN = 500
+
+// How long the saved confirmation stays on screen before the form closes.
+const SAVED_PAUSE_MS = 700
+
+// Calendar text for the saved date, such as "March 2025". Used under the date choices.
+function describeWhen(month: number, year: number): string {
+  return `${MONTH_NAMES[month - 1]} ${year}`
+}
+
+// Clock time for the draft note, such as "2:14 PM".
+function formatSavedTime(date: Date): string {
+  return date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+// The draft note. Before the first write it only says the text is kept; after, it also says when it was last saved.
+function draftNoteText(isEdit: boolean, savedAt: Date | null): string {
+  const lead = isEdit ? 'Unsaved changes' : 'Draft'
+
+  if (savedAt === null) {
+    return `${lead}. Your changes are kept on this device until you save.`
+  }
+
+  return `${lead} saved on this device at ${formatSavedTime(savedAt)}. It stays until you save.`
+}
 
 // Month choices, January first. Values are 1 to 12 to match the database.
 const MONTH_OPTIONS: PickerOption[] = MONTH_NAMES.map((name, index) => ({
@@ -201,14 +242,31 @@ export function TestimonyForm({
   // Which photo source is running, so only that row shows a spinner.
   const [photoSource, setPhotoSource] = useState<PhotoSource | null>(null)
   const photoBusy = photoSource !== null
+  // Fixed when the form opens, so "This month" means the month the user started in.
+  const [today] = useState(() => new Date())
+  // The exact month and year pickers are hidden behind the quick date choices unless the date isn't one of them.
+  const [showPickers, setShowPickers] = useState(
+    () => matchWhenPreset(baseline.month, baseline.year, today) === null,
+  )
+  // When the draft was last written on this device. Null until the first write.
+  const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null)
+  // Set once the testimony is saved, while the confirmation shows before the form closes.
+  const [saved, setSaved] = useState(false)
 
   // A staged photo that is never saved is deleted when the form closes. A saved one is kept.
   const photoRef = useRef<StagedPhoto | null>(values.photo)
   const savedRef = useRef(false)
+  const mountedRef = useRef(true)
 
   useEffect(() => {
     photoRef.current = values.photo
   }, [values.photo])
+
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -261,7 +319,18 @@ export function TestimonyForm({
 
     return textChanged ? draftFrom(values) : null
   }, [values, baseline])
-  const { close: closeDraft } = useTestimonyDraft(draftStore, draftNow)
+  // Records the time of each successful draft write, so the form can show that it is kept on this device.
+  const trackedDraftStore = useMemo<TestimonyDraftStore>(
+    () => ({
+      save: async nextDraft => {
+        await draftStore.save(nextDraft)
+        setDraftSavedAt(new Date())
+      },
+      clear: draftStore.clear,
+    }),
+    [draftStore],
+  )
+  const { close: closeDraft } = useTestimonyDraft(trackedDraftStore, draftNow)
 
   const disablePrevention = usePreventRemove(
     isDirty && !leaving,
@@ -286,7 +355,11 @@ export function TestimonyForm({
   )
 
   const bodyLength = codePointLength(values.body)
-  const canSave = !busy && !photoBusy && values.body.trim() !== ''
+  const canSave = !busy && !photoBusy && !saved && values.body.trim() !== ''
+  // Offered under the title field while the title is empty. Tapping it fills the title with the story's first sentence.
+  const titleSuggestion = suggestTitle(values.body)
+  const whenPreset = matchWhenPreset(values.month, values.year, today)
+  const whenIsSet = values.month !== null && values.year !== null
 
   function update(
     patch: Partial<FormValues>,
@@ -328,7 +401,19 @@ export function TestimonyForm({
     // Turn off the discard prompt before leaving, so the close doesn't ask again.
     setLeaving(true)
     disablePrevention()
-    router.back()
+    // A short confirmation: a success haptic, a spoken announcement, and "Saved" on the button before the form closes.
+    successHaptic()
+    AccessibilityInfo.announceForAccessibility('Testimony saved')
+    setBusy(false)
+    setSaved(true)
+    await new Promise<void>(resolve => {
+      setTimeout(resolve, SAVED_PAUSE_MS)
+    })
+
+    // The user may have left during the pause. Going back then would close a screen that is already gone.
+    if (mountedRef.current) {
+      router.back()
+    }
   }
 
   // Gets a photo from the camera or library and prepares it. A replaced staged photo is deleted right away.
@@ -434,14 +519,100 @@ export function TestimonyForm({
       >
         {draftNow !== null ? (
           <Callout
-            text={
-              initial === null
-                ? 'Draft. Your changes are kept on this device until you save.'
-                : 'Unsaved changes. Your changes are kept on this device until you save.'
+            icon={
+              draftSavedAt !== null ? 'checkmark-circle-outline' : undefined
             }
+            text={draftNoteText(initial !== null, draftSavedAt)}
           />
         ) : null}
         <View style={styles.section}>
+          {/* The photo leads the testimony, so the story is written around it. */}
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: colors.text }]}>
+              Photo (optional)
+            </Text>
+            <SettingsGroup footer="One photo per testimony. Location data is removed when the photo is saved.">
+              {values.photo !== null ? (
+                <View style={styles.previewWrap}>
+                  <TestimonyPhotoImage
+                    photo={values.photo}
+                    contentFit="contain"
+                    accessibilityLabel="Photo for this testimony"
+                    style={[
+                      styles.photo,
+                      {
+                        aspectRatio:
+                          values.photo.width !== null &&
+                          values.photo.height !== null
+                            ? values.photo.width / values.photo.height
+                            : 4 / 3,
+                        backgroundColor: colors.background,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : (
+                <View
+                  style={[
+                    styles.photoEmpty,
+                    { backgroundColor: colors.background },
+                  ]}
+                >
+                  <Ionicons
+                    name="image-outline"
+                    size={36}
+                    color={colors.textMuted}
+                    importantForAccessibility="no"
+                    accessibilityElementsHidden
+                  />
+                  <Text
+                    style={[styles.photoEmptyText, { color: colors.textMuted }]}
+                  >
+                    Add a photo that goes with this story
+                  </Text>
+                </View>
+              )}
+              <SettingsRow
+                title={
+                  values.photo === null
+                    ? 'Take a photo'
+                    : 'Replace with a new photo'
+                }
+                icon="camera-outline"
+                onPress={() => {
+                  void attachPhoto('camera', takeTestimonyPhoto)
+                }}
+                disabled={busy}
+                busy={photoSource === 'camera'}
+                accessibilityHint="Opens the camera to take a photo for this testimony"
+              />
+              <SettingsRow
+                title={
+                  values.photo === null
+                    ? 'Choose from library'
+                    : 'Replace from library'
+                }
+                icon="image-outline"
+                onPress={() => {
+                  void attachPhoto('library', chooseLibraryPhoto)
+                }}
+                disabled={busy}
+                busy={photoSource === 'library'}
+                accessibilityHint="Chooses a photo from your library"
+              />
+              {values.photo !== null ? (
+                <SettingsRow
+                  title="Remove photo"
+                  icon="trash-outline"
+                  destructive
+                  onPress={removePhoto}
+                  disabled={busy || photoBusy}
+                  accessibilityHint="Removes the photo from this testimony when you save"
+                />
+              ) : null}
+            </SettingsGroup>
+          </View>
+
           <AuthField
             label="Title (optional)"
             value={values.title}
@@ -453,6 +624,39 @@ export function TestimonyForm({
             returnKeyType="next"
             maxLength={200}
           />
+          {values.title === '' && titleSuggestion !== null ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Use as title: ${titleSuggestion}`}
+              accessibilityHint="Fills the title with the first sentence of your story"
+              disabled={busy}
+              onPress={() => {
+                update({ title: titleSuggestion }, ['title'])
+              }}
+              style={({ pressed }) => [
+                styles.suggestion,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.6 : 1,
+                },
+              ]}
+            >
+              <Ionicons
+                name="sparkles-outline"
+                size={18}
+                color={colors.textMuted}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              />
+              <Text
+                numberOfLines={1}
+                style={[styles.suggestionText, { color: colors.text }]}
+              >
+                {`Use "${titleSuggestion}" as the title`}
+              </Text>
+            </Pressable>
+          ) : null}
 
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.text }]}>
@@ -513,23 +717,71 @@ export function TestimonyForm({
             ) : null}
           </View>
 
-          <View style={styles.dateRow}>
-            <OptionPicker
-              label="Month"
-              value={values.month}
-              options={MONTH_OPTIONS}
-              onChange={month => {
-                update({ month }, ['occurred'])
-              }}
-            />
-            <OptionPicker
-              label="Year"
-              value={values.year}
-              options={yearOptions}
-              onChange={year => {
-                update({ year }, ['occurred'])
-              }}
-            />
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: colors.text }]}>
+              When did it happen?
+            </Text>
+            <View accessibilityRole="radiogroup" style={styles.chips}>
+              {WHEN_PRESETS.map(preset => {
+                const selected = !showPickers && whenPreset === preset.id
+
+                return (
+                  <Chip
+                    key={preset.id}
+                    label={preset.label}
+                    selected={selected}
+                    disabled={busy}
+                    onPress={() => {
+                      const resolved = resolveWhenPreset(preset, today)
+
+                      update({ month: resolved.month, year: resolved.year }, [
+                        'occurred',
+                      ])
+                      setShowPickers(false)
+                    }}
+                  />
+                )
+              })}
+              <Chip
+                label="Pick a month"
+                selected={showPickers}
+                disabled={busy}
+                onPress={() => {
+                  setShowPickers(true)
+                }}
+              />
+            </View>
+            <Text
+              style={[
+                styles.count,
+                styles.whenNote,
+                { color: colors.textMuted },
+              ]}
+            >
+              {whenIsSet
+                ? `Shows as ${describeWhen(values.month as number, values.year as number)}`
+                : 'No date set'}
+            </Text>
+            {showPickers ? (
+              <View style={styles.dateRow}>
+                <OptionPicker
+                  label="Month"
+                  value={values.month}
+                  options={MONTH_OPTIONS}
+                  onChange={month => {
+                    update({ month }, ['occurred'])
+                  }}
+                />
+                <OptionPicker
+                  label="Year"
+                  value={values.year}
+                  options={yearOptions}
+                  onChange={year => {
+                    update({ year }, ['occurred'])
+                  }}
+                />
+              </View>
+            ) : null}
           </View>
           {errors.occurred !== undefined ? (
             <Text
@@ -540,72 +792,6 @@ export function TestimonyForm({
               {errors.occurred}
             </Text>
           ) : null}
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.text }]}>
-              Photo (optional)
-            </Text>
-            <SettingsGroup footer="One photo per testimony. Location data is removed when the photo is saved.">
-              {values.photo !== null ? (
-                <View style={styles.previewWrap}>
-                  <TestimonyPhotoImage
-                    photo={values.photo}
-                    contentFit="contain"
-                    accessibilityLabel="Photo for this testimony"
-                    style={[
-                      styles.photo,
-                      {
-                        aspectRatio:
-                          values.photo.width !== null &&
-                          values.photo.height !== null
-                            ? values.photo.width / values.photo.height
-                            : 4 / 3,
-                        backgroundColor: colors.background,
-                      },
-                    ]}
-                  />
-                </View>
-              ) : null}
-              <SettingsRow
-                title={
-                  values.photo === null
-                    ? 'Take a photo'
-                    : 'Replace with a new photo'
-                }
-                icon="camera-outline"
-                onPress={() => {
-                  void attachPhoto('camera', takeTestimonyPhoto)
-                }}
-                disabled={busy}
-                busy={photoSource === 'camera'}
-                accessibilityHint="Opens the camera to take a photo for this testimony"
-              />
-              <SettingsRow
-                title={
-                  values.photo === null
-                    ? 'Choose from library'
-                    : 'Replace from library'
-                }
-                icon="image-outline"
-                onPress={() => {
-                  void attachPhoto('library', chooseLibraryPhoto)
-                }}
-                disabled={busy}
-                busy={photoSource === 'library'}
-                accessibilityHint="Chooses a photo from your library"
-              />
-              {values.photo !== null ? (
-                <SettingsRow
-                  title="Remove photo"
-                  icon="trash-outline"
-                  destructive
-                  onPress={removePhoto}
-                  disabled={busy || photoBusy}
-                  accessibilityHint="Removes the photo from this testimony when you save"
-                />
-              ) : null}
-            </SettingsGroup>
-          </View>
         </View>
 
         <SettingsGroup footer="Only on this device is never uploaded. Device backups can still keep a copy.">
@@ -650,10 +836,12 @@ export function TestimonyForm({
         ) : null}
 
         <AuthButton
-          label="Save"
+          label={saved ? 'Saved' : 'Save'}
           onPress={submit}
           disabled={!canSave}
           busy={busy}
+          // The saved confirmation stays fully readable, so it isn't dimmed like a disabled button.
+          dimWhenDisabled={!saved}
           accessibilityHint="Saves this testimony"
         />
       </View>
@@ -662,6 +850,45 @@ export function TestimonyForm({
         <KeyboardToolbar.Done text="Done" />
       </KeyboardToolbar>
     </View>
+  )
+}
+
+type ChipProps = {
+  label: string
+  selected: boolean
+  disabled: boolean
+  onPress: () => void
+}
+
+// A pill choice in a radio group. It is at least 44 pt tall and the selected one fills with the accent colour.
+function Chip({ label, selected, disabled, onPress }: ChipProps) {
+  const colors = useThemeColors()
+
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        {
+          backgroundColor: selected ? colors.accent : colors.surface,
+          borderColor: selected ? colors.accent : colors.border,
+          opacity: pressed ? 0.6 : disabled ? 0.5 : 1,
+        },
+      ]}
+    >
+      <Text
+        style={[
+          styles.chipLabel,
+          { color: selected ? colors.onAccent : colors.text },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
   )
 }
 
@@ -779,6 +1006,54 @@ const styles = StyleSheet.create({
   dateRow: {
     flexDirection: 'row',
     gap: 12,
+  },
+  photoEmpty: {
+    minHeight: 160,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 16,
+    borderRadius: 8,
+    margin: 12,
+  },
+  photoEmptyText: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  suggestion: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  suggestionText: {
+    flex: 1,
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 22,
+  },
+  chipLabel: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+  },
+  whenNote: {
+    textAlign: 'left',
   },
   option: {
     minHeight: 52,

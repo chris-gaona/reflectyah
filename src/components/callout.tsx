@@ -12,7 +12,10 @@ import { useThemeColors } from '../theme/use-theme-colors'
 
 type CalloutProps = {
   text: string
-  icon?: 'information-circle-outline' | 'alert-circle-outline'
+  icon?:
+    | 'information-circle-outline'
+    | 'alert-circle-outline'
+    | 'checkmark-circle-outline'
   style?: StyleProp<ViewStyle>
 }
 
