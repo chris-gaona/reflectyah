@@ -3,6 +3,7 @@ import {
   getSession,
   isAnonymousUser,
   deleteAccount,
+  signOutIfSessionRejected,
   linkEmail,
   sendPasswordResetCode,
   setPassword,
@@ -289,6 +290,51 @@ describe('auth', () => {
       functions.invoke.mockResolvedValue({ data: null, error })
 
       await expect(deleteAccount()).rejects.toBe(error)
+      expect(auth.signOut).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('signOutIfSessionRejected', () => {
+    it('does nothing when there is no session', async () => {
+      await signOutIfSessionRejected()
+
+      expect(auth.refreshSession).not.toHaveBeenCalled()
+      expect(auth.signOut).not.toHaveBeenCalled()
+    })
+
+    it('signs out when the server rejects the session with a 4xx', async () => {
+      auth.getSession.mockResolvedValue(sessionFor(REAL_USER))
+      auth.refreshSession.mockResolvedValue({
+        data: { session: null },
+        error: { status: 403, message: 'User not found' },
+      })
+
+      await signOutIfSessionRejected()
+
+      expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    })
+
+    it('keeps the session when the network is unavailable', async () => {
+      auth.getSession.mockResolvedValue(sessionFor(REAL_USER))
+      auth.refreshSession.mockResolvedValue({
+        data: { session: null },
+        error: { status: 0, message: 'Failed to fetch' },
+      })
+
+      await signOutIfSessionRejected()
+
+      expect(auth.signOut).not.toHaveBeenCalled()
+    })
+
+    it('keeps the session when the refresh succeeds', async () => {
+      auth.getSession.mockResolvedValue(sessionFor(REAL_USER))
+      auth.refreshSession.mockResolvedValue({
+        data: { session: { user: REAL_USER } },
+        error: null,
+      })
+
+      await signOutIfSessionRejected()
+
       expect(auth.signOut).not.toHaveBeenCalled()
     })
   })

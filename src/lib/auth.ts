@@ -125,6 +125,22 @@ export async function deleteAccount() {
   await supabase.auth.signOut({ scope: 'local' })
 }
 
+// Asks the server to refresh the stored session. If the server rejects it with a 4xx (for example, the
+// account was deleted on another device), this device is signed out. Network and server failures keep the
+// session, so offline use still works.
+export async function signOutIfSessionRejected(): Promise<void> {
+  const { data } = await supabase.auth.getSession()
+  if (data.session === null) {
+    return
+  }
+
+  const { error } = await supabase.auth.refreshSession()
+  const status = (error as { status?: number } | null)?.status
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    await supabase.auth.signOut({ scope: 'local' })
+  }
+}
+
 // Local sign-out only: clears this device's session and leaves other devices
 // signed in. Anonymous users cannot sign out, because they have no account
 // to return to. Once a real user signs out, ensureSession creates a new
