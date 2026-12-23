@@ -62,6 +62,13 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    version: 3,
+    sql: `
+      -- Blurhash placeholder for a photo, shown while the image is downloaded or loads. Null when hashing failed.
+      ALTER TABLE testimony_media ADD COLUMN blurhash TEXT;
+    `,
+  },
 ]
 
 export const TESTIMONY_SCHEMA_VERSION =

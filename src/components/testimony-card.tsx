@@ -11,13 +11,15 @@ import {
 import type { Testimony } from '../lib/testimony-types'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
+import { TestimonyPhotoImage } from './testimony-image'
 
 type TestimonyCardProps = {
   testimony: Testimony
   onPress: (id: string) => void
 }
 
-// One testimony in the list. The date sits on top as a small label, then the title (or the story's first lines), then a storage chip.
+// One testimony in the list. The photo (if any) sits on top in a 16:9 frame, cropped to fill, so the row height is the same
+// before the image loads. Then the date as a small label, the title (or the story's first lines), and a storage chip.
 export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
   const colors = useThemeColors()
   const hasTitle = testimony.title !== null
@@ -36,7 +38,7 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${heading}. ${dateLabel}. ${storageLabel(testimony.storage)}${waiting ? '. Waiting to sync' : ''}`}
+      accessibilityLabel={`${heading}. ${dateLabel}. ${storageLabel(testimony.storage)}${waiting ? '. Waiting to sync' : ''}${testimony.photo !== null ? '. Has a photo' : ''}`}
       accessibilityHint="Opens this testimony"
       onPress={() => onPress(testimony.id)}
       style={({ pressed }) => [
@@ -48,6 +50,17 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
         },
       ]}
     >
+      {testimony.photo !== null ? (
+        <View
+          style={[styles.thumbnail, { backgroundColor: colors.background }]}
+        >
+          <TestimonyPhotoImage
+            photo={testimony.photo}
+            contentFit="cover"
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      ) : null}
       <View style={styles.body}>
         <Text style={[styles.date, { color: colors.textMuted }]}>
           {dateLabel}
@@ -96,17 +109,22 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
           </View>
         </View>
       </View>
-      {/* Reserved for the photo thumbnail that the photo step adds. Empty until then. */}
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: 'row',
+    gap: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 16,
     padding: 16,
+  },
+  thumbnail: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: 12,
+    overflow: 'hidden',
   },
   body: {
     flex: 1,

@@ -1,5 +1,9 @@
+import { Directory, File, Paths } from 'expo-file-system'
+
 import { supabase } from './supabase'
 import type {
+  RemotePhotoRow,
+  RemotePhotoWrite,
   RemoteTestimonyRow,
   RemoteTestimonyWrite,
   RemoteTombstone,
@@ -11,6 +15,8 @@ const TABLE = 'testimonies'
 const MEDIA_TABLE = 'testimony_media'
 const TOMBSTONE_TABLE = 'testimony_tombstones'
 const BUCKET = 'testimony-media'
+// A signed URL is only used for the download that follows it, so an hour is plenty.
+const SIGNED_URL_SECONDS = 60 * 60
 
 // PostgREST returns at most 1000 rows per request by default. Id listing pages through that limit.
 const ID_PAGE_SIZE = 1000
@@ -182,6 +188,101 @@ export function createSupabaseTestimonyRemote(userId: string): TestimonyRemote {
 
     async removeStoragePaths(paths: string[]) {
       const { error } = await supabase.storage.from(BUCKET).remove(paths)
+
+      assertNoError(error)
+
+      // Storage objects can't cascade, so drop the photo rows that point at them. Otherwise the next
+      // photo for the testimony would clash with the old row's position.
+      const { error: rowError } = await supabase
+        .from(MEDIA_TABLE)
+        .delete()
+        .eq('user_id', userId)
+        .in('storage_path', paths)
+
+      assertNoError(rowError)
+    },
+
+    async uploadPhoto(storagePath: string, localUri: string) {
+      // Read the prepared JPEG from the device. The upload replaces any earlier object at this path.
+      const bytes = new Uint8Array(await new File(localUri).arrayBuffer())
+
+      const { error } = await supabase.storage
+        .from(BUCKET)
+        .upload(storagePath, bytes, { contentType: 'image/jpeg', upsert: true })
+
+      assertNoError(error)
+    },
+
+    async listPhotos() {
+      // PostgREST returns at most 1000 rows per request. That covers one photo per testimony for now.
+      const { data, error } = await supabase
+        .from(MEDIA_TABLE)
+        .select('id, testimony_id, storage_path, width, height, blurhash')
+        .eq('user_id', userId)
+
+      assertNoError(error)
+
+      return (
+        (data ?? []) as {
+          id: string
+          testimony_id: string
+          storage_path: string
+          width: number | null
+          height: number | null
+          blurhash: string | null
+        }[]
+      ).map((row): RemotePhotoRow => ({
+        id: row.id,
+        testimonyId: row.testimony_id,
+        storagePath: row.storage_path,
+        width: row.width,
+        height: row.height,
+        blurhash: row.blurhash,
+      }))
+    },
+
+    async downloadPhoto(mediaId: string, storagePath: string) {
+      const { data, error } = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrl(storagePath, SIGNED_URL_SECONDS)
+
+      assertNoError(error)
+
+      const signedUrl = data?.signedUrl
+
+      if (signedUrl === undefined) {
+        throw new Error('Photo signed URL was not returned')
+      }
+
+      // Same folder as the photos this device prepares, so the file is found the same way.
+      const directory = new Directory(Paths.document, 'testimony-media')
+      directory.create({ intermediates: true, idempotent: true })
+
+      const destination = new File(directory, `${mediaId}.jpg`)
+      if (destination.exists) {
+        destination.delete()
+      }
+
+      await File.downloadFileAsync(signedUrl, destination)
+
+      return destination.uri
+    },
+
+    async savePhoto(row: RemotePhotoWrite) {
+      const { error } = await supabase.from(MEDIA_TABLE).upsert(
+        {
+          id: row.id,
+          testimony_id: row.testimonyId,
+          user_id: userId,
+          position: 0,
+          kind: 'image',
+          storage_path: row.storagePath,
+          width: row.width,
+          height: row.height,
+          blurhash: row.blurhash,
+        },
+        { onConflict: 'id' },
+      )
 
       assertNoError(error)
     },

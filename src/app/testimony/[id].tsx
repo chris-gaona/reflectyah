@@ -23,6 +23,7 @@ import { AuthButton } from '../../components/auth-form'
 import { SettingsGroup, SettingsRow } from '../../components/settings-group'
 import { TestimonySignedOut } from '../../components/testimony-signed-out'
 import { useAuth } from '../../hooks/use-auth'
+import { TestimonyPhotoImage } from '../../components/testimony-image'
 import { useTestimonyDb } from '../../hooks/use-testimony-db'
 import { notifyTestimoniesChanged } from '../../hooks/use-testimony-sync'
 import {
@@ -36,7 +37,11 @@ import {
   getTestimony,
   softDeleteTestimony,
 } from '../../lib/testimony-repository'
-import type { Testimony, TestimonyDb } from '../../lib/testimony-types'
+import type {
+  Testimony,
+  TestimonyDb,
+  TestimonyPhoto,
+} from '../../lib/testimony-types'
 import { fontFamily } from '../../theme/typography'
 import { useThemeColors } from '../../theme/use-theme-colors'
 
@@ -160,6 +165,10 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
           { paddingBottom: 24 + insets.bottom },
         ]}
       >
+        {testimony.photo !== null ? (
+          <DetailPhoto photo={testimony.photo} />
+        ) : null}
+
         {testimony.title !== null ? (
           <Text
             accessibilityRole="header"
@@ -308,6 +317,25 @@ type TestimonyBodyProps = {
   onDeleting: (value: boolean) => void
 }
 
+// The whole photo, uncropped. Uses its real shape when the size is known, so the frame fits it.
+// While the file isn't on this device yet, the blurhash shows instead.
+function DetailPhoto({ photo }: { photo: TestimonyPhoto }) {
+  const colors = useThemeColors()
+  const aspectRatio =
+    photo.width !== null && photo.height !== null
+      ? photo.width / photo.height
+      : 4 / 3
+
+  return (
+    <TestimonyPhotoImage
+      photo={photo}
+      contentFit="contain"
+      accessibilityLabel="Photo for this testimony"
+      style={[styles.photo, { aspectRatio, backgroundColor: colors.surface }]}
+    />
+  )
+}
+
 function TestimonyBody({
   testimony,
   db,
@@ -376,6 +404,10 @@ function TestimonyBody({
         { paddingBottom: 24 + insets.bottom },
       ]}
     >
+      {testimony.photo !== null ? (
+        <DetailPhoto photo={testimony.photo} />
+      ) : null}
+
       {testimony.title !== null ? (
         <Text
           accessibilityRole="header"
@@ -494,6 +526,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     textAlign: 'center',
+  },
+  photo: {
+    width: '100%',
+    borderRadius: 12,
   },
   title: {
     fontFamily: fontFamily.title,

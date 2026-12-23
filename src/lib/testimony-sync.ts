@@ -7,7 +7,7 @@ import type { TestimonyDb } from './testimony-types'
 // 1. Push deletes and device-only removals, so the server copies go first.
 // 2. Pull tombstones (removals recorded by the server), so deletes and privacy changes from other devices
 //    land before any local edit is pushed.
-// 3. Push edits, pull changed rows.
+// 3. Push edits, remove replaced photos, upload new photos, pull changed rows, then pull and download photos.
 //
 // Rules (see docs/testimonies-plan.md, "Sync"):
 // - Last edit wins: whichever write reaches the server last.
@@ -60,13 +60,42 @@ export interface TestimonyRemote {
     since: string | null,
     limit: number,
   ): Promise<RemoteTestimonyRow[]>
+  // Deletes the storage objects and the server photo rows that point at them.
   removeStoragePaths(paths: string[]): Promise<void>
+  // Uploads a photo's bytes from the device to the storage path. Overwrites, so retrying a failed run is safe.
+  uploadPhoto(storagePath: string, localUri: string): Promise<void>
+  // Records a photo row on the server. The testimony must already exist there, and only one photo per testimony.
+  savePhoto(row: RemotePhotoWrite): Promise<void>
+  // Every photo row the server has for this user. One per testimony for now.
+  listPhotos(): Promise<RemotePhotoRow[]>
+  // Downloads a photo into the device's photo folder and returns its local URI. Each call makes a fresh signed URL.
+  downloadPhoto(mediaId: string, storagePath: string): Promise<string>
+}
+
+export type RemotePhotoRow = {
+  id: string
+  testimonyId: string
+  storagePath: string
+  width: number | null
+  height: number | null
+  blurhash: string | null
+}
+
+export type RemotePhotoWrite = {
+  id: string
+  testimonyId: string
+  storagePath: string
+  width: number | null
+  height: number | null
+  blurhash: string | null
 }
 
 export type TestimonySyncResult = {
   pushed: number
   removedFromServer: number
   pulled: number
+  photosUploaded: number
+  photosDownloaded: number
   // Synced copies that the server no longer has, with no tombstone to explain it. Flagged for review.
   needsReview: number
 }
@@ -105,12 +134,22 @@ export async function syncTestimonies(
   const needsReview = await reconcileIfStale(db, remote, userId, now)
   await pullTombstones(db, remote, userId)
   const pushed = await pushEdits(db, remote, userId)
+  // Removals go before uploads, so a replaced photo's old server row is gone before the new one takes position 0.
   await removeMediaFromStorage(db, remote)
+  const photosUploaded = await pushPhotos(db, remote, userId)
   const pulled = await pullChanges(db, remote, userId)
+  const photosDownloaded = await pullPhotos(db, remote, userId)
 
   await writeState(db, stateKey(userId, LAST_SYNC), now.toISOString())
 
-  return { pushed, removedFromServer, pulled, needsReview }
+  return {
+    pushed,
+    removedFromServer,
+    pulled,
+    photosUploaded,
+    photosDownloaded,
+    needsReview,
+  }
 }
 
 function stateKey(userId: string, name: string): string {
@@ -183,6 +222,7 @@ async function pushDeviceOnlyRemovals(
 
   for (const row of rows) {
     await remote.deleteCopy(row.id, 'device_only')
+    await markPhotosForUpload(db, row.id)
 
     // The guard means a change made during the request (moving back to synced) is not overwritten.
     await db.runAsync(
@@ -236,6 +276,7 @@ async function reconcileIfStale(
         WHERE id = ? AND dirty = 0`,
       [row.id],
     )
+    await markPhotosForUpload(db, row.id)
     flagged += 1
   }
 
@@ -317,6 +358,7 @@ async function applyTombstone(
       WHERE id = ? AND user_id = ? AND storage = 'synced'`,
     [tombstone.testimonyId, userId],
   )
+  await markPhotosForUpload(db, tombstone.testimonyId)
   return true
 }
 
@@ -394,6 +436,165 @@ async function removeMediaFromStorage(
       [row.storage_path],
     )
   }
+}
+
+// Uploads photos that are still waiting on a synced testimony the server already has.
+// Device-only testimonies never upload. A failed upload leaves the row dirty, so the next run retries it.
+async function pushPhotos(
+  db: TestimonyDb,
+  remote: TestimonyRemote,
+  userId: string,
+): Promise<number> {
+  const rows = await db.getAllAsync<{
+    id: string
+    testimony_id: string
+    local_uri: string
+    width: number | null
+    height: number | null
+    blurhash: string | null
+  }>(
+    `SELECT m.id, m.testimony_id, m.local_uri, m.width, m.height, m.blurhash
+       FROM testimony_media m
+       JOIN testimonies t ON t.id = m.testimony_id
+      WHERE t.user_id = ? AND t.storage = 'synced' AND t.dirty = 0
+        AND t.deleted_at IS NULL AND t.server_updated_at IS NOT NULL
+        AND m.dirty = 1 AND m.storage_path IS NULL`,
+    [userId],
+  )
+
+  for (const row of rows) {
+    // The path must match the server's rule: <user id>/<testimony id>/<photo id>.jpg
+    const storagePath = `${userId}/${row.testimony_id}/${row.id}.jpg`
+
+    await remote.uploadPhoto(storagePath, row.local_uri)
+    await remote.savePhoto({
+      id: row.id,
+      testimonyId: row.testimony_id,
+      storagePath,
+      width: row.width,
+      height: row.height,
+      blurhash: row.blurhash,
+    })
+
+    await db.runAsync(
+      'UPDATE testimony_media SET storage_path = ?, dirty = 0 WHERE id = ? AND dirty = 1',
+      [storagePath, row.id],
+    )
+  }
+
+  return rows.length
+}
+
+// The server copy and its photos are gone when a testimony goes device-only, so the next upload must send them again.
+async function markPhotosForUpload(
+  db: TestimonyDb,
+  testimonyId: string,
+): Promise<void> {
+  await db.runAsync(
+    'UPDATE testimony_media SET storage_path = NULL, dirty = 1 WHERE testimony_id = ?',
+    [testimonyId],
+  )
+}
+
+// Brings in photos from the server: a photo added or replaced on another device, and photos removed there.
+// Local photos still waiting to upload are left alone. Photos are downloaded once and kept on the device,
+// so they still show offline. Returns how many photos were downloaded.
+async function pullPhotos(
+  db: TestimonyDb,
+  remote: TestimonyRemote,
+  userId: string,
+): Promise<number> {
+  const serverPhotos = await remote.listPhotos()
+  const serverIds = new Set(serverPhotos.map(photo => photo.id))
+
+  for (const photo of serverPhotos) {
+    const testimony = await db.getFirstAsync<{ id: string }>(
+      `SELECT id FROM testimonies
+        WHERE id = ? AND user_id = ? AND storage = 'synced' AND dirty = 0 AND deleted_at IS NULL`,
+      [photo.testimonyId, userId],
+    )
+
+    if (testimony === null) {
+      continue
+    }
+
+    // This device has a photo waiting to upload for the testimony. Its photo wins until it has been sent.
+    const pending = await db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM testimony_media WHERE testimony_id = ? AND dirty = 1',
+      [photo.testimonyId],
+    )
+
+    if (pending !== null) {
+      continue
+    }
+
+    const known = await db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM testimony_media WHERE id = ?',
+      [photo.id],
+    )
+
+    if (known !== null) {
+      continue
+    }
+
+    // Another device replaced the photo. Drop this device's copy and take the new one. Its file is fetched below.
+    await db.runAsync(
+      'DELETE FROM testimony_media WHERE testimony_id = ? AND dirty = 0',
+      [photo.testimonyId],
+    )
+    await db.runAsync(
+      `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, blurhash, dirty)
+       VALUES (?, ?, 0, '', ?, ?, ?, ?, 0)`,
+      [
+        photo.id,
+        photo.testimonyId,
+        photo.storagePath,
+        photo.width,
+        photo.height,
+        photo.blurhash,
+      ],
+    )
+  }
+
+  // Photos this device still has that the server no longer lists were removed on another device.
+  const local = await db.getAllAsync<{ id: string }>(
+    `SELECT m.id FROM testimony_media m
+       JOIN testimonies t ON t.id = m.testimony_id
+      WHERE t.user_id = ? AND m.dirty = 0 AND m.storage_path IS NOT NULL`,
+    [userId],
+  )
+
+  for (const row of local) {
+    if (!serverIds.has(row.id)) {
+      await db.runAsync('DELETE FROM testimony_media WHERE id = ?', [row.id])
+    }
+  }
+
+  const missing = await db.getAllAsync<{ id: string; storage_path: string }>(
+    `SELECT m.id, m.storage_path FROM testimony_media m
+       JOIN testimonies t ON t.id = m.testimony_id
+      WHERE t.user_id = ? AND m.local_uri = '' AND m.storage_path IS NOT NULL`,
+    [userId],
+  )
+
+  let downloaded = 0
+
+  for (const row of missing) {
+    try {
+      const localUri = await remote.downloadPhoto(row.id, row.storage_path)
+
+      await db.runAsync(
+        "UPDATE testimony_media SET local_uri = ? WHERE id = ? AND local_uri = ''",
+        [localUri, row.id],
+      )
+      downloaded += 1
+    } catch {
+      // A failed download leaves the photo without a file, and the next run tries again.
+      // It doesn't fail the whole sync, so the testimonies still sync while the photo waits.
+    }
+  }
+
+  return downloaded
 }
 
 async function pullChanges(

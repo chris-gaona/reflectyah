@@ -16,6 +16,8 @@ export type TestimonyPhoto = {
   storagePath: string | null
   width: number | null
   height: number | null
+  // Shown while the image loads. Null when there is no hash.
+  blurhash: string | null
 }
 
 export type Testimony = {

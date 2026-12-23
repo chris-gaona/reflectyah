@@ -229,6 +229,7 @@ function TestimonyFormContent({
                 localUri: photo.localUri,
                 width: photo.width,
                 height: photo.height,
+                blurhash: photo.blurhash,
               }
             : undefined,
       })
@@ -258,6 +259,7 @@ function TestimonyFormContent({
           localUri: photo.localUri,
           width: photo.width,
           height: photo.height,
+          blurhash: photo.blurhash,
           now,
         })
       } else if (photo.kind === 'removed') {

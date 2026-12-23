@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
-import { Image } from 'expo-image'
 import { router, usePreventRemove } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -45,6 +44,7 @@ import { AuthButton, AuthField } from './auth-form'
 import { OptionPicker, type PickerOption } from './option-picker'
 
 import { SettingsGroup, SettingsRow } from './settings-group'
+import { TestimonyPhotoImage } from './testimony-image'
 
 // Show the character count once the story is within this many characters of the limit.
 const COUNT_WARNING_WITHIN = 500
@@ -76,6 +76,7 @@ type StagedPhoto = {
   localUri: string
   width: number | null
   height: number | null
+  blurhash: string | null
   staged: boolean
 }
 
@@ -110,6 +111,7 @@ function valuesFrom(
             localUri: initial.photo.localUri,
             width: initial.photo.width,
             height: initial.photo.height,
+            blurhash: initial.photo.blurhash,
             staged: false,
           },
   }
@@ -134,6 +136,7 @@ function photoChangeFrom(
     localUri: current.localUri,
     width: current.width,
     height: current.height,
+    blurhash: current.blurhash,
   }
 }
 
@@ -299,6 +302,7 @@ export function TestimonyForm({
             localUri: prepared.localUri,
             width: prepared.width,
             height: prepared.height,
+            blurhash: prepared.blurhash,
             staged: true,
           },
         },
@@ -479,11 +483,10 @@ export function TestimonyForm({
             <SettingsGroup footer="One photo per testimony. Location data is removed when the photo is saved.">
               {values.photo !== null ? (
                 <View style={styles.previewWrap}>
-                  <Image
-                    accessibilityRole="image"
-                    accessibilityLabel="Photo for this testimony"
-                    source={{ uri: values.photo.localUri }}
+                  <TestimonyPhotoImage
+                    photo={values.photo}
                     contentFit="contain"
+                    accessibilityLabel="Photo for this testimony"
                     style={[
                       styles.photo,
                       {

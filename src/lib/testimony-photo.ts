@@ -1,4 +1,6 @@
+import * as Sentry from '@sentry/react-native'
 import { Directory, File, FileMode, Paths } from 'expo-file-system'
+import { Image } from 'expo-image'
 import * as ImageManipulator from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
 import * as Crypto from 'expo-crypto'
@@ -13,6 +15,8 @@ export const TESTIMONY_PHOTO_MAX_BYTES = 2 * 1024 * 1024
 const MAX_SIDE = 2048
 // Tried in order until the file fits. Each step makes the file smaller.
 const QUALITY_STEPS = [0.8, 0.6, 0.45]
+// Blurhash detail: 4 across and 3 down, the same as profile photos.
+const BLURHASH_COMPONENTS: [number, number] = [4, 3]
 
 export class PhotoTooLargeError extends Error {
   constructor() {
@@ -27,6 +31,8 @@ export type PreparedPhoto = {
   localUri: string
   width: number
   height: number
+  // Null when hashing failed. The photo still saves, just without a placeholder.
+  blurhash: string | null
 }
 
 // What a save does to the testimony's photo. 'unchanged' leaves it alone.
@@ -39,6 +45,7 @@ export type PhotoChange =
       localUri: string
       width: number | null
       height: number | null
+      blurhash: string | null
     }
 
 // Opens the camera and returns the taken photo's URI, or null if the user cancels or refuses access.
@@ -99,11 +106,22 @@ export async function preparePhoto(sourceUri: string): Promise<PreparedPhoto> {
         localUri: file.uri,
         width: saved.width,
         height: saved.height,
+        blurhash: await generateBlurhash(file.uri),
       }
     }
   }
 
   throw new PhotoTooLargeError()
+}
+
+// Computes the placeholder hash from the prepared file. It is optional: if hashing fails, the photo still saves.
+async function generateBlurhash(fileUri: string): Promise<string | null> {
+  try {
+    return await Image.generateBlurhashAsync(fileUri, BLURHASH_COMPONENTS)
+  } catch (error) {
+    Sentry.captureException(error, { tags: { feature: 'testimony-blurhash' } })
+    return null
+  }
 }
 
 // Deletes a prepared file that was never saved to a testimony. Missing files are ignored.

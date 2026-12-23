@@ -3,12 +3,15 @@ import { DatabaseSync } from 'node:sqlite'
 import { migrateTestimonyDatabase } from '../testimony-schema'
 import {
   createTestimony,
+  setTestimonyPhoto,
   setTestimonyStorage,
   softDeleteTestimony,
   updateTestimony,
 } from '../testimony-repository'
 import {
   syncTestimonies,
+  type RemotePhotoWrite,
+  type RemotePhotoRow,
   type RemoteTestimonyRow,
   type RemoteTestimonyWrite,
   type RemoteTombstone,
@@ -63,6 +66,23 @@ class FakeRemote implements TestimonyRemote {
   failNext = false
   // Fails only the tombstone read, so a test can stop a run after the removal but before the cursor moves.
   failTombstones = false
+  // Server photo rows by photo id, and the storage paths uploaded, in order.
+  photoRows = new Map<
+    string,
+    {
+      testimonyId: string
+      storagePath: string
+      width: number | null
+      height: number | null
+      blurhash: string | null
+    }
+  >()
+  uploads: string[] = []
+  // Fails the next upload only, so a test can check the retry.
+  failUploadNext = false
+  // Photo ids downloaded, in order. Fails the next download only.
+  downloads: string[] = []
+  failDownloadNext = false
 
   private tick(): string {
     this.clock += 1
@@ -118,6 +138,13 @@ class FakeRemote implements TestimonyRemote {
   async deleteCopy(id: string, reason: TombstoneReason): Promise<void> {
     this.maybeFail()
 
+    // Like the server, removing a testimony removes its photo rows.
+    for (const [photoId, photo] of this.photoRows) {
+      if (photo.testimonyId === id) {
+        this.photoRows.delete(photoId)
+      }
+    }
+
     if (this.rows.delete(id)) {
       this.tombstones.push({
         seq: this.tombstones.length + 1,
@@ -159,6 +186,65 @@ class FakeRemote implements TestimonyRemote {
   async removeStoragePaths(paths: string[]): Promise<void> {
     this.maybeFail()
     this.storageRemoved.push(...paths)
+
+    for (const [photoId, photo] of this.photoRows) {
+      if (paths.includes(photo.storagePath)) {
+        this.photoRows.delete(photoId)
+      }
+    }
+  }
+
+  async uploadPhoto(storagePath: string): Promise<void> {
+    this.maybeFail()
+
+    if (this.failUploadNext) {
+      this.failUploadNext = false
+      throw new Error('network down')
+    }
+
+    this.uploads.push(storagePath)
+  }
+
+  async savePhoto(row: RemotePhotoWrite): Promise<void> {
+    this.maybeFail()
+
+    // Mirrors the server's unique (testimony_id, position) rule, with every photo at position 0.
+    for (const [photoId, photo] of this.photoRows) {
+      if (photo.testimonyId === row.testimonyId && photoId !== row.id) {
+        throw new Error('duplicate key value violates unique constraint')
+      }
+    }
+
+    this.photoRows.set(row.id, {
+      testimonyId: row.testimonyId,
+      storagePath: row.storagePath,
+      width: row.width,
+      height: row.height,
+      blurhash: row.blurhash,
+    })
+  }
+
+  async listPhotos(): Promise<RemotePhotoRow[]> {
+    this.maybeFail()
+
+    return [...this.photoRows].map(([id, photo]) => ({
+      id,
+      testimonyId: photo.testimonyId,
+      storagePath: photo.storagePath,
+      width: photo.width,
+      height: photo.height,
+      blurhash: photo.blurhash,
+    }))
+  }
+
+  async downloadPhoto(mediaId: string): Promise<string> {
+    if (this.failDownloadNext) {
+      this.failDownloadNext = false
+      throw new Error('download failed')
+    }
+
+    this.downloads.push(mediaId)
+    return `file:///docs/testimony-media/${mediaId}.jpg`
   }
 
   // Simulates another device editing the server copy.
@@ -624,5 +710,295 @@ describe('syncTestimonies', () => {
       [],
     )
     expect(left).toEqual([])
+  })
+
+  it('uploads a photo for a synced testimony once the testimony is on the server', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('With photo'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+
+    const result = await syncTestimonies(db, remote, USER)
+
+    expect(result.photosUploaded).toBe(1)
+    expect(remote.uploads).toEqual(['user-1/t1/m1.jpg'])
+    expect(remote.photoRows.get('m1')).toEqual({
+      testimonyId: 't1',
+      storagePath: 'user-1/t1/m1.jpg',
+      width: 800,
+      height: 600,
+      blurhash: null,
+    })
+
+    const media = await db.getFirstAsync<{
+      storage_path: string
+      dirty: number
+    }>('SELECT storage_path, dirty FROM testimony_media WHERE id = ?', ['m1'])
+    expect(media).toEqual({ storage_path: 'user-1/t1/m1.jpg', dirty: 0 })
+  })
+
+  it('never uploads a photo for a device-only testimony', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Private'),
+      storage: 'device_only',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+
+    const result = await syncTestimonies(db, remote, USER)
+
+    expect(result.photosUploaded).toBe(0)
+    expect(remote.uploads).toEqual([])
+    expect(remote.photoRows.size).toBe(0)
+  })
+
+  it('retries a failed photo upload and does not duplicate the photo', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Retry'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+
+    remote.failUploadNext = true
+    await expect(syncTestimonies(db, remote, USER)).rejects.toThrow(
+      'network down',
+    )
+
+    const result = await syncTestimonies(db, remote, USER)
+
+    expect(result.photosUploaded).toBe(1)
+    expect(remote.uploads).toEqual(['user-1/t1/m1.jpg'])
+    expect(remote.photoRows.size).toBe(1)
+  })
+
+  it('replaces an uploaded photo, removing the old server row before the new one is saved', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Replace'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+    await syncTestimonies(db, remote, USER)
+
+    await setTestimonyPhoto(db, {
+      testimonyId: 't1',
+      userId: USER,
+      mediaId: 'm2',
+      localUri: 'file:///docs/m2.jpg',
+      width: 400,
+      height: 300,
+      blurhash: null,
+      now: LATER,
+    })
+    const result = await syncTestimonies(db, remote, USER)
+
+    expect(result.photosUploaded).toBe(1)
+    expect(remote.storageRemoved).toEqual(['user-1/t1/m1.jpg'])
+    expect([...remote.photoRows.keys()]).toEqual(['m2'])
+    expect(remote.uploads).toEqual(['user-1/t1/m1.jpg', 'user-1/t1/m2.jpg'])
+  })
+
+  it('uploads the photo again after the testimony goes device-only and back to synced', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Round trip'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+    await syncTestimonies(db, remote, USER)
+
+    await setTestimonyStorage(db, {
+      id: 't1',
+      userId: USER,
+      storage: 'device_only',
+      now: LATER,
+    })
+    await syncTestimonies(db, remote, USER)
+    expect(remote.photoRows.size).toBe(0)
+
+    await setTestimonyStorage(db, {
+      id: 't1',
+      userId: USER,
+      storage: 'synced',
+      now: LATER_STILL,
+    })
+    const result = await syncTestimonies(db, remote, USER)
+
+    expect(result.photosUploaded).toBe(1)
+    expect(remote.uploads).toEqual(['user-1/t1/m1.jpg', 'user-1/t1/m1.jpg'])
+    expect(remote.photoRows.get('m1')?.storagePath).toBe('user-1/t1/m1.jpg')
+  })
+
+  it('downloads a photo that another device uploaded to a synced testimony', async () => {
+    remote.rows.set('t1', {
+      id: 't1',
+      title: null,
+      body: 'From another device',
+      occurred_year: null,
+      occurred_month: null,
+      created_at: NOW,
+      updated_at: LATER,
+    })
+    remote.photoRows.set('m9', {
+      testimonyId: 't1',
+      storagePath: 'user-1/t1/m9.jpg',
+      width: 640,
+      height: 480,
+      blurhash: null,
+    })
+
+    const result = await syncTestimonies(db, remote, USER)
+
+    expect(result.photosDownloaded).toBe(1)
+    expect(remote.downloads).toEqual(['m9'])
+
+    const media = await db.getFirstAsync(
+      'SELECT local_uri, storage_path, width, height FROM testimony_media WHERE id = ?',
+      ['m9'],
+    )
+    expect(media).toEqual({
+      local_uri: 'file:///docs/testimony-media/m9.jpg',
+      storage_path: 'user-1/t1/m9.jpg',
+      width: 640,
+      height: 480,
+    })
+  })
+
+  it('replaces a local photo that another device replaced', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Replaced elsewhere'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: null,
+      },
+    })
+    await syncTestimonies(db, remote, USER)
+
+    remote.photoRows.delete('m1')
+    remote.photoRows.set('m2', {
+      testimonyId: 't1',
+      storagePath: 'user-1/t1/m2.jpg',
+      width: null,
+      height: null,
+      blurhash: null,
+    })
+    await syncTestimonies(db, remote, USER)
+
+    const media = await db.getAllAsync('SELECT id FROM testimony_media', [])
+    expect(media).toEqual([{ id: 'm2' }])
+    expect(remote.downloads).toEqual(['m2'])
+  })
+
+  it('keeps the testimony when a photo download fails, and downloads it on the next run', async () => {
+    remote.rows.set('t1', {
+      id: 't1',
+      title: null,
+      body: 'Download later',
+      occurred_year: null,
+      occurred_month: null,
+      created_at: NOW,
+      updated_at: LATER,
+    })
+    remote.photoRows.set('m9', {
+      testimonyId: 't1',
+      storagePath: 'user-1/t1/m9.jpg',
+      width: null,
+      height: null,
+      blurhash: null,
+    })
+    remote.failDownloadNext = true
+
+    const first = await syncTestimonies(db, remote, USER)
+
+    expect(first.photosDownloaded).toBe(0)
+    expect((await localRow(db, 't1'))?.body).toBe('Download later')
+
+    const second = await syncTestimonies(db, remote, USER)
+
+    expect(second.photosDownloaded).toBe(1)
+    expect(remote.downloads).toEqual(['m9'])
+  })
+
+  it('carries the blurhash to the server and to another device', async () => {
+    const hash = 'LKO2?U%2Tw=w'
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Hashed'),
+      storage: 'synced',
+      now: NOW,
+      photo: {
+        mediaId: 'm1',
+        localUri: 'file:///docs/m1.jpg',
+        width: 800,
+        height: 600,
+        blurhash: hash,
+      },
+    })
+    await syncTestimonies(db, remote, USER)
+
+    expect(remote.photoRows.get('m1')?.blurhash).toBe(hash)
+
+    // Another device reads the same server copy and keeps the hash for its placeholder.
+    const other = createTestDb()
+    await migrateTestimonyDatabase(other.db)
+    await syncTestimonies(other.db, remote, USER)
+
+    const media = await other.db.getFirstAsync<{ blurhash: string | null }>(
+      'SELECT blurhash FROM testimony_media WHERE id = ?',
+      ['m1'],
+    )
+    expect(media).toEqual({ blurhash: hash })
+    other.raw.close()
   })
 })

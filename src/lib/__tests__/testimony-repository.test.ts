@@ -234,6 +234,7 @@ describe('testimony repository', () => {
         localUri: 'file:///photo.jpg',
         width: 800,
         height: 600,
+        blurhash: null,
         now: T2,
       })
 
@@ -245,6 +246,7 @@ describe('testimony repository', () => {
         storagePath: null,
         width: 800,
         height: 600,
+        blurhash: null,
       })
     })
   })
@@ -441,6 +443,7 @@ describe('testimony repository', () => {
         localUri: 'file:///one.jpg',
         width: 1,
         height: 1,
+        blurhash: null,
         now: T2,
       })
       // Simulate sync having uploaded the first photo.
@@ -455,6 +458,7 @@ describe('testimony repository', () => {
         localUri: 'file:///two.jpg',
         width: 2,
         height: 2,
+        blurhash: null,
         now: T3,
       })
 
@@ -480,6 +484,7 @@ describe('testimony repository', () => {
           localUri: `file:///${mediaId}.jpg`,
           width: null,
           height: null,
+          blurhash: null,
           now: T2,
         })
       }
@@ -499,6 +504,7 @@ describe('testimony repository', () => {
           localUri: 'file:///x.jpg',
           width: null,
           height: null,
+          blurhash: null,
           now: T2,
         }),
       ).rejects.toThrow('Testimony not found')
@@ -517,6 +523,7 @@ describe('testimony repository', () => {
         localUri: 'file:///one.jpg',
         width: null,
         height: null,
+        blurhash: null,
         now: T2,
       })
       raw
@@ -552,6 +559,7 @@ describe('testimony repository', () => {
           localUri: 'file:///documents/m1.jpg',
           width: 1600,
           height: 900,
+          blurhash: null,
         },
       })
 
@@ -562,6 +570,7 @@ describe('testimony repository', () => {
         storagePath: null,
         width: 1600,
         height: 900,
+        blurhash: null,
       })
     })
   })

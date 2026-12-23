@@ -40,6 +40,7 @@ type TestimonyRow = {
   photo_storage_path: string | null
   photo_width: number | null
   photo_height: number | null
+  photo_blurhash: string | null
 }
 
 // Joins the first photo (position 0) so a list row can show its thumbnail in one query.
@@ -48,7 +49,7 @@ const SELECT_TESTIMONY = `
     t.id, t.user_id, t.title, t.body, t.occurred_year, t.occurred_month,
     t.storage, t.created_at, t.updated_at, t.deleted_at, t.dirty,
     m.id AS photo_id, m.local_uri AS photo_local_uri, m.storage_path AS photo_storage_path,
-    m.width AS photo_width, m.height AS photo_height
+    m.width AS photo_width, m.height AS photo_height, m.blurhash AS photo_blurhash
   FROM testimonies t
   LEFT JOIN testimony_media m ON m.testimony_id = t.id AND m.position = 0
 `
@@ -75,6 +76,7 @@ function rowToTestimony(row: TestimonyRow): Testimony {
             storagePath: row.photo_storage_path,
             width: row.photo_width,
             height: row.photo_height,
+            blurhash: row.photo_blurhash,
           },
   }
 }
@@ -102,6 +104,7 @@ export type PreparedPhotoRow = {
   localUri: string
   width: number | null
   height: number | null
+  blurhash: string | null
 }
 
 // Expects normalized input (see normalizeTestimonyInput). Throws TestimonyValidationError if invalid.
@@ -132,14 +135,15 @@ export async function createTestimony(
 
     if (params.photo !== undefined) {
       await txn.runAsync(
-        `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, dirty)
-         VALUES (?, ?, 0, ?, NULL, ?, ?, 1)`,
+        `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, blurhash, dirty)
+         VALUES (?, ?, 0, ?, NULL, ?, ?, ?, 1)`,
         [
           params.photo.mediaId,
           params.id,
           params.photo.localUri,
           params.photo.width,
           params.photo.height,
+          params.photo.blurhash,
         ],
       )
     }
@@ -259,6 +263,7 @@ export type SetTestimonyPhotoParams = {
   localUri: string
   width: number | null
   height: number | null
+  blurhash: string | null
   now: string
 }
 
@@ -285,14 +290,15 @@ export async function setTestimonyPhoto(
     ])
 
     await txn.runAsync(
-      `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, dirty)
-       VALUES (?, ?, 0, ?, NULL, ?, ?, 1)`,
+      `INSERT INTO testimony_media (id, testimony_id, position, local_uri, storage_path, width, height, blurhash, dirty)
+       VALUES (?, ?, 0, ?, NULL, ?, ?, ?, 1)`,
       [
         params.mediaId,
         params.testimonyId,
         params.localUri,
         params.width,
         params.height,
+        params.blurhash,
       ],
     )
 
