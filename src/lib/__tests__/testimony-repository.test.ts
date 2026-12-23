@@ -10,6 +10,7 @@ import {
   deleteTestimonyDraft,
   deleteUnsyncedTestimonies,
   getLastNewStorage,
+  keepStaleTestimony,
   getTestimony,
   listTestimonies,
   listUnsyncedTestimonyIds,
@@ -946,6 +947,59 @@ describe('testimony repository', () => {
           baseUpdatedAt: null,
         }),
       ).toBeNull()
+    })
+  })
+
+  describe('stale testimonies', () => {
+    beforeEach(async () => {
+      await createTestimony(db, {
+        id: 'stale',
+        userId: USER,
+        input,
+        storage: 'device_only',
+        now: T1,
+      })
+      raw
+        .prepare('UPDATE testimonies SET needs_review = 1 WHERE id = ?')
+        .run('stale')
+    })
+
+    it('reports needsReview on the testimony', async () => {
+      expect(await getTestimony(db, USER, 'stale')).toMatchObject({
+        needsReview: true,
+      })
+    })
+
+    it('keeping it clears the flag and leaves it device-only', async () => {
+      await keepStaleTestimony(db, { id: 'stale', userId: USER })
+
+      expect(await getTestimony(db, USER, 'stale')).toMatchObject({
+        needsReview: false,
+        storage: 'device_only',
+      })
+    })
+
+    it('keeping it does not touch another user’s testimony', async () => {
+      await keepStaleTestimony(db, { id: 'stale', userId: OTHER_USER })
+
+      expect(await getTestimony(db, USER, 'stale')).toMatchObject({
+        needsReview: true,
+      })
+    })
+
+    it('saving it to the account again clears the flag and marks it for upload', async () => {
+      await setTestimonyStorage(db, {
+        id: 'stale',
+        userId: USER,
+        storage: 'synced',
+        now: T2,
+      })
+
+      expect(await getTestimony(db, USER, 'stale')).toMatchObject({
+        needsReview: false,
+        storage: 'synced',
+        dirty: true,
+      })
     })
   })
 

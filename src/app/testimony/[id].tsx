@@ -40,6 +40,8 @@ import {
 import { getRemoteTestimony } from '../../lib/testimony-remote-read'
 import {
   getTestimony,
+  keepStaleTestimony,
+  setTestimonyStorage,
   softDeleteTestimony,
 } from '../../lib/testimony-repository'
 import type {
@@ -315,6 +317,7 @@ function TestimonyDetail({ id, userId }: { id: string; userId: string }) {
         userId={userId}
         deleting={deleting}
         onDeleting={setDeleting}
+        onChanged={load}
       />
     </>
   )
@@ -326,6 +329,8 @@ type TestimonyBodyProps = {
   userId: string
   deleting: boolean
   onDeleting: (value: boolean) => void
+  // Reloads this testimony after the user changes how it's kept.
+  onChanged: () => void
 }
 
 // The whole photo, uncropped. Uses its real shape when the size is known, so the frame fits it.
@@ -353,6 +358,7 @@ function TestimonyBody({
   userId,
   deleting,
   onDeleting,
+  onChanged,
 }: TestimonyBodyProps) {
   const colors = useThemeColors()
   const insets = useSafeAreaInsets()
@@ -361,6 +367,42 @@ function TestimonyBody({
     testimony.occurredMonth,
   )
   const syncStatus = syncStatusLabel(testimony)
+
+  // Keeps a removed testimony on this device as it is, without saving it to the account.
+  async function keepOnDevice() {
+    if (db === null) {
+      return
+    }
+
+    try {
+      await keepStaleTestimony(db, { id: testimony.id, userId })
+      onChanged()
+    } catch (error: unknown) {
+      Sentry.captureException(error, { tags: { feature: 'testimony-keep' } })
+      Alert.alert("Couldn't update", 'Try again in a moment.')
+    }
+  }
+
+  // Sends the testimony back to the account. The next sync uploads it as a new copy.
+  async function saveToAccountAgain() {
+    if (db === null) {
+      return
+    }
+
+    try {
+      await setTestimonyStorage(db, {
+        id: testimony.id,
+        userId,
+        storage: 'synced',
+        now: new Date().toISOString(),
+      })
+      notifyTestimoniesChanged()
+      onChanged()
+    } catch (error: unknown) {
+      Sentry.captureException(error, { tags: { feature: 'testimony-keep' } })
+      Alert.alert("Couldn't update", 'Try again in a moment.')
+    }
+  }
 
   function confirmDelete() {
     Alert.alert(
@@ -471,12 +513,39 @@ function TestimonyBody({
           text="This testimony couldn’t be saved to your account. It stays on this device and will keep trying."
         />
       ) : null}
+      {testimony.needsReview ? (
+        <Callout
+          icon="alert-circle-outline"
+          style={styles.callout}
+          text="This testimony was removed from your account on another device, so it’s only on this phone now."
+        />
+      ) : null}
 
       <Text selectable style={[styles.story, { color: colors.text }]}>
         {testimony.body}
       </Text>
 
       <SettingsGroup>
+        {testimony.needsReview ? (
+          <>
+            <SettingsRow
+              title="Keep on this device"
+              icon="lock-closed-outline"
+              onPress={() => {
+                void keepOnDevice()
+              }}
+              accessibilityHint="Keeps the testimony only on this device"
+            />
+            <SettingsRow
+              title="Save to my account again"
+              icon="cloud-upload-outline"
+              onPress={() => {
+                void saveToAccountAgain()
+              }}
+              accessibilityHint="Saves the testimony to your account as a new copy"
+            />
+          </>
+        ) : null}
         <SettingsRow
           title={deleting ? 'Deleting' : 'Delete testimony'}
           icon="trash-outline"

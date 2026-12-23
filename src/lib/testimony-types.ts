@@ -40,6 +40,9 @@ export type Testimony = {
   // True when this device has unsaved edits for the testimony (a current draft).
   hasDraft: boolean
   syncError: TestimonySyncError | null
+  // True when the account's copy was removed on another device, so this device kept it as device-only.
+  // Cleared when the user keeps it or saves it to the account again.
+  needsReview: boolean
   // The first photo, or null. One photo per testimony for now.
   photo: TestimonyPhoto | null
 }

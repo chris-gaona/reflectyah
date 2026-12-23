@@ -44,6 +44,7 @@ type TestimonyRow = {
   deleted_at: string | null
   dirty: number
   sync_error: TestimonySyncError | null
+  needs_review: number
   has_draft: number
   photo_id: string | null
   photo_file_name: string | null
@@ -57,7 +58,7 @@ type TestimonyRow = {
 const SELECT_TESTIMONY = `
   SELECT
     t.id, t.user_id, t.title, t.body, t.occurred_year, t.occurred_month,
-    t.storage, t.created_at, t.updated_at, t.deleted_at, t.dirty, t.sync_error,
+    t.storage, t.created_at, t.updated_at, t.deleted_at, t.dirty, t.sync_error, t.needs_review,
     EXISTS (
       SELECT 1 FROM testimony_drafts d
        WHERE d.user_id = t.user_id AND d.draft_key = t.id AND d.base_updated_at IS t.updated_at
@@ -83,6 +84,7 @@ function rowToTestimony(row: TestimonyRow): Testimony {
     dirty: row.dirty === 1,
     hasDraft: row.has_draft === 1,
     syncError: row.sync_error,
+    needsReview: row.needs_review === 1,
     photo:
       row.photo_id === null || row.photo_file_name === null
         ? null
@@ -295,6 +297,17 @@ export async function deleteAllLocalTestimonyData(
   await deleteUnreferencedPhotoFiles(
     db,
     files.map(row => row.local_file_name),
+  )
+}
+
+// The user chose to keep a stale testimony on this device. Clears the review flag and leaves it device-only.
+export async function keepStaleTestimony(
+  db: TestimonyDb,
+  params: { id: string; userId: string },
+): Promise<void> {
+  await db.runAsync(
+    'UPDATE testimonies SET needs_review = 0 WHERE id = ? AND user_id = ? AND needs_review = 1',
+    [params.id, params.userId],
   )
 }
 

@@ -52,6 +52,7 @@ function toTestimony(row: RemoteRow, photo: TestimonyPhoto | null): Testimony {
     hasDraft: false,
     // The web copy is read-only and never runs sync, so it has no sync problems to show.
     syncError: null,
+    needsReview: false,
     photo,
   }
 }
