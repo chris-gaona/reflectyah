@@ -117,6 +117,12 @@ function RootLayout() {
                 name="testimony/[id]"
                 options={{ title: 'Testimony', headerBackTitle: 'Back' }}
               />
+              {__DEV__ ? (
+                <Stack.Screen
+                  name="dev-files"
+                  options={{ title: 'App files', headerBackTitle: 'Back' }}
+                />
+              ) : null}
             </Stack>
             <AccountSheet />
           </BottomSheetModalProvider>

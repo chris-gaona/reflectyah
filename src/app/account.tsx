@@ -443,6 +443,17 @@ export default function AccountScreen() {
           />
         </SettingsGroup>
 
+        {__DEV__ ? (
+          <SettingsGroup title="Development">
+            <SettingsRow
+              title="Browse app files"
+              icon="folder-open-outline"
+              onPress={() => router.push('/dev-files')}
+              accessibilityHint="Opens a read-only browser of the app's files"
+            />
+          </SettingsGroup>
+        ) : null}
+
         {message !== undefined ? (
           <Text
             accessibilityRole="alert"
