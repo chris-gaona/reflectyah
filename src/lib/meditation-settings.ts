@@ -1,7 +1,8 @@
 import 'expo-sqlite/localStorage/install'
 
 // Meditation settings for this device. Kept in the expo-sqlite localStorage shim, so they work
-// offline and survive restarts. Not synced to the account or other devices.
+// offline and survive restarts. Not synced to the account or other devices. The session length is
+// the last one picked in the pinned verse sheet, and it's the default the next time.
 const STORAGE_KEY = 'meditation-settings'
 
 export const SESSION_MINUTES = [2, 5, 10, 20] as const

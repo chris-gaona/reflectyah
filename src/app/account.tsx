@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { FontAwesome6 } from '@expo/vector-icons'
 import {
   Alert,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,7 +15,6 @@ import { useAppToast } from '../components/app-toast-provider'
 import { AvatarImage } from '../components/avatar-image'
 import { AvatarOptionsSheet } from '../components/avatar-options-sheet'
 import {
-  SettingsChoiceRow,
   SettingsGroup,
   SettingsRow,
   SettingsSwitchRow,
@@ -25,7 +23,6 @@ import { SignOutSheet, type UnsyncedChoice } from '../components/sign-out-sheet'
 import { useAuth } from '../hooks/use-auth'
 import { useAutoPlaySetting } from '../hooks/use-auto-play-setting'
 import { useIsOnline } from '../hooks/use-is-online'
-import { useMeditationSettings } from '../hooks/use-meditation-settings'
 import { forgetAvatar, useAvatar, type AvatarState } from '../hooks/use-avatar'
 import { useTestimonyDb } from '../hooks/use-testimony-db'
 import { removeAvatar } from '../lib/avatar'
@@ -45,7 +42,6 @@ import {
   getCachedFullName,
   subscribeToFullNameChanges,
 } from '../lib/profile'
-import { SESSION_MINUTES } from '../lib/meditation-settings'
 import { unpinPassage } from '../lib/pinned-passage'
 import {
   deleteAllLocalTestimonyData,
@@ -62,12 +58,6 @@ type PendingAction = 'signOut' | 'signOutAll' | 'delete' | 'removePhoto'
 
 // Sign-out comes in two forms: this device only, or every device.
 type SignOutKind = 'device' | 'everywhere'
-
-// Meditation choices. Labels are read as numbers and words, so screen readers say them clearly.
-const SESSION_OPTIONS = SESSION_MINUTES.map(minutes => ({
-  value: minutes,
-  label: `${minutes} min`,
-}))
 
 // Photo size in dp. Large enough to be the screen's main element.
 const AVATAR_SIZE = 128
@@ -93,7 +83,6 @@ export default function AccountScreen() {
   const showAppToast = useAppToast()
   const isOnline = useIsOnline()
 
-  const [meditation, setMeditation] = useMeditationSettings()
   const signedIn = isReady && user !== null && !isAnonymous
   const showSignedIn = signedIn || leaving !== undefined
   const version = Constants.expoConfig?.version ?? 'Unknown'
@@ -531,22 +520,6 @@ export default function AccountScreen() {
             />
           </SettingsGroup>
         )}
-
-        {Platform.OS !== 'web' ? (
-          <SettingsGroup
-            title="Meditation"
-            footer="Saved on this device only. Not synced to your other devices."
-          >
-            <SettingsChoiceRow
-              title="Session length"
-              icon="clock"
-              options={SESSION_OPTIONS}
-              selected={meditation.sessionMinutes}
-              onSelect={sessionMinutes => setMeditation({ sessionMinutes })}
-              accessibilityHint="Sets how long a meditation session lasts"
-            />
-          </SettingsGroup>
-        ) : null}
 
         {showSignedIn ? (
           <SettingsGroup

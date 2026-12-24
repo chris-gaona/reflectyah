@@ -57,7 +57,7 @@ export function PinnedVerseSheet({
   const sheetRef = useRef<BottomSheetModal>(null)
   // Set when Unpin is tapped. The unpin runs once the sheet has closed.
   const pendingUnpin = useRef(false)
-  // Set when Meditate is tapped. The meditation screen opens once the sheet has closed.
+  // Set when Meditate is tapped. The length overlay opens once the sheet has closed.
   const pendingMeditate = useRef(false)
   // Dismissing a sheet that was never presented leaves gorhom's modal stuck, so track presentation.
   const wasPresented = useRef(false)
@@ -86,7 +86,7 @@ export function PinnedVerseSheet({
     }
     if (pendingMeditate.current) {
       pendingMeditate.current = false
-      router.push('/meditation')
+      router.push('/meditate-start')
     }
   }
 

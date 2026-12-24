@@ -121,6 +121,15 @@ function RootLayout() {
                   headerShown: false,
                 }}
               />
+              {/* A small overlay over the pinned verse. Asks how long the session is, then starts it. */}
+              <Stack.Screen
+                name="meditate-start"
+                options={{
+                  presentation: 'transparentModal',
+                  headerShown: false,
+                  animation: 'fade',
+                }}
+              />
               {/* Full screen so long testimonies have room to write. Cancel goes through the discard prompt. */}
               <Stack.Screen
                 name="testimony-form"

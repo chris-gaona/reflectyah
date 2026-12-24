@@ -38,7 +38,7 @@ import { meditationPrompts } from '../lib/meditation-prompts'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
-// Full-screen meditation on the pinned verse. The session length comes from the account settings.
+// Full-screen meditation on the pinned verse. The session length is the one picked in the pinned sheet.
 // The reader moves between prompts with Back and Next in the header, or a horizontal swipe. The
 // total session time ends the session on a completion screen. Prompts never advance on a timer.
 // Each prompt shows alone first. The passage fades in a few seconds later, or sooner on a tap.
