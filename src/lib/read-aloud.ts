@@ -53,32 +53,6 @@ export function buildSearchSegments(result: SearchResult): SpeechSegment[] {
   return segments
 }
 
-// Testimony: the title, then each paragraph. Paragraphs are split on blank lines so the
-// player can show progress through a long story. Text is read as written.
-export function buildTestimonySegments(
-  title: string | null,
-  body: string,
-): SpeechSegment[] {
-  const segments: SpeechSegment[] = []
-  const trimmedTitle = title?.trim() ?? ''
-  if (trimmedTitle) {
-    segments.push({ text: trimmedTitle, statusLabel: 'Reading title' })
-  }
-  const paragraphs = body
-    .split(/\n\s*\n/)
-    .map(paragraph => paragraph.trim())
-    .filter(paragraph => paragraph.length > 0)
-  const total = paragraphs.length
-  paragraphs.forEach((paragraph, index) => {
-    segments.push({
-      text: paragraph,
-      statusLabel:
-        total > 1 ? `Reading part ${index + 1} of ${total}` : 'Reading story',
-    })
-  })
-  return segments
-}
-
 // Splits each segment into utterances no longer than maxChars, keeping segment order.
 export function buildSpeechUtterances(
   segments: SpeechSegment[],

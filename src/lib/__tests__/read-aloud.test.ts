@@ -2,7 +2,6 @@ import type { SearchResult } from '../bible-search'
 import {
   buildSearchSegments,
   buildSpeechUtterances,
-  buildTestimonySegments,
   pickSpeechVoice,
   spokenReference,
   splitForSpeech,
@@ -67,36 +66,6 @@ describe('buildSearchSegments', () => {
     expect(
       buildSearchSegments({ ...result, commentary: '', passages: [] }),
     ).toEqual([])
-  })
-})
-
-describe('buildTestimonySegments', () => {
-  it('reads the title, then each paragraph with progress', () => {
-    expect(
-      buildTestimonySegments(
-        'My week',
-        'First paragraph.\n\nSecond paragraph.',
-      ),
-    ).toEqual([
-      { text: 'My week', statusLabel: 'Reading title' },
-      { text: 'First paragraph.', statusLabel: 'Reading part 1 of 2' },
-      { text: 'Second paragraph.', statusLabel: 'Reading part 2 of 2' },
-    ])
-  })
-
-  it('reads a single-paragraph story without a part count', () => {
-    expect(buildTestimonySegments(null, 'Just one block.')).toEqual([
-      { text: 'Just one block.', statusLabel: 'Reading story' },
-    ])
-  })
-
-  it('leaves times and numbers in the story as written', () => {
-    const [segment] = buildTestimonySegments(null, 'I woke at 3:15 that day.')
-    expect(segment.text).toBe('I woke at 3:15 that day.')
-  })
-
-  it('returns nothing for an empty title and body', () => {
-    expect(buildTestimonySegments('  ', '\n\n  ')).toEqual([])
   })
 })
 
