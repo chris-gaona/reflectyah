@@ -114,6 +114,32 @@ export async function signInWithEmail(email: string, password: string) {
   return data
 }
 
+// Passwordless sign-in for accounts created without a password. Emails a 6-digit code.
+// shouldCreateUser is false, so this never creates an account.
+export async function sendSignInCode(email: string) {
+  const { data, error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
+  })
+  if (error) {
+    throw error
+  }
+  return data
+}
+
+// Confirms the sign-in code. Supabase signs the user in with the returned session.
+export async function verifySignInCode(email: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: 'email',
+  })
+  if (error) {
+    throw error
+  }
+  return data
+}
+
 // Deletes the signed-in account on the server. Only the server can remove the auth user,
 // so this calls the delete-account function. The local session is cleared only after the
 // server confirms, so a failed delete leaves the user signed in.

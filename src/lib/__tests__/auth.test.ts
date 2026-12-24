@@ -7,10 +7,12 @@ import {
   linkEmail,
   sendPasswordResetCode,
   setPassword,
+  sendSignInCode,
   signInWithEmail,
   signOut,
   verifyEmailCode,
   verifyPasswordResetCode,
+  verifySignInCode,
 } from '../auth'
 import { supabase } from '../supabase'
 
@@ -26,6 +28,7 @@ jest.mock('../supabase', () => ({
       updateUser: jest.fn(),
       verifyOtp: jest.fn(),
       resetPasswordForEmail: jest.fn(),
+      signInWithOtp: jest.fn(),
     },
     functions: {
       invoke: jest.fn(),
@@ -232,6 +235,50 @@ describe('auth', () => {
       auth.signInWithPassword.mockResolvedValue({ data: null, error })
 
       await expect(signInWithEmail('a@b.co', 'wrong')).rejects.toBe(error)
+    })
+  })
+
+  describe('sendSignInCode', () => {
+    it('emails a code and never creates an account', async () => {
+      auth.signInWithOtp.mockResolvedValue({ data: {}, error: null })
+
+      await sendSignInCode('a@b.co')
+
+      expect(auth.signInWithOtp).toHaveBeenCalledWith({
+        email: 'a@b.co',
+        options: { shouldCreateUser: false },
+      })
+    })
+
+    it('throws the Supabase error on failure', async () => {
+      const error = new Error('Signups not allowed for otp')
+      auth.signInWithOtp.mockResolvedValue({ data: null, error })
+
+      await expect(sendSignInCode('a@b.co')).rejects.toBe(error)
+    })
+  })
+
+  describe('verifySignInCode', () => {
+    it('verifies the 6-digit code as an email sign-in', async () => {
+      auth.verifyOtp.mockResolvedValue({
+        data: { user: REAL_USER },
+        error: null,
+      })
+
+      await verifySignInCode('a@b.co', '123456')
+
+      expect(auth.verifyOtp).toHaveBeenCalledWith({
+        email: 'a@b.co',
+        token: '123456',
+        type: 'email',
+      })
+    })
+
+    it('throws the Supabase error for a wrong or expired code', async () => {
+      const error = new Error('Token has expired or is invalid')
+      auth.verifyOtp.mockResolvedValue({ data: null, error })
+
+      await expect(verifySignInCode('a@b.co', '000000')).rejects.toBe(error)
     })
   })
 

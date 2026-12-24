@@ -69,6 +69,14 @@ function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="sign-in-code"
+                options={{
+                  presentation: 'modal',
+                  title: 'Sign in with a code',
+                  headerLeft: () => <DoneButton />,
+                }}
+              />
+              <Stack.Screen
                 name="sign-up"
                 options={{
                   presentation: 'modal',
