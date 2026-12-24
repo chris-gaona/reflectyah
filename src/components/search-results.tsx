@@ -1,11 +1,18 @@
+import * as Clipboard from 'expo-clipboard'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 
 import type { ReadAloud } from '../hooks/use-read-aloud'
-import type { SearchErrorCode, SearchOutcome } from '../lib/bible-search'
+import { AI_DISCLAIMER, formatAnswer, shareAnswer } from '../lib/answer-share'
+import type {
+  SearchErrorCode,
+  SearchOutcome,
+  SearchResult,
+} from '../lib/bible-search'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
+import { useAppToast } from './app-toast-provider'
 import { ReadAloudPlayer } from './read-aloud-player'
 import { SearchPassageItem } from './search-passage'
 import { SearchSkeleton } from './search-skeleton'
@@ -27,9 +34,21 @@ export function messageForSearchError(code: SearchErrorCode): string {
   return ERROR_MESSAGES[code]
 }
 
-// Shown under the commentary. The commentary is AI text, so it can be wrong.
-export const AI_DISCLAIMER =
-  'Commentary is written by AI and can make mistakes. Check the passages against your Bible.'
+// Kept exported here so existing imports keep working. The text lives in lib/answer-share.
+export { AI_DISCLAIMER }
+
+// What a screen reader says when a search finishes. The loading card's live region is removed
+// once results replace it, so the outcome is announced separately.
+export function announcementForOutcome(outcome: SearchOutcome): string {
+  if (!outcome.ok) {
+    return messageForSearchError(outcome.code)
+  }
+  const count = outcome.data.passages.length
+  if (count === 0) {
+    return 'Results ready. No passages matched this question.'
+  }
+  return `Results ready. ${count} ${count === 1 ? 'passage' : 'passages'} found.`
+}
 
 type SearchResultsProps = {
   question: string
@@ -53,6 +72,7 @@ export function SearchResults({
 }: SearchResultsProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
+  const showAppToast = useAppToast()
   // Each state mounts a new root view, so the entering fade plays on every change.
   const entering = reduceMotion
     ? undefined
@@ -89,11 +109,30 @@ export function SearchResults({
     )
   }
 
-  const { commentary, passages, dropped } = outcome.data
+  const answer = outcome.data
+  const { commentary, passages, dropped } = answer
   // API.Bible repeats the same credit on each passage, so show each distinct line once.
   const credits = Array.from(
     new Set(passages.map(passage => passage.credit)),
   ).filter(credit => credit.length > 0)
+
+  // Shares the whole answer. Browsers without the Web Share API get a copy instead.
+  async function handleShareAnswer(shared: SearchResult) {
+    try {
+      const outcomeOfShare = await shareAnswer(question, shared)
+      if (outcomeOfShare === 'unsupported') {
+        const copied = await Clipboard.setStringAsync(
+          formatAnswer(question, shared),
+        )
+        showAppToast(
+          copied ? 'Answer copied' : "Couldn't share the answer",
+          copied ? 'success' : 'danger',
+        )
+      }
+    } catch {
+      showAppToast("Couldn't share the answer")
+    }
+  }
 
   return (
     <Animated.View
@@ -145,11 +184,11 @@ export function SearchResults({
               accessibilityHint="Returns to the start screen with example searches"
               onPress={onStartOver}
               style={({ pressed }) => [
-                styles.startOver,
+                styles.outlineButton,
                 { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
               ]}
             >
-              <Text style={[styles.startOverText, { color: colors.text }]}>
+              <Text style={[styles.outlineButtonText, { color: colors.text }]}>
                 Try a different search
               </Text>
             </Pressable>
@@ -185,6 +224,21 @@ export function SearchResults({
           Some passages couldn&apos;t be loaded.
         </Text>
       ) : null}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Share answer"
+        accessibilityHint="Opens the share sheet with the question, commentary and passages"
+        onPress={() => handleShareAnswer(answer)}
+        style={({ pressed }) => [
+          styles.outlineButton,
+          { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+        ]}
+      >
+        <Text style={[styles.outlineButtonText, { color: colors.text }]}>
+          Share answer
+        </Text>
+      </Pressable>
 
       {credits.map(credit => (
         <Text key={credit} style={[styles.credit, { color: colors.textMuted }]}>
@@ -253,7 +307,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   // Full-width outline button, 48 dp tall so it meets the touch target size.
-  startOver: {
+  outlineButton: {
     minHeight: 48,
     alignSelf: 'stretch',
     justifyContent: 'center',
@@ -261,7 +315,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 24,
   },
-  startOverText: {
+  outlineButtonText: {
     fontFamily: fontFamily.title,
     fontSize: 16,
     textAlign: 'center',

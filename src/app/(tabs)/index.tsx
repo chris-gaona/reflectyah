@@ -4,6 +4,7 @@ import { router } from 'expo-router'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AccessibilityInfo,
   Image,
   Pressable,
   StyleSheet,
@@ -45,7 +46,10 @@ import {
 import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
 import { RemainingSearchesPill } from '../../components/remaining-searches-pill'
-import { SearchResults } from '../../components/search-results'
+import {
+  SearchResults,
+  announcementForOutcome,
+} from '../../components/search-results'
 import { Toast } from '../../components/toast'
 import { VoiceSearchButton } from '../../components/voice-search-button'
 import { useIsOnline } from '../../hooks/use-is-online'
@@ -258,6 +262,7 @@ export default function SearchScreen() {
     if (result.ok) {
       successHaptic()
     }
+    AccessibilityInfo.announceForAccessibility(announcementForOutcome(result))
 
     // Keep the last known count so the start screen can show it after "new search".
     if (result.ok && result.data.remaining !== undefined) {

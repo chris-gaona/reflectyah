@@ -2,12 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { Platform, Share } from 'react-native'
 
 import type { SearchPassage } from './bible-search'
-
-// Plain text used for both copy and share, so the two actions always match.
-// Example: "John 3:16 (NIV)\nFor God so loved the world..."
-export function formatPassage(passage: SearchPassage): string {
-  return `${passage.reference} (${passage.translation})\n${passage.text}`
-}
+import { formatPassage } from './passage-format'
 
 // Returns true when the text reached the clipboard.
 export async function copyPassage(passage: SearchPassage): Promise<boolean> {

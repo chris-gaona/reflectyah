@@ -1,5 +1,9 @@
-import type { SearchErrorCode } from '../../lib/bible-search'
-import { AI_DISCLAIMER, messageForSearchError } from '../search-results'
+import type { SearchErrorCode, SearchResult } from '../../lib/bible-search'
+import {
+  AI_DISCLAIMER,
+  announcementForOutcome,
+  messageForSearchError,
+} from '../search-results'
 import { remainingSearchesMessage } from '../remaining-searches-pill'
 
 // Reanimated's native worklets don't start under Jest. This stub covers only what
@@ -61,6 +65,46 @@ describe('messageForSearchError', () => {
   it('tells the user when the quota resets', () => {
     expect(messageForSearchError('quota_exceeded')).toBe(
       "You've reached today's search limit. It resets tomorrow.",
+    )
+  })
+})
+
+describe('announcementForOutcome', () => {
+  const passage = {
+    reference: 'John 14:27',
+    text: 'Peace I leave with you.',
+    translation: 'ESV',
+    credit: 'ESV credit',
+  }
+
+  function okWith(passages: SearchResult['passages']) {
+    return {
+      ok: true as const,
+      data: { commentary: 'Commentary', passages, dropped: 0 },
+    }
+  }
+
+  it('uses the singular for one passage', () => {
+    expect(announcementForOutcome(okWith([passage]))).toBe(
+      'Results ready. 1 passage found.',
+    )
+  })
+
+  it('uses the plural for several passages', () => {
+    expect(announcementForOutcome(okWith([passage, passage]))).toBe(
+      'Results ready. 2 passages found.',
+    )
+  })
+
+  it('says when no passages matched', () => {
+    expect(announcementForOutcome(okWith([]))).toBe(
+      'Results ready. No passages matched this question.',
+    )
+  })
+
+  it('announces the same message the error card shows', () => {
+    expect(announcementForOutcome({ ok: false, code: 'network' })).toBe(
+      messageForSearchError('network'),
     )
   })
 })
