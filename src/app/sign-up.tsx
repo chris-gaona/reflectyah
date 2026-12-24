@@ -39,6 +39,9 @@ type Step = 'email' | 'code' | 'password'
 // Error codes that mean "this email already belongs to an account".
 const EXISTING_ACCOUNT_CODES = new Set(['email_exists', 'user_already_exists'])
 
+const STEP_NUMBER: Record<Step, number> = { email: 1, code: 2, password: 3 }
+const TOTAL_STEPS = 3
+
 export default function SignUpScreen() {
   const colors = useThemeColors()
   const { isReady, user, isAnonymous } = useAuth()
@@ -219,10 +222,18 @@ export default function SignUpScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.form}>
+          <Text
+            accessibilityLabel={`Step ${STEP_NUMBER[step]} of ${TOTAL_STEPS}`}
+            style={[styles.progress, { color: colors.textMuted }]}
+          >
+            {`Step ${STEP_NUMBER[step]} of ${TOTAL_STEPS}`}
+          </Text>
+
           {step === 'email' ? (
             <>
               <Text style={[styles.intro, { color: colors.text }]}>
-                We’ll send a code to confirm your email.
+                Create an account to keep your testimonies and reach them from
+                any device. We’ll send a code to confirm your email.
               </Text>
               <AuthField
                 label="Email"
@@ -363,6 +374,10 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: 16,
+  },
+  progress: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
   },
   intro: {
     fontFamily: fontFamily.body,
