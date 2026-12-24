@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
@@ -350,8 +350,8 @@ function TestimonyList({ userId }: { userId: string }) {
           { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
         ]}
       >
-        <Ionicons
-          name="add"
+        <FontAwesome6
+          name="plus"
           size={28}
           color={colors.onAccent}
           importantForAccessibility="no"

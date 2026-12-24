@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import {
@@ -97,8 +97,8 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
                 },
               ]}
             >
-              <Ionicons
-                name="alert-circle-outline"
+              <FontAwesome6
+                name="circle-exclamation"
                 size={14}
                 color={colors.textMuted}
                 importantForAccessibility="no"
@@ -119,8 +119,8 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
                 },
               ]}
             >
-              <Ionicons
-                name="create-outline"
+              <FontAwesome6
+                name="pen-to-square"
                 size={14}
                 color={colors.textMuted}
                 importantForAccessibility="no"
@@ -140,8 +140,8 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
               },
             ]}
           >
-            <Ionicons
-              name={isSynced ? 'cloud-done-outline' : 'lock-closed-outline'}
+            <FontAwesome6
+              name={isSynced ? 'cloud' : 'lock'}
               size={14}
               color={colors.textMuted}
               importantForAccessibility="no"

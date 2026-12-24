@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
   Platform,
@@ -193,7 +193,7 @@ export function SearchField({
                 { opacity: pressed ? 0.6 : 1 },
               ]}
             >
-              <Ionicons name="stop-circle" size={36} color={colors.accent} />
+              <FontAwesome6 name="circle-stop" size={36} color={colors.accent} />
             </Pressable>
           </>
         ) : hasText ? (
@@ -209,7 +209,7 @@ export function SearchField({
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Ionicons name="arrow-up-circle" size={36} color={colors.accent} />
+            <FontAwesome6 name="circle-up" size={36} color={colors.accent} />
           </Pressable>
         ) : onVoicePress ? (
           <Pressable
@@ -232,7 +232,7 @@ export function SearchField({
               { opacity: voiceUnavailable ? 0.4 : pressed ? 0.6 : 1 },
             ]}
           >
-            <Ionicons name="mic" size={24} color={colors.accent} />
+            <FontAwesome6 name="microphone" size={24} color={colors.accent} />
           </Pressable>
         ) : null}
       </View>

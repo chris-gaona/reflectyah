@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { router, usePreventRemove } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -566,7 +566,7 @@ export function TestimonyForm({
         {draftNow !== null ? (
           <Callout
             icon={
-              draftSavedAt !== null ? 'checkmark-circle-outline' : undefined
+              draftSavedAt !== null ? 'circle-check' : undefined
             }
             text={draftNoteText(initial !== null, draftSavedAt)}
           />
@@ -599,8 +599,8 @@ export function TestimonyForm({
                     { backgroundColor: colors.background },
                   ]}
                 >
-                  <Ionicons
-                    name="image-outline"
+                  <FontAwesome6
+                    name="image"
                     size={36}
                     color={colors.textMuted}
                     importantForAccessibility="no"
@@ -619,7 +619,7 @@ export function TestimonyForm({
                     ? 'Take a photo'
                     : 'Replace with a new photo'
                 }
-                icon="camera-outline"
+                icon="camera"
                 onPress={() => {
                   void attachPhoto('camera', takeTestimonyPhoto)
                 }}
@@ -633,7 +633,7 @@ export function TestimonyForm({
                     ? 'Choose from library'
                     : 'Replace from library'
                 }
-                icon="image-outline"
+                icon="image"
                 onPress={() => {
                   void attachPhoto('library', chooseLibraryPhoto)
                 }}
@@ -644,7 +644,7 @@ export function TestimonyForm({
               {values.photo !== null ? (
                 <SettingsRow
                   title="Remove photo"
-                  icon="trash-outline"
+                  icon="trash-can"
                   destructive
                   onPress={removePhoto}
                   disabled={busy || photoBusy}
@@ -683,8 +683,8 @@ export function TestimonyForm({
                 },
               ]}
             >
-              <Ionicons
-                name="sparkles-outline"
+              <FontAwesome6
+                name="wand-magic-sparkles"
                 size={18}
                 color={colors.textMuted}
                 importantForAccessibility="no"
@@ -849,7 +849,7 @@ export function TestimonyForm({
         <SettingsGroup footer="Stays on this device and is never uploaded. Device backups can still keep a copy.">
           <StorageOption
             label="Saved to my account"
-            icon="cloud-done-outline"
+            icon="cloud"
             selected={values.storage === 'synced'}
             onSelect={() => {
               update({ storage: 'synced' }, [])
@@ -857,7 +857,7 @@ export function TestimonyForm({
           />
           <StorageOption
             label="Only on this device"
-            icon="lock-closed-outline"
+            icon="lock"
             selected={values.storage === 'device_only'}
             onSelect={() => {
               update({ storage: 'device_only' }, [])
@@ -952,7 +952,7 @@ function Chip({ label, selected, disabled, onPress }: ChipProps) {
 
 type StorageOptionProps = {
   label: string
-  icon: 'cloud-done-outline' | 'lock-closed-outline'
+  icon: 'cloud' | 'lock'
   selected: boolean
   onSelect: () => void
 }
@@ -974,10 +974,10 @@ function StorageOption({
       onPress={onSelect}
       style={({ pressed }) => [styles.option, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <Ionicons name={icon} size={22} color={colors.text} />
+      <FontAwesome6 name={icon} size={22} color={colors.text} />
       <Text style={[styles.optionLabel, { color: colors.text }]}>{label}</Text>
-      <Ionicons
-        name={selected ? 'radio-button-on' : 'radio-button-off'}
+      <FontAwesome6
+        name={selected ? 'circle-dot' : 'circle'}
         size={22}
         color={selected ? colors.text : colors.textMuted}
         importantForAccessibility="no"

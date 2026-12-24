@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import {
   router,
@@ -189,13 +189,13 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
 
         <View style={styles.meta}>
           {occurred !== null ? (
-            <MetaLine icon="calendar-outline" text={`Happened ${occurred}`} />
+            <MetaLine icon="calendar" text={`Happened ${occurred}`} />
           ) : null}
           <MetaLine
-            icon="create-outline"
+            icon="pen-to-square"
             text={`Written ${formatWrittenDate(testimony.createdAt)}`}
           />
-          <MetaLine icon="cloud-done-outline" text={storageLabel('synced')} />
+          <MetaLine icon="cloud" text={storageLabel('synced')} />
         </View>
 
         <Text selectable style={[styles.story, { color: colors.text }]}>
@@ -507,17 +507,17 @@ function TestimonyBody({
 
       <View style={styles.meta}>
         {occurred !== null ? (
-          <MetaLine icon="calendar-outline" text={`Happened ${occurred}`} />
+          <MetaLine icon="calendar" text={`Happened ${occurred}`} />
         ) : null}
         <MetaLine
-          icon="create-outline"
+          icon="pen-to-square"
           text={`Written ${formatWrittenDate(testimony.createdAt)}`}
         />
         <MetaLine
           icon={
             testimony.storage === 'synced'
-              ? 'cloud-done-outline'
-              : 'lock-closed-outline'
+              ? 'cloud'
+              : 'lock'
           }
           text={
             syncStatus !== null
@@ -529,28 +529,28 @@ function TestimonyBody({
 
       {testimony.syncError === 'photo_missing' ? (
         <Callout
-          icon="alert-circle-outline"
+          icon="circle-exclamation"
           style={styles.callout}
           text="The photo is no longer on this device, so it wasn’t synced. Add it again to sync it."
         />
       ) : null}
       {testimony.syncError === 'photo_download_failed' ? (
         <Callout
-          icon="alert-circle-outline"
+          icon="circle-exclamation"
           style={styles.callout}
           text="The photo couldn’t be downloaded to this device yet. It will try again on the next sync."
         />
       ) : null}
       {testimony.syncError === 'push_failed' ? (
         <Callout
-          icon="alert-circle-outline"
+          icon="circle-exclamation"
           style={styles.callout}
           text="This testimony couldn’t be saved to your account. It stays on this device and will keep trying."
         />
       ) : null}
       {testimony.needsReview ? (
         <Callout
-          icon="alert-circle-outline"
+          icon="circle-exclamation"
           style={styles.callout}
           text="This testimony was removed from your account on another device, so it’s only on this phone now."
         />
@@ -565,7 +565,7 @@ function TestimonyBody({
           <>
             <SettingsRow
               title="Keep on this device"
-              icon="lock-closed-outline"
+              icon="lock"
               onPress={() => {
                 void keepOnDevice()
               }}
@@ -573,7 +573,7 @@ function TestimonyBody({
             />
             <SettingsRow
               title="Save to my account again"
-              icon="cloud-upload-outline"
+              icon="cloud-arrow-up"
               onPress={() => {
                 void saveToAccountAgain()
               }}
@@ -583,7 +583,7 @@ function TestimonyBody({
         ) : null}
         <SettingsRow
           title={deleting ? 'Deleting' : 'Delete testimony'}
-          icon="trash-outline"
+          icon="trash-can"
           destructive
           busy={deleting}
           onPress={confirmDelete}
@@ -596,11 +596,11 @@ function TestimonyBody({
 
 type MetaLineProps = {
   icon:
-    | 'calendar-outline'
-    | 'create-outline'
-    | 'cloud-done-outline'
-    | 'lock-closed-outline'
-    | 'alert-circle-outline'
+    | 'calendar'
+    | 'pen-to-square'
+    | 'cloud'
+    | 'lock'
+    | 'circle-exclamation'
   text: string
 }
 
@@ -609,7 +609,7 @@ function MetaLine({ icon, text }: MetaLineProps) {
 
   return (
     <View style={styles.metaLine}>
-      <Ionicons
+      <FontAwesome6
         name={icon}
         size={16}
         color={colors.textMuted}
@@ -639,7 +639,7 @@ function EditButton({ id }: { id: string }) {
         { opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <Ionicons name="create-outline" size={24} color={colors.text} />
+      <FontAwesome6 name="pen-to-square" size={24} color={colors.text} />
     </Pressable>
   )
 }

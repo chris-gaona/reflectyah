@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AccessibilityInfo,
@@ -324,8 +324,8 @@ export function PhotoFocusPicker({
               ]}
             >
               <Animated.View style={[styles.hint, hintStyle]}>
-                <Ionicons
-                  name="move-outline"
+                <FontAwesome6
+                  name="up-down-left-right"
                   size={22}
                   color="#FFFFFF"
                   importantForAccessibility="no"
@@ -340,7 +340,7 @@ export function PhotoFocusPicker({
       <View style={styles.moves}>
         <MoveButton
           label="Move photo left"
-          icon="arrow-back-outline"
+          icon="arrow-left"
           disabled={!canMoveX || focusX <= 0}
           onPress={() => {
             moveTo(focusX - STEP, focusY)
@@ -348,7 +348,7 @@ export function PhotoFocusPicker({
         />
         <MoveButton
           label="Move photo up"
-          icon="arrow-up-outline"
+          icon="arrow-up"
           disabled={!canMoveY || focusY <= 0}
           onPress={() => {
             moveTo(focusX, focusY - STEP)
@@ -356,7 +356,7 @@ export function PhotoFocusPicker({
         />
         <MoveButton
           label="Move photo down"
-          icon="arrow-down-outline"
+          icon="arrow-down"
           disabled={!canMoveY || focusY >= 1}
           onPress={() => {
             moveTo(focusX, focusY + STEP)
@@ -364,7 +364,7 @@ export function PhotoFocusPicker({
         />
         <MoveButton
           label="Move photo right"
-          icon="arrow-forward-outline"
+          icon="arrow-right"
           disabled={!canMoveX || focusX >= 1}
           onPress={() => {
             moveTo(focusX + STEP, focusY)
@@ -372,7 +372,7 @@ export function PhotoFocusPicker({
         />
         <MoveButton
           label="Center photo"
-          icon="locate-outline"
+          icon="crosshairs"
           disabled={!canMoveX && !canMoveY}
           onPress={() => {
             moveTo(0.5, 0.5)
@@ -386,11 +386,11 @@ export function PhotoFocusPicker({
 type MoveButtonProps = {
   label: string
   icon:
-    | 'arrow-back-outline'
-    | 'arrow-up-outline'
-    | 'arrow-down-outline'
-    | 'arrow-forward-outline'
-    | 'locate-outline'
+    | 'arrow-left'
+    | 'arrow-up'
+    | 'arrow-down'
+    | 'arrow-right'
+    | 'crosshairs'
   disabled: boolean
   onPress: () => void
 }
@@ -416,7 +416,7 @@ function MoveButton({ label, icon, disabled, onPress }: MoveButtonProps) {
         },
       ]}
     >
-      <Ionicons
+      <FontAwesome6
         name={icon}
         size={20}
         color={colors.text}

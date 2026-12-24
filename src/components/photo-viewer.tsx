@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { useEffect, useMemo } from 'react'
 import {
   Modal,
@@ -259,8 +259,8 @@ export function PhotoViewer({ photo, onClose }: PhotoViewerProps) {
             { top: insets.top + 8, opacity: pressed ? 0.6 : 1 },
           ]}
         >
-          <Ionicons
-            name="close"
+          <FontAwesome6
+            name="xmark"
             size={28}
             color="#FFFFFF"
             importantForAccessibility="no"
@@ -271,14 +271,14 @@ export function PhotoViewer({ photo, onClose }: PhotoViewerProps) {
         <View style={[styles.zoomRow, { bottom: insets.bottom + 16 }]}>
           <ZoomButton
             label="Zoom out"
-            icon="remove-circle-outline"
+            icon="circle-minus"
             onPress={() => {
               setZoom(transform, fitted, box, zoom.value - ZOOM_STEP)
             }}
           />
           <ZoomButton
             label="Zoom in"
-            icon="add-circle-outline"
+            icon="circle-plus"
             onPress={() => {
               setZoom(transform, fitted, box, zoom.value + ZOOM_STEP)
             }}
@@ -291,7 +291,7 @@ export function PhotoViewer({ photo, onClose }: PhotoViewerProps) {
 
 type ZoomButtonProps = {
   label: string
-  icon: 'add-circle-outline' | 'remove-circle-outline'
+  icon: 'circle-plus' | 'circle-minus'
   onPress: () => void
 }
 
@@ -308,7 +308,7 @@ function ZoomButton({ label, icon, onPress }: ZoomButtonProps) {
         { opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <Ionicons
+      <FontAwesome6
         name={icon}
         size={32}
         color="#FFFFFF"

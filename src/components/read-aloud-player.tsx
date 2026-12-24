@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { ReadAloud } from '../hooks/use-read-aloud'
@@ -48,7 +48,7 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
           },
         ]}
       >
-        <Ionicons
+        <FontAwesome6
           name={isSpeaking ? 'stop' : 'play'}
           size={22}
           color={colors.onAccent}

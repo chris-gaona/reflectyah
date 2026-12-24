@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { StyleSheet, Text, View } from 'react-native'
 import Animated, {
   FadeIn,
@@ -35,7 +35,7 @@ export function OfflineBanner() {
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <Ionicons name="cloud-offline-outline" size={22} color={colors.text} />
+        <FontAwesome6 name="wifi" size={22} color={colors.text} />
       </View>
       <Text style={[styles.text, { color: colors.text }]}>{OFFLINE_TEXT}</Text>
     </Animated.View>

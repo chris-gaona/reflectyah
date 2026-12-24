@@ -1,7 +1,7 @@
 import Constants from 'expo-constants'
 import { router, Stack } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import {
   Alert,
   Pressable,
@@ -440,7 +440,7 @@ export default function AccountScreen() {
                   },
                 ]}
               >
-                <Ionicons name="camera" size={20} color={colors.onAccent} />
+                <FontAwesome6 name="camera" size={20} color={colors.onAccent} />
               </View>
             </Pressable>
             {savedName ? (
@@ -459,7 +459,7 @@ export default function AccountScreen() {
             <SettingsGroup title="Signed in">
               <SettingsRow
                 title="Full name"
-                icon="person-outline"
+                icon="user"
                 disabled={isBusy}
                 onPress={() =>
                   router.push({
@@ -471,14 +471,14 @@ export default function AccountScreen() {
               />
               <SettingsRow
                 title="Change email"
-                icon="mail-outline"
+                icon="envelope"
                 disabled={isBusy}
                 onPress={() => router.push('/change-email')}
                 accessibilityHint="Sends a code to a new address to confirm the change"
               />
               <SettingsRow
                 title="Change password"
-                icon="key-outline"
+                icon="key"
                 disabled={isBusy}
                 onPress={() => router.push('/change-password')}
                 accessibilityHint="Sets a new password for this account"
@@ -491,7 +491,7 @@ export default function AccountScreen() {
             >
               <SettingsSwitchRow
                 title="Read results aloud"
-                icon="volume-high-outline"
+                icon="volume-high"
                 value={autoPlayResults}
                 disabled={isBusy || !isOnline}
                 onValueChange={next => void handleAutoPlayChange(next)}
@@ -509,7 +509,7 @@ export default function AccountScreen() {
             >
               <SettingsRow
                 title="Sign out"
-                icon="log-out-outline"
+                icon="right-from-bracket"
                 busy={pending === 'signOut'}
                 disabled={isBusy}
                 onPress={() => void requestSignOut('device')}
@@ -517,7 +517,7 @@ export default function AccountScreen() {
               />
               <SettingsRow
                 title="Sign out everywhere"
-                icon="globe-outline"
+                icon="globe"
                 busy={pending === 'signOutAll'}
                 disabled={isBusy || !isOnline}
                 onPress={confirmSignOutEverywhere}
@@ -535,7 +535,7 @@ export default function AccountScreen() {
             >
               <SettingsRow
                 title="Delete account"
-                icon="trash-outline"
+                icon="trash-can"
                 destructive
                 busy={pending === 'delete'}
                 disabled={isBusy}
@@ -551,12 +551,12 @@ export default function AccountScreen() {
           >
             <SettingsRow
               title="Sign in"
-              icon="log-in-outline"
+              icon="right-to-bracket"
               onPress={() => router.push('/sign-in')}
             />
             <SettingsRow
               title="Create account"
-              icon="person-add-outline"
+              icon="user-plus"
               onPress={() => router.push('/sign-up')}
             />
           </SettingsGroup>
@@ -566,31 +566,27 @@ export default function AccountScreen() {
           {/* Placeholders until the pages and support address exist. */}
           <SettingsRow
             title="Privacy policy"
-            icon="document-text-outline"
+            icon="file-lines"
             value="Coming soon"
           />
           <SettingsRow
             title="Terms of use"
-            icon="document-text-outline"
+            icon="file-lines"
             value="Coming soon"
           />
           <SettingsRow
             title="Contact support"
-            icon="chatbubble-ellipses-outline"
+            icon="comment-dots"
             value="Coming soon"
           />
-          <SettingsRow
-            title="Version"
-            icon="information-circle-outline"
-            value={version}
-          />
+          <SettingsRow title="Version" icon="circle-info" value={version} />
         </SettingsGroup>
 
         {__DEV__ ? (
           <SettingsGroup title="Development">
             <SettingsRow
               title="Browse app files"
-              icon="folder-open-outline"
+              icon="folder-open"
               onPress={() => router.push('/dev-files')}
               accessibilityHint="Opens a read-only browser of the app's files"
             />

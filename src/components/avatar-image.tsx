@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { Image } from 'expo-image'
 import { StyleSheet, View } from 'react-native'
 
@@ -40,7 +40,7 @@ export function AvatarImage({
           },
         ]}
       >
-        <Ionicons name="person-outline" size={size * 0.5} color={color} />
+        <FontAwesome6 name="user" size={size * 0.5} color={color} />
       </View>
     )
   }

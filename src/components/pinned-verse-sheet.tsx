@@ -1,4 +1,4 @@
-import { FontAwesome5 } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
@@ -171,7 +171,7 @@ export function PinnedVerseSheet({
                 onPress={() => handleShare(pin)}
               />
               <ActionButton
-                icon="times"
+                icon="xmark"
                 label="Unpin"
                 accessibilityLabel={`Unpin ${pin.reference}`}
                 accessibilityHint="Removes this verse from the start screen"
@@ -196,7 +196,7 @@ export function PinnedVerseSheet({
 }
 
 type ActionButtonProps = {
-  icon: ComponentProps<typeof FontAwesome5>['name']
+  icon: ComponentProps<typeof FontAwesome6>['name']
   label: string
   accessibilityLabel: string
   accessibilityHint?: string
@@ -224,7 +224,7 @@ function ActionButton({
         { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <FontAwesome5 name={icon} size={20} color={colors.text} />
+      <FontAwesome6 name={icon} size={20} color={colors.text} />
       <Text style={[styles.actionText, { color: colors.text }]}>{label}</Text>
     </Pressable>
   )

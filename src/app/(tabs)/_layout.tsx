@@ -1,4 +1,4 @@
-import { FontAwesome6, FontAwesome } from '@expo/vector-icons'
+import { FontAwesome, FontAwesome6 } from '@expo/vector-icons'
 import { Tabs } from 'expo-router/js-tabs'
 import { Platform, Text, type ColorValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { lightTap } from '../lib/haptics'
@@ -56,8 +56,8 @@ export function VoiceSearchButton({
           },
         ]}
       >
-        <Ionicons
-          name={isListening ? 'stop' : 'mic'}
+        <FontAwesome6
+          name={isListening ? 'stop' : 'microphone'}
           size={44}
           color={colors.onAccent}
         />

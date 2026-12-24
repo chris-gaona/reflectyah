@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import {
   StyleSheet,
   Text,
@@ -13,9 +13,9 @@ import { useThemeColors } from '../theme/use-theme-colors'
 type CalloutProps = {
   text: string
   icon?:
-    | 'information-circle-outline'
-    | 'alert-circle-outline'
-    | 'checkmark-circle-outline'
+    | 'circle-info'
+    | 'circle-exclamation'
+    | 'circle-check'
   style?: StyleProp<ViewStyle>
 }
 
@@ -23,7 +23,7 @@ type CalloutProps = {
 // the text is read by screen readers.
 export function Callout({
   text,
-  icon = 'information-circle-outline',
+  icon = 'circle-info',
   style,
 }: CalloutProps) {
   const colors = useThemeColors()
@@ -37,7 +37,7 @@ export function Callout({
         style,
       ]}
     >
-      <Ionicons
+      <FontAwesome6
         name={icon}
         size={20}
         color={textColor}

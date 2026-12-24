@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { Children, Fragment, type ComponentProps, type ReactNode } from 'react'
 import {
   ActivityIndicator,
@@ -12,7 +12,7 @@ import {
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
-type IconName = ComponentProps<typeof Ionicons>['name']
+type IconName = ComponentProps<typeof FontAwesome6>['name']
 
 type SettingsGroupProps = {
   title?: string
@@ -93,7 +93,7 @@ export function SettingsRow({
 
   const content = (
     <>
-      <Ionicons name={icon} size={22} color={tint} />
+      <FontAwesome6 name={icon} size={22} color={tint} />
       <Text style={[styles.rowTitle, { color: tint }]}>{title}</Text>
       {value !== undefined ? (
         <Text style={[styles.rowValue, { color: colors.textMuted }]}>
@@ -169,7 +169,7 @@ export function SettingsSwitchRow({
         { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 },
       ]}
     >
-      <Ionicons name={icon} size={22} color={colors.text} />
+      <FontAwesome6 name={icon} size={22} color={colors.text} />
       <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
       {/* Not focusable on its own: the row above is the control. */}
       <View pointerEvents="none" importantForAccessibility="no">

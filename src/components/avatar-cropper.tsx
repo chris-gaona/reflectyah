@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import {
   forwardRef,
   useImperativeHandle,
@@ -275,17 +275,17 @@ export const AvatarCropper = forwardRef<
         {/* Zoom limits are enforced by clampTransform, so the buttons never need a disabled state. */}
         <ControlButton
           label="Zoom out"
-          icon="remove-outline"
+          icon="minus"
           onPress={() => zoomBy(-ZOOM_BUTTON_STEP)}
         />
         <ControlButton
           label="Zoom in"
-          icon="add-outline"
+          icon="plus"
           onPress={() => zoomBy(ZOOM_BUTTON_STEP)}
         />
         <ControlButton
           label="Reset position"
-          icon="refresh-outline"
+          icon="arrows-rotate"
           onPress={reset}
         />
       </View>
@@ -295,7 +295,7 @@ export const AvatarCropper = forwardRef<
 
 type ControlButtonProps = {
   label: string
-  icon: ComponentProps<typeof Ionicons>['name']
+  icon: ComponentProps<typeof FontAwesome6>['name']
   onPress: () => void
 }
 
@@ -316,7 +316,7 @@ function ControlButton({ label, icon, onPress }: ControlButtonProps) {
         },
       ]}
     >
-      <Ionicons name={icon} size={24} color={colors.text} />
+      <FontAwesome6 name={icon} size={24} color={colors.text} />
       <Text style={[styles.controlLabel, { color: colors.textMuted }]}>
         {label}
       </Text>

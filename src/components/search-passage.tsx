@@ -1,4 +1,4 @@
-import { FontAwesome5 } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { useState } from 'react'
 import {
   AccessibilityInfo,
@@ -124,7 +124,7 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <FontAwesome5
+            <FontAwesome6
               name="thumbtack"
               size={20}
               color={pinned ? colors.text : colors.textMuted}
@@ -152,7 +152,7 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <FontAwesome5 name="copy" size={20} color={colors.textMuted} />
+            <FontAwesome6 name="copy" size={20} color={colors.textMuted} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -178,7 +178,7 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <FontAwesome5 name="share" size={20} color={colors.textMuted} />
+            <FontAwesome6 name="share" size={20} color={colors.textMuted} />
           </Pressable>
         </View>
       </View>
