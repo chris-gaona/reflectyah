@@ -1,4 +1,4 @@
-import { FontAwesome6, FontAwesome5 } from '@expo/vector-icons'
+import { FontAwesome6, FontAwesome } from '@expo/vector-icons'
 import { Tabs } from 'expo-router/js-tabs'
 import { Platform, Text, type ColorValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -68,7 +68,7 @@ export default function TabLayout() {
           title: 'Search',
           tabBarLabel: tabLabel('Search'),
           tabBarIcon: ({ color }) => (
-            <FontAwesome5
+            <FontAwesome
               name="search"
               size={tabIconSize()}
               color={typeof color === 'string' ? color : undefined}

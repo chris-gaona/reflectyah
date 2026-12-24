@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome5 } from '@expo/vector-icons'
 import { useState } from 'react'
 import {
   AccessibilityInfo,
@@ -14,8 +14,14 @@ import Animated, {
 } from 'react-native-reanimated'
 
 import { useAppToast } from './app-toast-provider'
+import { usePinnedPassage } from '../hooks/use-pinned-passage'
 import type { SearchPassage } from '../lib/bible-search'
 import { lightTap } from '../lib/haptics'
+import {
+  isPinnedPassage,
+  pinPassage,
+  unpinPassage,
+} from '../lib/pinned-passage'
 import { copyPassage, sharePassage } from '../lib/passage-share'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
@@ -41,6 +47,8 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
   const reduceMotion = useReducedMotion()
   const [expanded, setExpanded] = useState(false)
   const showAppToast = useAppToast()
+  const pin = usePinnedPassage()
+  const pinned = isPinnedPassage(passage, pin)
   const isLong = passage.text.length > COLLAPSE_AFTER_CHARS
   const delay = Math.min(index, MAX_STAGGERED_INDEX) * STAGGER_MS
   const entering = reduceMotion
@@ -88,6 +96,42 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
         <View style={styles.iconButtons}>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={`${pinned ? 'Unpin' : 'Pin'} ${passage.reference}`}
+            accessibilityHint={
+              pinned
+                ? 'Removes this verse from the start screen'
+                : 'Shows this verse on the start screen. Replaces any verse already pinned.'
+            }
+            hitSlop={8}
+            onPress={() => {
+              if (pinned) {
+                unpinPassage()
+                showAppToast('Verse unpinned', 'neutral')
+                AccessibilityInfo.announceForAccessibility('Verse unpinned')
+                return
+              }
+              // Only one verse is pinned, so the earlier one is named in the message.
+              const replaced = pin
+              pinPassage(passage)
+              const message = replaced
+                ? `Pinned ${passage.reference}. It replaced ${replaced.reference}.`
+                : `Pinned ${passage.reference}`
+              showAppToast(message, 'success')
+              AccessibilityInfo.announceForAccessibility(message)
+            }}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <FontAwesome5
+              name="thumbtack"
+              size={20}
+              color={pinned ? colors.text : colors.textMuted}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel={`Copy ${passage.reference}`}
             hitSlop={8}
             onPress={async () => {
@@ -108,7 +152,7 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Ionicons name="copy-outline" size={22} color={colors.textMuted} />
+            <FontAwesome5 name="copy" size={20} color={colors.textMuted} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -134,7 +178,7 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Ionicons name="share-outline" size={22} color={colors.textMuted} />
+            <FontAwesome5 name="share" size={20} color={colors.textMuted} />
           </Pressable>
         </View>
       </View>

@@ -1,3 +1,5 @@
+import 'expo-sqlite/localStorage/install'
+
 import { supabase } from './supabase'
 
 // Profile fields other than the photo. Row rules and the name limit are set in

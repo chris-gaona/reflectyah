@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/react-native'
-import { Ionicons } from '@expo/vector-icons'
+import { FontAwesome6 } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -29,13 +29,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AvatarImage } from '../../components/avatar-image'
 import { DecorativeCircles } from '../../components/decorative-circles'
+import { PinnedVerseSheet } from '../../components/pinned-verse-sheet'
 import { useAuth } from '../../hooks/use-auth'
 import { useAutoPlaySetting } from '../../hooks/use-auto-play-setting'
 import { useAvatar } from '../../hooks/use-avatar'
+import { usePinnedPassage } from '../../hooks/use-pinned-passage'
 import { useReadAloud } from '../../hooks/use-read-aloud'
 import { ensureSession } from '../../lib/auth'
 import { searchBible, type SearchOutcome } from '../../lib/bible-search'
 import { successHaptic } from '../../lib/haptics'
+import { unpinPassage } from '../../lib/pinned-passage'
 import { buildSearchSegments } from '../../lib/read-aloud'
 import {
   LAUNCH_SUGGESTION_START,
@@ -148,6 +151,9 @@ export default function SearchScreen() {
   })
   const toast = useToast()
   const { show: showToast } = toast
+  // The verse pinned on this device. The header button opens it in a sheet.
+  const pinnedPassage = usePinnedPassage()
+  const [pinSheetOpen, setPinSheetOpen] = useState(false)
   const { cancel: cancelVoice } = voice
 
   // Going offline mid-listen ends the session without submitting what was said.
@@ -325,7 +331,48 @@ export default function SearchScreen() {
             />
           </Animated.View>
         </View>
+        {pinnedPassage && !hasSearched ? (
+          // Start screen: the thumbtack and reference sit at the left edge, over the empty logo slot.
+          <View style={styles.pinnedSlot}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Pinned verse, ${pinnedPassage.reference}`}
+              accessibilityHint="Opens the pinned verse"
+              onPress={() => setPinSheetOpen(true)}
+              style={({ pressed }) => [
+                styles.pinnedButton,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <View style={styles.pinnedIconBox}>
+                <FontAwesome6 name="thumbtack" size={18} color={colors.text} />
+              </View>
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={2}
+                style={[styles.pinnedText, { color: colors.text }]}
+              >
+                {pinnedPassage.reference}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
         <View style={styles.headerActions}>
+          {hasSearched && pinnedPassage ? (
+            // Results showing: the thumbtack alone, beside the new-search button.
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Pinned verse, ${pinnedPassage.reference}`}
+              accessibilityHint="Opens the pinned verse"
+              onPress={() => setPinSheetOpen(true)}
+              style={({ pressed }) => [
+                styles.accountButton,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <FontAwesome6 name="thumbtack" size={22} color={colors.text} />
+            </Pressable>
+          ) : null}
           {hasSearched ? (
             <Pressable
               accessibilityRole="button"
@@ -337,7 +384,7 @@ export default function SearchScreen() {
                 { opacity: pressed ? 0.6 : 1 },
               ]}
             >
-              <Ionicons name="create-outline" size={28} color={colors.text} />
+              <FontAwesome6 name="edit" size={22} color={colors.text} />
             </Pressable>
           ) : null}
           <Pressable
@@ -525,6 +572,12 @@ export default function SearchScreen() {
           />
         </Animated.View>
       ) : null}
+      <PinnedVerseSheet
+        visible={pinSheetOpen}
+        pin={pinnedPassage}
+        onClose={() => setPinSheetOpen(false)}
+        onUnpin={unpinPassage}
+      />
       {toast.message !== null ? (
         <Toast message={toast.message} bottomOffset={TOAST_BOTTOM_GAP} />
       ) : null}
@@ -591,6 +644,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 12,
+  },
+  // Fills the header between the logo slot and the account button, so the header's space-between
+  // doesn't split the leftover room around the pin. The negative margin starts it over the empty
+  // logo slot, so the pin sits at the left edge on the start screen.
+  pinnedSlot: {
+    flex: 1,
+    minWidth: 0,
+    marginLeft: -48,
+    alignItems: 'flex-start',
+  },
+  // 48 dp tall to match the account button.
+  pinnedButton: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+  },
+  // Same 48 dp box as the account button, so the icon's tap target matches it.
+  pinnedIconBox: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinnedText: {
+    fontFamily: fontFamily.title,
+    fontSize: 16,
   },
   headerActions: {
     flexDirection: 'row',
