@@ -294,6 +294,11 @@
         "recovery": {
           "subject": "Your ReflectYah password reset code",
           "content_path": "./supabase/templates/recovery.html"
+        },
+        // Sent for "Sign in with a code" (passwordless sign-in). Must include {{ .Token }} because the app asks for the code.
+        "magic_link": {
+          "subject": "Your ReflectYah sign-in code",
+          "content_path": "./supabase/templates/magic_link.html"
         }
       },
 
