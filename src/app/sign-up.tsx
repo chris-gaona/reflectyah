@@ -1,15 +1,14 @@
 import { router, Stack } from 'expo-router'
-import { useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  View,
-  type TextInputInstance,
-} from 'react-native'
+import { useState } from 'react'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
-import { AuthButton, AuthField } from '../components/auth-form'
+import {
+  AuthButton,
+  AuthField,
+  AuthLink,
+  PasswordChecklist,
+} from '../components/auth-form'
 import { useAppToast } from '../components/app-toast-provider'
 import {
   ensureSession,
@@ -50,16 +49,13 @@ export default function SignUpScreen() {
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string>()
-  const [confirmError, setConfirmError] = useState<string>()
   const [formError, setFormError] = useState<string>()
   const [formErrorCode, setFormErrorCode] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const [busy, setBusy] = useState(false)
   const showAppToast = useAppToast()
   const resendCooldown = useResendCooldown()
-  const confirmPasswordRef = useRef<TextInputInstance>(null)
 
   if (!isReady) {
     return (
@@ -93,7 +89,6 @@ export default function SignUpScreen() {
 
   function clearErrors() {
     setFieldError(undefined)
-    setConfirmError(undefined)
     setFormError(undefined)
     setFormErrorCode(undefined)
     setNotice(undefined)
@@ -136,20 +131,21 @@ export default function SignUpScreen() {
   }
 
   // Step 2: check the emailed code. Supabase confirms the address on success.
-  async function submitCode() {
+  // Takes the code as an argument so the auto-submit can pass the value it just received, before state updates.
+  async function submitCode(value = code) {
     if (busy) {
       return
     }
     clearErrors()
 
-    if (!isValidCode(code)) {
+    if (!isValidCode(value)) {
       setFieldError('Enter the 6-digit code from your email.')
       return
     }
 
     setBusy(true)
     try {
-      await verifyEmailCode(email, code.trim())
+      await verifyEmailCode(email, value.trim())
       setCode('')
       setStep('password')
     } catch (error) {
@@ -183,7 +179,13 @@ export default function SignUpScreen() {
     setStep('email')
   }
 
-  // Step 3: set the password. This completes the account.
+  // The account already exists once the code is confirmed. Leaving this step only sends the user on.
+  function finishSignUp() {
+    showAppToast('Account created. Welcome to ReflectYah!', 'success')
+    returnToSearch()
+  }
+
+  // Step 3 (optional): add a password. Skipping keeps the account, which signs in with an email code.
   async function submitPassword() {
     if (busy) {
       return
@@ -194,16 +196,11 @@ export default function SignUpScreen() {
       setFieldError(`Use at least ${PASSWORD_MIN_LENGTH} characters.`)
       return
     }
-    if (password !== confirmPassword) {
-      setConfirmError("Passwords don't match.")
-      return
-    }
 
     setBusy(true)
     try {
       await savePassword(password)
-      showAppToast('Account created. Welcome to ReflectYah!', 'success')
-      returnToSearch()
+      finishSignUp()
     } catch (error) {
       showFormError(error)
       setBusy(false)
@@ -259,19 +256,25 @@ export default function SignUpScreen() {
               <AuthField
                 label="Code"
                 value={code}
-                onChangeText={setCode}
+                // Submits as soon as six digits are in, including a paste or an autofill.
+                onChangeText={text => {
+                  setCode(text)
+                  if (isValidCode(text)) {
+                    submitCode(text)
+                  }
+                }}
                 error={fieldError}
                 textContentType="oneTimeCode"
                 autoComplete="one-time-code"
                 keyboardType="number-pad"
                 returnKeyType="done"
-                onSubmitEditing={submitCode}
+                onSubmitEditing={() => submitCode()}
                 autoFocus
                 maxLength={CODE_LENGTH}
               />
               <AuthButton
                 label="Confirm code"
-                onPress={submitCode}
+                onPress={() => submitCode()}
                 busy={busy}
               />
               <AuthButton
@@ -281,11 +284,9 @@ export default function SignUpScreen() {
                 disabled={busy || resendCooldown.secondsLeft > 0}
                 dimWhenDisabled={false}
               />
-              <AuthButton
-                label="Use a different email"
-                variant="secondary"
+              <AuthLink
+                label="Wrong email? Change it"
                 onPress={useDifferentEmail}
-                disabled={busy}
               />
             </>
           ) : null}
@@ -293,7 +294,8 @@ export default function SignUpScreen() {
           {step === 'password' ? (
             <>
               <Text style={[styles.intro, { color: colors.text }]}>
-                Choose a password for your account.
+                Add a password to sign in with it later. You can skip this and
+                sign in with an email code instead.
               </Text>
               <AuthField
                 label="Password"
@@ -301,28 +303,25 @@ export default function SignUpScreen() {
                 onChangeText={setPassword}
                 error={fieldError}
                 secureTextEntry
+                showPasswordToggle
                 textContentType="newPassword"
                 autoComplete="new-password"
                 autoFocus
-                returnKeyType="next"
-                onSubmitEditing={() => confirmPasswordRef.current?.focus()}
-              />
-              <AuthField
-                ref={confirmPasswordRef}
-                label="Confirm password"
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                error={confirmError}
-                secureTextEntry
-                textContentType="newPassword"
-                autoComplete="new-password"
                 returnKeyType="go"
                 onSubmitEditing={submitPassword}
               />
+              <PasswordChecklist password={password} />
               <AuthButton
-                label="Create account"
+                label="Save password"
                 onPress={submitPassword}
                 busy={busy}
+              />
+              <AuthButton
+                label="Skip for now"
+                variant="secondary"
+                onPress={finishSignUp}
+                disabled={busy}
+                accessibilityHint="Creates your account without a password. Sign in with an email code."
               />
             </>
           ) : null}
@@ -348,11 +347,28 @@ export default function SignUpScreen() {
           ) : null}
 
           {showExistingAccountAction ? (
-            <AuthButton
-              label="Sign in instead"
-              variant="secondary"
-              onPress={() => router.replace('/sign-in')}
-            />
+            <>
+              <AuthButton
+                label="Sign in instead"
+                variant="secondary"
+                onPress={() =>
+                  router.replace({
+                    pathname: '/sign-in',
+                    params: { email: normalizeEmail(email) },
+                  })
+                }
+              />
+              <AuthButton
+                label="Sign in with an email code"
+                variant="secondary"
+                onPress={() =>
+                  router.replace({
+                    pathname: '/sign-in-code',
+                    params: { email: normalizeEmail(email) },
+                  })
+                }
+              />
+            </>
           ) : null}
         </View>
       </KeyboardAwareScrollView>

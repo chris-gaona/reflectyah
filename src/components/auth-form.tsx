@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -11,6 +11,7 @@ import {
   type TextInputInstance,
 } from 'react-native'
 
+import { PASSWORD_MIN_LENGTH, isValidPassword } from '../lib/auth-validation'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -38,6 +39,8 @@ type AuthFieldProps = {
   autoFocus?: boolean
   // Caps how many characters the field accepts while typing.
   maxLength?: number
+  // Adds a Show/Hide control to a secure field, so people can check what they typed.
+  showPasswordToggle?: boolean
 }
 
 // Visible label above the input, so the field name never depends on placeholder text.
@@ -58,21 +61,43 @@ export const AuthField = forwardRef<TextInputInstance, AuthFieldProps>(
       onSubmitEditing,
       autoFocus = false,
       maxLength,
+      showPasswordToggle = false,
     },
     ref,
   ) {
     const colors = useThemeColors()
+    const [revealed, setRevealed] = useState(false)
     const hasError = error !== undefined && error !== ''
+    const hasToggle = showPasswordToggle && secureTextEntry
 
     return (
       <View style={styles.field}>
-        <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
+        <View style={styles.labelRow}>
+          <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
+          {hasToggle ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${revealed ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+              accessibilityState={{ checked: revealed }}
+              hitSlop={8}
+              onPress={() => setRevealed(current => !current)}
+              style={({ pressed }) => [
+                styles.toggle,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.toggleText, { color: colors.text }]}>
+                {revealed ? 'Hide' : 'Show'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
         <TextInput
           ref={ref}
           accessibilityLabel={label}
           value={value}
           onChangeText={onChangeText}
-          secureTextEntry={secureTextEntry}
+          secureTextEntry={secureTextEntry && !revealed}
           textContentType={textContentType}
           autoComplete={autoComplete}
           autoCapitalize={autoCapitalize}
@@ -170,11 +195,25 @@ type AuthLinkProps = {
   label: string
   onPress: () => void
   accessibilityHint?: string
+  // 'end' pins the link to the right edge, for links that belong to the field above them.
+  align?: 'center' | 'end'
+  // Off for links placed where the text alone reads as a link. Keep it on when it's the only cue.
+  underline?: boolean
+  // 'small' for a link that sits under a field. The touch target stays 48 dp.
+  size?: 'default' | 'small'
 }
 
 // Text-only action for a secondary path. It keeps a 48 dp touch target but reads as a link, not a button.
-export function AuthLink({ label, onPress, accessibilityHint }: AuthLinkProps) {
+export function AuthLink({
+  label,
+  onPress,
+  accessibilityHint,
+  align = 'center',
+  underline = true,
+  size = 'default',
+}: AuthLinkProps) {
   const colors = useThemeColors()
+  const alignEnd = align === 'end'
 
   return (
     <Pressable
@@ -182,10 +221,69 @@ export function AuthLink({ label, onPress, accessibilityHint }: AuthLinkProps) {
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
-      style={({ pressed }) => [styles.link, { opacity: pressed ? 0.6 : 1 }]}
+      style={({ pressed }) => [
+        styles.link,
+        alignEnd ? styles.linkEnd : null,
+        { opacity: pressed ? 0.6 : 1 },
+      ]}
     >
-      <Text style={[styles.linkText, { color: colors.text }]}>{label}</Text>
+      <Text
+        style={[
+          styles.linkText,
+          {
+            color: colors.text,
+            fontSize: size === 'small' ? 13 : 16,
+            textAlign: alignEnd ? 'right' : 'center',
+            textDecorationLine: underline ? 'underline' : 'none',
+          },
+        ]}
+      >
+        {label}
+      </Text>
     </Pressable>
+  )
+}
+
+type AuthDividerProps = {
+  label: string
+}
+
+// A labeled rule that separates the main sign-in from the alternatives below it.
+export function AuthDivider({ label }: AuthDividerProps) {
+  const colors = useThemeColors()
+
+  return (
+    <View style={styles.divider}>
+      <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+      <Text style={[styles.dividerText, { color: colors.textMuted }]}>
+        {label}
+      </Text>
+      <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+    </View>
+  )
+}
+
+type PasswordChecklistProps = {
+  password: string
+}
+
+// Live requirement list under a new-password field. Shows the rule before the user submits.
+// The text and the check mark carry the state, so it doesn't rely on color.
+export function PasswordChecklist({ password }: PasswordChecklistProps) {
+  const colors = useThemeColors()
+  const met = isValidPassword(password)
+
+  return (
+    <Text
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`Password requirement: at least ${PASSWORD_MIN_LENGTH} characters. ${met ? 'Met.' : 'Not met yet.'}`}
+      style={[
+        styles.requirement,
+        { color: met ? colors.text : colors.textMuted },
+      ]}
+    >
+      {`${met ? '✓' : '○'} At least ${PASSWORD_MIN_LENGTH} characters`}
+    </Text>
   )
 }
 
@@ -193,16 +291,52 @@ const styles = StyleSheet.create({
   field: {
     gap: 6,
   },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  toggle: {
+    minHeight: 48,
+    minWidth: 48,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+  },
+  toggleText: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    textDecorationLine: 'underline',
+  },
+  requirement: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+  },
   link: {
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  linkEnd: {
+    alignSelf: 'flex-end',
+    alignItems: 'flex-end',
+  },
   linkText: {
     fontFamily: fontFamily.body,
     fontSize: 16,
-    textDecorationLine: 'underline',
-    textAlign: 'center',
+  },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+  },
+  dividerText: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
   },
   label: {
     fontFamily: fontFamily.body,

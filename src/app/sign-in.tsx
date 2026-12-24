@@ -1,9 +1,14 @@
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
-import { AuthButton, AuthField, AuthLink } from '../components/auth-form'
+import {
+  AuthButton,
+  AuthDivider,
+  AuthField,
+  AuthLink,
+} from '../components/auth-form'
 import { useAuth } from '../hooks/use-auth'
 import { useAppToast } from '../components/app-toast-provider'
 import { authErrorMessage } from '../lib/auth-errors'
@@ -17,7 +22,9 @@ export default function SignInScreen() {
   const colors = useThemeColors()
   const { isReady, user, isAnonymous } = useAuth()
   const showAppToast = useAppToast()
-  const [email, setEmail] = useState('')
+  // Sign-up passes the address along when the account already exists, so the user doesn't retype it.
+  const params = useLocalSearchParams<{ email?: string }>()
+  const [email, setEmail] = useState(params.email ?? '')
   const [password, setPassword] = useState('')
   const [emailError, setEmailError] = useState<string>()
   const [passwordError, setPasswordError] = useState<string>()
@@ -99,6 +106,17 @@ export default function SignInScreen() {
           returnKeyType="go"
           onSubmitEditing={submit}
         />
+        {/* Pulled up into the form gap so the text sits close to the password field. The link keeps its 48 dp touch area. */}
+        <View style={styles.forgot}>
+          <AuthLink
+            label="Forgot password?"
+            align="end"
+            underline={false}
+            size="small"
+            onPress={() => router.push('/forgot-password')}
+            accessibilityHint="Emails you a code to reset your password"
+          />
+        </View>
         {formError !== undefined ? (
           <Text
             accessibilityRole="alert"
@@ -114,16 +132,24 @@ export default function SignInScreen() {
           busy={busy}
           accessibilityHint="Signs you in on this device"
         />
+        <AuthDivider label="or" />
         <AuthButton
-          label="Forgot password?"
+          label="Email me a sign-in code"
           variant="secondary"
-          onPress={() => router.push('/forgot-password')}
-          accessibilityHint="Emails you a code to reset your password"
+          onPress={() =>
+            router.replace({ pathname: '/sign-in-code', params: { email } })
+          }
+          accessibilityHint="Emails you a code instead of using a password"
         />
-        <AuthLink
-          label="Create an account"
-          onPress={() => router.replace('/sign-up')}
-        />
+        <View style={styles.footer}>
+          <Text style={[styles.footerText, { color: colors.textMuted }]}>
+            New here?
+          </Text>
+          <AuthLink
+            label="Create an account"
+            onPress={() => router.replace('/sign-up')}
+          />
+        </View>
       </View>
     </KeyboardAwareScrollView>
   )
@@ -138,6 +164,20 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: 16,
+  },
+  forgot: {
+    marginTop: -18,
+  },
+  footer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: 4,
+  },
+  footerText: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
   },
   formError: {
     fontFamily: fontFamily.body,

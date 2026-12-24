@@ -82,20 +82,21 @@ export default function ForgotPasswordScreen() {
   }
 
   // Step 2: check the code. This signs the user in.
-  async function submitCode() {
+  // Takes the code as an argument so the auto-submit can pass the value it just received, before state updates.
+  async function submitCode(value = code) {
     if (busy) {
       return
     }
     clearErrors()
 
-    if (!isValidCode(code)) {
+    if (!isValidCode(value)) {
       setFieldError('Enter the 6-digit code from your email.')
       return
     }
 
     setBusy(true)
     try {
-      await verifyPasswordResetCode(email, code.trim())
+      await verifyPasswordResetCode(email, value.trim())
       setCode('')
       setStep('password')
     } catch (error) {
@@ -194,19 +195,25 @@ export default function ForgotPasswordScreen() {
               <AuthField
                 label="Code"
                 value={code}
-                onChangeText={setCode}
+                // Submits as soon as six digits are in, including a paste or an autofill.
+                onChangeText={text => {
+                  setCode(text)
+                  if (isValidCode(text)) {
+                    submitCode(text)
+                  }
+                }}
                 error={fieldError}
                 textContentType="oneTimeCode"
                 autoComplete="one-time-code"
                 keyboardType="number-pad"
                 returnKeyType="done"
-                onSubmitEditing={submitCode}
+                onSubmitEditing={() => submitCode()}
                 autoFocus
                 maxLength={CODE_LENGTH}
               />
               <AuthButton
                 label="Confirm code"
-                onPress={submitCode}
+                onPress={() => submitCode()}
                 busy={busy}
               />
               <AuthButton
