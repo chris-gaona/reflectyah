@@ -14,18 +14,26 @@ import {
 } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
+  Easing,
   FadeIn,
   FadeInDown,
+  FadeOut,
   FadeOutUp,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { ListeningPulse } from '../components/listening-pulse'
 import { MeshBackground } from '../components/mesh-background'
 import { PassageCredit } from '../components/passage-credit'
 import { ProgressDots } from '../components/progress-dots'
 import { useMeditationSettings } from '../hooks/use-meditation-settings'
 import { usePinnedPassage } from '../hooks/use-pinned-passage'
 import { useReduceMotion } from '../hooks/use-reduce-motion'
+import { lightTap } from '../lib/haptics'
 import { meditationPrompts } from '../lib/meditation-prompts'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
@@ -33,6 +41,7 @@ import { useThemeColors } from '../theme/use-theme-colors'
 // Full-screen meditation on the pinned verse. The session length comes from the account settings.
 // The reader moves between prompts with Back and Next in the header, or a horizontal swipe. The
 // total session time ends the session on a completion screen. Prompts never advance on a timer.
+// Each prompt shows alone first. The passage fades in a few seconds later, or sooner on a tap.
 export default function MeditationScreen() {
   const colors = useThemeColors()
   const insets = useSafeAreaInsets()
@@ -57,6 +66,23 @@ export default function MeditationScreen() {
   const lastStep = meditationPrompts.length - 1
   const goBack = () => setStep(current => Math.max(0, current - 1))
   const goForward = () => setStep(current => Math.min(lastStep, current + 1))
+
+  // The step whose passage the reader has revealed. Each new step starts hidden again. Screen
+  // reader users always see the passage, because they can't tap a prompt they can't see.
+  const [revealedStep, setRevealedStep] = useState<number | null>(null)
+  const [screenReaderOn, setScreenReaderOn] = useState(false)
+  const passageShown = screenReaderOn || revealedStep === step
+  const showPassage = () => setRevealedStep(step)
+
+  // The session is split into equal shares, one per prompt. The pace moves on past each share.
+  // Behind pace means the reader is on an earlier prompt than the clock says they should be. It
+  // nudges them forward and never moves the prompt on its own.
+  const shareMs = totalMs / meditationPrompts.length
+  const paceStep = Math.min(lastStep, Math.floor(elapsed / shareMs))
+  const behindPace = !finished && step < paceStep
+  // The pace step while behind, or -1 once the reader has caught up. The nudge runs when this changes.
+  const nudgeKey = behindPace ? paceStep : -1
+  const sessionProgress = (elapsed / totalMs) * 100
 
   // A horizontal swipe anywhere on the screen moves between prompts. It only starts on a mostly
   // sideways movement, so reading and scrolling the passage don't trigger it. Off once the session
@@ -94,6 +120,43 @@ export default function MeditationScreen() {
     )
     AccessibilityInfo.announceForAccessibility('Session complete')
   }, [finished])
+
+  useEffect(() => {
+    let active = true
+    AccessibilityInfo.isScreenReaderEnabled().then(enabled => {
+      if (active) {
+        setScreenReaderOn(enabled)
+      }
+    })
+    const subscription = AccessibilityInfo.addEventListener(
+      'screenReaderChanged',
+      setScreenReaderOn,
+    )
+    return () => {
+      active = false
+      subscription.remove()
+    }
+  }, [])
+
+  // The passage appears on its own after a short pause, so the prompt can settle first.
+  useEffect(() => {
+    if (finished || passageShown) {
+      return
+    }
+    const id = setTimeout(() => setRevealedStep(step), PASSAGE_REVEAL_DELAY_MS)
+    return () => {
+      clearTimeout(id)
+    }
+  }, [step, finished, passageShown])
+
+  // Behind pace: a light haptic and a spoken cue, once for each share the reader has fallen behind on.
+  useEffect(() => {
+    if (nudgeKey < 0) {
+      return
+    }
+    lightTap()
+    AccessibilityInfo.announceForAccessibility('Time for the next prompt')
+  }, [nudgeKey])
 
   // Meditation is native only. A web link to this screen just says so.
   if (Platform.OS === 'web') {
@@ -148,6 +211,18 @@ export default function MeditationScreen() {
 
   const isFirstStep = step === 0
   const isLastStep = step === lastStep
+  // The space above the hidden prompt: the screen's top padding, the header, the dots and their gaps.
+  // The prompt stage starts below that space and runs to the screen's bottom edge. Adding the same
+  // amount at its bottom centres the prompt on the full screen height.
+  const aboveStageInset =
+    insets.top +
+    8 +
+    TOP_BAR_HEIGHT +
+    CONTENT_GAP +
+    SESSION_BAR_HEIGHT +
+    CONTENT_GAP +
+    DOT_ROW_HEIGHT +
+    CONTENT_GAP
 
   return (
     <GestureDetector gesture={swipe}>
@@ -188,6 +263,7 @@ export default function MeditationScreen() {
                 <ArrowButton
                   direction="forward"
                   disabled={isLastStep}
+                  highlighted={behindPace}
                   onPress={goForward}
                 />
               </View>
@@ -198,68 +274,109 @@ export default function MeditationScreen() {
             <CompletionPanel />
           ) : (
             <>
-              {/* The prompt stays above the passage, with a dot per section under it. */}
-              <View style={styles.promptArea}>
-                {/* Room for three lines, so a long prompt doesn't push the dots or the passage. */}
-                <View style={styles.promptBox}>
-                  {/* Keyed by step. The old prompt fades up and out while the new one fades in from
+              {/* The whole session at a glance. It fills as time runs. Decorative: the clock says the time. */}
+              <SessionProgressBar progress={sessionProgress} />
+
+              {/* The dots stay put at the top. Only the prompt text moves and fades. */}
+              <ProgressDots count={meditationPrompts.length} current={step} />
+
+              {/* The prompt comes first, centred while the passage is hidden, and moves to the top once
+                  the passage shows. Tapping the prompt shows the passage early. */}
+              <Pressable
+                accessible={!passageShown}
+                accessibilityRole={passageShown ? undefined : 'button'}
+                accessibilityLabel={passageShown ? undefined : 'Show passage'}
+                accessibilityHint={
+                  passageShown ? undefined : 'Shows the passage for this prompt'
+                }
+                disabled={passageShown}
+                onPress={showPassage}
+                style={
+                  passageShown
+                    ? styles.stageShown
+                    : [styles.stageHidden, { paddingBottom: aboveStageInset }]
+                }
+              >
+                <Animated.View
+                  layout={
+                    reduceMotion
+                      ? undefined
+                      : LinearTransition.duration(PROMPT_FADE_MS)
+                  }
+                  style={styles.promptArea}
+                >
+                  {/* Room for three lines, so a long prompt doesn't push the dots or the passage. */}
+                  <View style={styles.promptBox}>
+                    {/* Keyed by step. The old prompt fades up and out while the new one fades in from
                   below, both in the same frame, so the change reads as a crossfade. The exiting
                   prompt is hidden from screen readers; the live region announces the new one. */}
-                  <Animated.View
-                    key={step}
-                    pointerEvents="none"
-                    importantForAccessibility="no-hide-descendants"
-                    accessibilityElementsHidden
-                    entering={
-                      reduceMotion
-                        ? undefined
-                        : FadeInDown.duration(PROMPT_FADE_MS)
-                    }
-                    exiting={
-                      reduceMotion
-                        ? undefined
-                        : FadeOutUp.duration(PROMPT_FADE_MS)
-                    }
-                    style={styles.promptFrame}
-                  >
-                    <Text
-                      accessibilityLiveRegion="polite"
-                      accessibilityLabel={`Prompt ${step + 1} of ${meditationPrompts.length}: ${meditationPrompts[step]}`}
-                      style={[styles.prompt, { color: colors.text }]}
+                    <Animated.View
+                      key={step}
+                      pointerEvents="none"
+                      importantForAccessibility="no-hide-descendants"
+                      accessibilityElementsHidden
+                      entering={
+                        reduceMotion
+                          ? undefined
+                          : FadeInDown.duration(PROMPT_FADE_MS)
+                      }
+                      exiting={
+                        reduceMotion
+                          ? undefined
+                          : FadeOutUp.duration(PROMPT_FADE_MS)
+                      }
+                      style={styles.promptFrame}
                     >
-                      {meditationPrompts[step]}
-                    </Text>
-                  </Animated.View>
-                </View>
-                <ProgressDots count={meditationPrompts.length} current={step} />
-              </View>
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        accessibilityLabel={`Prompt ${step + 1} of ${meditationPrompts.length}: ${meditationPrompts[step]}`}
+                        style={[styles.prompt, { color: colors.text }]}
+                      >
+                        {meditationPrompts[step]}
+                      </Text>
+                    </Animated.View>
+                  </View>
+                </Animated.View>
+              </Pressable>
 
-              {/* The passage fills the rest of the screen and scrolls. */}
-              <View style={styles.verseArea}>
-                <ScrollView
-                  style={styles.verseScroll}
-                  contentContainerStyle={[
-                    styles.verse,
-                    { paddingBottom: insets.bottom + 16 },
-                  ]}
-                  showsVerticalScrollIndicator
-                  persistentScrollbar
+              {/* The passage fades in and out with each prompt. Keyed by step, so a swipe fades the
+                  old passage out before the next one fades in. */}
+              {passageShown ? (
+                <Animated.View
+                  key={step}
+                  entering={
+                    reduceMotion ? undefined : FadeIn.duration(PASSAGE_FADE_MS)
+                  }
+                  exiting={
+                    reduceMotion ? undefined : FadeOut.duration(PASSAGE_EXIT_MS)
+                  }
+                  style={styles.verseArea}
                 >
-                  <Text style={[styles.text, { color: colors.text }]}>
-                    {pin.text}
-                  </Text>
-                  {/* The reference sits after the passage, quietly, like a citation. */}
-                  <Text
-                    accessibilityRole="header"
-                    style={[styles.reference, { color: colors.textMuted }]}
+                  <ScrollView
+                    style={styles.verseScroll}
+                    contentContainerStyle={[
+                      styles.verse,
+                      { paddingBottom: insets.bottom + 16 },
+                    ]}
+                    showsVerticalScrollIndicator
+                    persistentScrollbar
                   >
-                    {pin.reference}
-                  </Text>
-                  {pin.credit.length > 0 ? (
-                    <PassageCredit credit={pin.credit} />
-                  ) : null}
-                </ScrollView>
-              </View>
+                    <Text style={[styles.text, { color: colors.text }]}>
+                      {pin.text}
+                    </Text>
+                    {/* The reference sits after the passage, quietly, like a citation. */}
+                    <Text
+                      accessibilityRole="header"
+                      style={[styles.reference, { color: colors.textMuted }]}
+                    >
+                      {pin.reference}
+                    </Text>
+                    {pin.credit.length > 0 ? (
+                      <PassageCredit credit={pin.credit} />
+                    ) : null}
+                  </ScrollView>
+                </Animated.View>
+              ) : null}
             </>
           )}
         </View>
@@ -308,11 +425,19 @@ function CompletionPanel() {
 type ArrowButtonProps = {
   direction: 'back' | 'forward'
   disabled: boolean
+  // Set when the reader has fallen behind the session's pace. Shows the arrow as the suggested move.
+  highlighted?: boolean
   onPress: () => void
 }
 
-// A header arrow. Dimmed and not pressable at the first or last prompt.
-function ArrowButton({ direction, disabled, onPress }: ArrowButtonProps) {
+// A header arrow. Dimmed and not pressable at the first or last prompt. Highlighted in accent when
+// the session's pace suggests moving on.
+function ArrowButton({
+  direction,
+  disabled,
+  highlighted = false,
+  onPress,
+}: ArrowButtonProps) {
   const colors = useThemeColors()
   const isBack = direction === 'back'
 
@@ -320,6 +445,9 @@ function ArrowButton({ direction, disabled, onPress }: ArrowButtonProps) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={isBack ? 'Previous prompt' : 'Next prompt'}
+      accessibilityHint={
+        highlighted ? 'Suggested now, to keep pace with the session' : undefined
+      }
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -328,12 +456,58 @@ function ArrowButton({ direction, disabled, onPress }: ArrowButtonProps) {
         { opacity: disabled ? 0.35 : pressed ? 0.6 : 1 },
       ]}
     >
+      {/* The same ring the record buttons use, behind the arrow. Only shows while highlighted. */}
+      <ListeningPulse
+        active={highlighted}
+        size={ARROW_SIZE}
+        color={colors.accent}
+        style={styles.arrowPulse}
+      />
       <FontAwesome6
         name={isBack ? 'chevron-left' : 'chevron-right'}
         size={18}
-        color={colors.text}
+        color={highlighted ? colors.accent : colors.text}
       />
     </Pressable>
+  )
+}
+
+type SessionProgressBarProps = {
+  // 0 to 100.
+  progress: number
+}
+
+// The thin line under the header. It glides to each new value rather than jumping once a second.
+function SessionProgressBar({ progress }: SessionProgressBarProps) {
+  const colors = useThemeColors()
+  const reduceMotion = useReduceMotion()
+  const fill = useSharedValue(progress)
+
+  useEffect(() => {
+    // The clock ticks once a second, so the glide lasts the same length, at a steady pace.
+    fill.value = reduceMotion
+      ? progress
+      : withTiming(progress, { duration: 1000, easing: Easing.linear })
+  }, [progress, reduceMotion, fill])
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${fill.value}%`,
+  }))
+
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.sessionTrack, { backgroundColor: colors.border }]}
+    >
+      <Animated.View
+        style={[
+          styles.sessionFill,
+          { backgroundColor: colors.accent },
+          fillStyle,
+        ]}
+      />
+    </View>
   )
 }
 
@@ -359,11 +533,24 @@ function CloseButton() {
 const SCREEN_PADDING = 20
 // How long a prompt takes to fade out and the next one to fade in. Matches the search hint.
 const PROMPT_FADE_MS = 350
+// The passage appears this long after a prompt, so the prompt can settle first. A tap shows it sooner.
+const PASSAGE_REVEAL_DELAY_MS = 5000
+// The passage fades in over this long, and fades out over the shorter exit time on a swipe.
+const PASSAGE_FADE_MS = 500
+const PASSAGE_EXIT_MS = 300
 // Swipe tuning, in dp. A swipe starts after SWIPE_START_PX sideways and counts once it passes
 // SWIPE_DISTANCE_PX. Vertical drift past SWIPE_MAX_DRIFT_PX cancels it, so scrolling wins.
 const SWIPE_START_PX = 20
 const SWIPE_DISTANCE_PX = 60
 const SWIPE_MAX_DRIFT_PX = 15
+// Layout heights and the gap between rows in the content column. The hidden prompt's centring
+// offset is built from these, so change them together.
+const TOP_BAR_HEIGHT = 48
+// The header arrows' 48 dp touch target. Also the size of the pulse behind a highlighted arrow.
+const ARROW_SIZE = 48
+const SESSION_BAR_HEIGHT = 3
+const DOT_ROW_HEIGHT = 8
+const CONTENT_GAP = 12
 
 const styles = StyleSheet.create({
   screen: {
@@ -376,12 +563,22 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 12,
   },
+  // The thin session progress line under the header. Its width is set per render.
+  sessionTrack: {
+    height: SESSION_BAR_HEIGHT,
+    borderRadius: SESSION_BAR_HEIGHT / 2,
+    overflow: 'hidden',
+  },
+  sessionFill: {
+    height: '100%',
+    borderRadius: SESSION_BAR_HEIGHT / 2,
+  },
   // Three columns: the close control, the countdown, and the arrows. The side columns have the
   // same width, so the countdown stays centred.
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 48,
+    height: TOP_BAR_HEIGHT,
   },
   topSide: {
     width: 96,
@@ -407,19 +604,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   arrow: {
-    width: 48,
-    height: 48,
+    width: ARROW_SIZE,
+    height: ARROW_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Centres the pulse on the arrow. The pulse is the same size as the arrow's 48 dp touch target.
+  arrowPulse: {
+    top: 0,
+    left: 0,
+  },
+  // While the passage is hidden, the prompt takes the space and sits in the middle.
+  stageHidden: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  // Once the passage shows, the prompt sits at the top and the passage takes the rest.
+  stageShown: {
+    flexGrow: 0,
+    justifyContent: 'flex-start',
+  },
   promptArea: {
-    gap: 16,
     alignItems: 'center',
   },
-  // Three lines of 28 pt, so the longest prompt fits without moving the layout below it.
+  // Three lines of 30 pt, so the longest prompt fits without moving the layout below it.
   promptBox: {
     width: '100%',
-    minHeight: 84,
+    minHeight: 90,
   },
   // Fills the box and centres the prompt vertically. Both the leaving and the arriving prompt use it.
   promptFrame: {
@@ -432,8 +643,8 @@ const styles = StyleSheet.create({
   },
   prompt: {
     fontFamily: fontFamily.title,
-    fontSize: 20,
-    lineHeight: 28,
+    fontSize: 22,
+    lineHeight: 30,
     textAlign: 'center',
   },
   // The passage takes the space the prompts don't. It runs to the screen edges, so the scrollbar
