@@ -11,6 +11,12 @@ import {
   View,
 } from 'react-native'
 
+import Animated, {
+  FadeInDown,
+  FadeOutUp,
+  useReducedMotion,
+} from 'react-native-reanimated'
+
 import { lightTap } from '../lib/haptics'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
@@ -43,7 +49,13 @@ type SearchFieldProps = {
   voiceUnavailable?: boolean
   // Focuses the input when it mounts, e.g. after the caller remounts it to reset its height.
   autoFocus?: boolean
+  // Hint text shown while the field is empty. Defaults to the general prompt.
+  placeholder?: string
 }
+
+const DEFAULT_PLACEHOLDER = 'Ask about a verse or topic'
+// The hint crossfades and slides when its text changes. Short, so it keeps up with the rotation.
+const HINT_FADE_MS = 350
 
 // Search text input. Grows with the text up to four lines, then scrolls.
 // Return submits. When there is text, a send button replaces the mic.
@@ -56,10 +68,14 @@ export function SearchField({
   isListening = false,
   voiceUnavailable = false,
   autoFocus = false,
+  placeholder = DEFAULT_PLACEHOLDER,
 }: SearchFieldProps) {
   const colors = useThemeColors()
+  const reduceMotion = useReducedMotion()
   const hasText = value.trim().length > 0
   const showControl = hasText || onVoicePress !== undefined
+  // The hint is drawn here, not with the native placeholder prop, because only a view can animate.
+  const showHint = value.length === 0
 
   // Line height in dp grows with the user's font scale, so the height cap grows too.
   const fontScale = PixelRatio.getFontScale()
@@ -101,8 +117,6 @@ export function SearchField({
           ref={inputRef}
           accessibilityLabel="Search the Bible"
           accessibilityHint="Type a question or topic, then submit"
-          placeholder="Ask about a verse or topic"
-          placeholderTextColor={colors.textMuted}
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
@@ -127,6 +141,37 @@ export function SearchField({
             },
           ]}
         />
+        {showHint ? (
+          // Keyed by text, so a new suggestion exits the old one and enters the new one.
+          // Both are in the frame at once, so the change reads as a crossfade.
+          // Hidden from screen readers and touch; the input's label and hint still describe it.
+          <Animated.View
+            key={placeholder}
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            entering={
+              reduceMotion ? undefined : FadeInDown.duration(HINT_FADE_MS)
+            }
+            exiting={
+              reduceMotion ? undefined : FadeOutUp.duration(HINT_FADE_MS)
+            }
+            style={[
+              styles.hintFrame,
+              { right: BORDER_WIDTH + (showControl ? 60 : 20) },
+            ]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.hintText,
+                { color: colors.textMuted, fontFamily: fontFamily.body },
+              ]}
+            >
+              {placeholder}
+            </Text>
+          </Animated.View>
+        ) : null}
         {isListening ? (
           <>
             <ListeningPulse
@@ -216,6 +261,15 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     paddingHorizontal: 20,
     paddingVertical: VERTICAL_PADDING,
+    fontSize: BODY_FONT_SIZE,
+  },
+  // Sits where the input's first line of text sits, inset by the same padding and border.
+  hintFrame: {
+    position: 'absolute',
+    top: BORDER_WIDTH + VERTICAL_PADDING,
+    left: BORDER_WIDTH + 20,
+  },
+  hintText: {
     fontSize: BODY_FONT_SIZE,
   },
   // Leaves room on the right so typed text never runs under the control.

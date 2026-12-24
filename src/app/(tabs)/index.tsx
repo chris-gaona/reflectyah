@@ -34,7 +34,14 @@ import { useAvatar } from '../../hooks/use-avatar'
 import { useReadAloud } from '../../hooks/use-read-aloud'
 import { ensureSession } from '../../lib/auth'
 import { searchBible, type SearchOutcome } from '../../lib/bible-search'
+import { successHaptic } from '../../lib/haptics'
 import { buildSearchSegments } from '../../lib/read-aloud'
+import {
+  LAUNCH_SUGGESTION_START,
+  SEARCH_SUGGESTIONS,
+  SUGGESTIONS_SHOWN,
+  suggestionWindow,
+} from '../../lib/search-suggestions'
 import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
 import { RemainingSearchesPill } from '../../components/remaining-searches-pill'
@@ -47,9 +54,17 @@ import { useToast } from '../../hooks/use-toast'
 import { fontFamily } from '../../theme/typography'
 import { useThemeColors } from '../../theme/use-theme-colors'
 
-const exampleSearches = ['Verses about peace', 'Psalm 23', 'How to forgive']
-
 const HERO_LOGO_SIZE = 280
+// How long each suggestion stays in the empty field before the next one appears.
+const PLACEHOLDER_ROTATE_MS = 3500
+// Suggestion chips fade in one after another. Capped so the last chip isn't kept waiting.
+const CHIP_STAGGER_MS = 80
+const CHIP_FADE_IN_MS = 300
+// Chips for this launch. Picked once per app load, so they change between launches.
+const chipSuggestions = suggestionWindow(LAUNCH_SUGGESTION_START)
+// The placeholder starts after the chips, so it doesn't repeat a suggestion already on screen.
+const PLACEHOLDER_START =
+  (LAUNCH_SUGGESTION_START + SUGGESTIONS_SHOWN) % SEARCH_SUGGESTIONS.length
 // Matches VoiceSearchButton's 96 dp size.
 const VOICE_BUTTON_SIZE = 96
 const CONTENT_GAP = 20
@@ -84,6 +99,8 @@ export default function SearchScreen() {
     undefined,
   )
   const [isSearching, setIsSearching] = useState(false)
+  // Which suggestion is shown as the empty field's placeholder.
+  const [placeholderIndex, setPlaceholderIndex] = useState(PLACEHOLDER_START)
   // Bumped to remount the bottom input after a search clears it. A native multiline input
   // keeps the height it grew to when its text is cleared in code.
   const [composerKey, setComposerKey] = useState(0)
@@ -140,6 +157,21 @@ export default function SearchScreen() {
   // Once the first search is submitted, the hero logo and big voice button fade out,
   // the small header logo fades in, and the input moves to the bottom with the mic inside.
   const hasSearched = submittedQuery !== null
+
+  // The placeholder cycles only while the start screen is idle. It stops while the keyboard is up,
+  // so the hint never changes under the user's typing.
+  const placeholderCycling =
+    !hasSearched && query.length === 0 && !keyboardVisible
+
+  useEffect(() => {
+    if (!placeholderCycling) {
+      return undefined
+    }
+    const timer = setInterval(() => {
+      setPlaceholderIndex(index => (index + 1) % SEARCH_SUGGESTIONS.length)
+    }, PLACEHOLDER_ROTATE_MS)
+    return () => clearInterval(timer)
+  }, [placeholderCycling])
 
   // The scroll view ends above the tab bar, but the keyboard height runs to the screen bottom.
   // So with results and the keyboard open, the bottom space is the keyboard height minus the
@@ -223,6 +255,9 @@ export default function SearchScreen() {
     }
     setOutcome(result)
     setIsSearching(false)
+    if (result.ok) {
+      successHaptic()
+    }
 
     // Keep the last known count so the start screen can show it after "new search".
     if (result.ok && result.data.remaining !== undefined) {
@@ -376,45 +411,58 @@ export default function SearchScreen() {
             value={query}
             onChangeText={setQuery}
             onSubmit={() => runSearch(query)}
+            placeholder={SEARCH_SUGGESTIONS[placeholderIndex]}
           />
         ) : null}
 
         {submittedQuery === null && query.length === 0 ? (
           <View style={styles.examples}>
-            {exampleSearches.map(example => (
-              <Pressable
+            {chipSuggestions.map((example, index) => (
+              <Animated.View
                 key={example}
-                accessibilityRole="button"
-                accessibilityLabel={`Search for ${example}`}
-                accessibilityHint={
-                  isOnline ? undefined : 'Unavailable until you are back online'
+                entering={
+                  reduceMotion
+                    ? undefined
+                    : FadeIn.delay(index * CHIP_STAGGER_MS).duration(
+                        CHIP_FADE_IN_MS,
+                      )
                 }
-                accessibilityState={{ disabled: !isOnline }}
-                onPress={() => {
-                  if (!isOnline) {
-                    toast.show(SUGGESTION_OFFLINE_MESSAGE)
-                    return
-                  }
-                  runSearch(example)
-                }}
-                style={({ pressed }) => [
-                  styles.chip,
-                  {
-                    borderColor: colors.border,
-                    backgroundColor: colors.surface,
-                    opacity: !isOnline ? 0.4 : pressed ? 0.7 : 1,
-                  },
-                ]}
               >
-                <Text
-                  style={[
-                    styles.chipText,
-                    { color: colors.text, fontFamily: fontFamily.body },
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Search for ${example}`}
+                  accessibilityHint={
+                    isOnline
+                      ? undefined
+                      : 'Unavailable until you are back online'
+                  }
+                  accessibilityState={{ disabled: !isOnline }}
+                  onPress={() => {
+                    if (!isOnline) {
+                      toast.show(SUGGESTION_OFFLINE_MESSAGE)
+                      return
+                    }
+                    runSearch(example)
+                  }}
+                  style={({ pressed }) => [
+                    styles.chip,
+                    {
+                      borderColor: colors.border,
+                      backgroundColor: colors.surface,
+                      opacity: !isOnline ? 0.4 : pressed ? 0.7 : 1,
+                    },
                   ]}
                 >
-                  {example}
-                </Text>
-              </Pressable>
+                  <Text
+                    style={[
+                      styles.chipText,
+                      { color: colors.text, fontFamily: fontFamily.body },
+                    ]}
+                  >
+                    {example}
+                  </Text>
+                </Pressable>
+              </Animated.View>
             ))}
           </View>
         ) : null}
@@ -425,6 +473,7 @@ export default function SearchScreen() {
             outcome={outcome}
             isSearching={isSearching}
             readAloud={readAloud}
+            onStartOver={startNewSearch}
           />
         ) : null}
       </KeyboardAwareScrollView>

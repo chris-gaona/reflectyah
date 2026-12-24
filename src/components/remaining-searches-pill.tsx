@@ -6,16 +6,14 @@ import { useThemeColors } from '../theme/use-theme-colors'
 // Above the composer, the count shows only when this many or fewer searches are left.
 const LOW_REMAINING_THRESHOLD = 3
 
-// Returns the count line, or null when the count is unknown. With showAll, the line
-// shows at any count. Otherwise it shows only once the count is low.
+// Returns the count line, or null when the count is unknown or still high.
 export function remainingSearchesMessage(
   remaining: number | undefined,
-  showAll = false,
 ): string | null {
   if (remaining === undefined) {
     return null
   }
-  if (!showAll && remaining > LOW_REMAINING_THRESHOLD) {
+  if (remaining > LOW_REMAINING_THRESHOLD) {
     return null
   }
   if (remaining <= 0) {
@@ -29,8 +27,8 @@ export function remainingSearchesMessage(
 
 type RemainingSearchesPillProps = {
   remaining: number | undefined
-  // 'start' is the plain line on the start screen, always shown when the count is known.
-  // 'floating' is the pill above the search input, shown once the count is low.
+  // 'start' is the plain line on the start screen. 'floating' is the pill above the search input.
+  // Both show only once the count is low.
   placement: 'start' | 'floating'
 }
 
@@ -40,7 +38,7 @@ export function RemainingSearchesPill({
 }: RemainingSearchesPillProps) {
   const colors = useThemeColors()
   const isStart = placement === 'start'
-  const message = remainingSearchesMessage(remaining, isStart)
+  const message = remainingSearchesMessage(remaining)
 
   if (message === null) {
     return null

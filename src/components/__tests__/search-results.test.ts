@@ -24,11 +24,6 @@ describe('remainingSearchesMessage', () => {
     expect(remainingSearchesMessage(19)).toBeNull()
   })
 
-  it('shows at any count when showAll is set, for the start screen', () => {
-    expect(remainingSearchesMessage(5, true)).toBe('5 searches left today.')
-    expect(remainingSearchesMessage(0, true)).toBe('No searches left today.')
-  })
-
   it('is hidden when the count is unknown', () => {
     expect(remainingSearchesMessage(undefined)).toBeNull()
   })

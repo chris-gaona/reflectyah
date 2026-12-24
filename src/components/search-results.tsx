@@ -1,4 +1,4 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 
 import type { ReadAloud } from '../hooks/use-read-aloud'
@@ -8,6 +8,7 @@ import { useThemeColors } from '../theme/use-theme-colors'
 
 import { ReadAloudPlayer } from './read-aloud-player'
 import { SearchPassageItem } from './search-passage'
+import { SearchSkeleton } from './search-skeleton'
 
 // Results fade in as they replace the loading card. Long enough to notice, but not slow.
 const RESULTS_FADE_IN_MS = 900
@@ -36,6 +37,8 @@ type SearchResultsProps = {
   isSearching: boolean
   // Read-aloud controls. Omitted, the card shows no player.
   readAloud?: ReadAloud
+  // Returns to the start screen. Offered when no passages matched.
+  onStartOver?: () => void
 }
 
 // Shows the read-aloud player (when there is a result to read), the question, the commentary
@@ -46,6 +49,7 @@ export function SearchResults({
   outcome,
   isSearching,
   readAloud,
+  onStartOver,
 }: SearchResultsProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
@@ -56,18 +60,8 @@ export function SearchResults({
 
   if (isSearching) {
     return (
-      <Animated.View
-        entering={entering}
-        style={[
-          styles.card,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-        ]}
-        accessibilityLiveRegion="polite"
-      >
-        <ActivityIndicator color={colors.text} />
-        <Text style={[styles.body, styles.centered, { color: colors.text }]}>
-          Searching…
-        </Text>
+      <Animated.View entering={entering} style={styles.wrapper}>
+        <SearchSkeleton question={question} />
       </Animated.View>
     )
   }
@@ -137,11 +131,30 @@ export function SearchResults({
       </View>
 
       {passages.length === 0 ? (
-        <Text
-          style={[styles.body, styles.centered, { color: colors.textMuted }]}
-        >
-          No passages matched this question.
-        </Text>
+        <View style={styles.noMatch}>
+          <Text
+            style={[styles.body, styles.centered, { color: colors.textMuted }]}
+          >
+            No passages matched this question. Try a topic instead, like
+            &quot;peace&quot; or &quot;forgiveness&quot;.
+          </Text>
+          {onStartOver ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Try a different search"
+              accessibilityHint="Returns to the start screen with example searches"
+              onPress={onStartOver}
+              style={({ pressed }) => [
+                styles.startOver,
+                { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.startOverText, { color: colors.text }]}>
+                Try a different search
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : (
         <View style={styles.passagesSection}>
           <View
@@ -183,6 +196,9 @@ export function SearchResults({
 }
 
 const styles = StyleSheet.create({
+  wrapper: {
+    width: '100%',
+  },
   // Sizes to its content, so text scaling grows the card instead of clipping it.
   card: {
     width: '100%',
@@ -230,6 +246,24 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   centered: {
+    textAlign: 'center',
+  },
+  noMatch: {
+    gap: 16,
+    alignItems: 'center',
+  },
+  // Full-width outline button, 48 dp tall so it meets the touch target size.
+  startOver: {
+    minHeight: 48,
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 24,
+  },
+  startOverText: {
+    fontFamily: fontFamily.title,
+    fontSize: 16,
     textAlign: 'center',
   },
   note: {
