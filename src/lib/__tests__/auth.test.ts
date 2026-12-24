@@ -14,7 +14,13 @@ import {
   verifyPasswordResetCode,
   verifySignInCode,
 } from '../auth'
+import { unpinPassage } from '../pinned-passage'
 import { supabase } from '../supabase'
+
+// Keeps the device pin out of the test run, so its native storage is never loaded.
+jest.mock('../pinned-passage', () => ({
+  unpinPassage: jest.fn(),
+}))
 
 // Keeps the real client, and its native storage, out of the test run.
 jest.mock('../supabase', () => ({
@@ -359,6 +365,7 @@ describe('auth', () => {
       await signOutIfSessionRejected()
 
       expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+      expect(unpinPassage).toHaveBeenCalledTimes(1)
     })
 
     it('keeps the session when the network is unavailable', async () => {
@@ -371,6 +378,7 @@ describe('auth', () => {
       await signOutIfSessionRejected()
 
       expect(auth.signOut).not.toHaveBeenCalled()
+      expect(unpinPassage).not.toHaveBeenCalled()
     })
 
     it('keeps the session when the refresh succeeds', async () => {

@@ -1,5 +1,6 @@
 import type { Session, User } from '@supabase/supabase-js'
 
+import { unpinPassage } from './pinned-passage'
 import { supabase } from './supabase'
 
 // Auth functions throw the Supabase error on failure, so callers can show a
@@ -164,6 +165,8 @@ export async function signOutIfSessionRejected(): Promise<void> {
   const status = (error as { status?: number } | null)?.status
   if (typeof status === 'number' && status >= 400 && status < 500) {
     await supabase.auth.signOut({ scope: 'local' })
+    // The pinned verse is for signed-in users only, so it goes with the session.
+    unpinPassage()
   }
 }
 
