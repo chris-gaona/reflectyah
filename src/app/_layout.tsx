@@ -113,6 +113,14 @@ function RootLayout() {
                 name="avatar-crop"
                 options={{ title: 'Profile photo', headerBackTitle: 'Back' }}
               />
+              {/* Full screen, with its own close control. Ends the session from any point. */}
+              <Stack.Screen
+                name="meditation"
+                options={{
+                  presentation: 'fullScreenModal',
+                  headerShown: false,
+                }}
+              />
               {/* Full screen so long testimonies have room to write. Cancel goes through the discard prompt. */}
               <Stack.Screen
                 name="testimony-form"

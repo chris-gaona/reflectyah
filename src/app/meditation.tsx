@@ -1,0 +1,503 @@
+import { FontAwesome6 } from '@expo/vector-icons'
+import { router } from 'expo-router'
+import * as Haptics from 'expo-haptics'
+import { useKeepAwake } from 'expo-keep-awake'
+import { useEffect, useState } from 'react'
+import {
+  AccessibilityInfo,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOutUp,
+} from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { MeshBackground } from '../components/mesh-background'
+import { PassageCredit } from '../components/passage-credit'
+import { ProgressDots } from '../components/progress-dots'
+import { useMeditationSettings } from '../hooks/use-meditation-settings'
+import { usePinnedPassage } from '../hooks/use-pinned-passage'
+import { useReduceMotion } from '../hooks/use-reduce-motion'
+import { meditationPrompts } from '../lib/meditation-prompts'
+import { fontFamily } from '../theme/typography'
+import { useThemeColors } from '../theme/use-theme-colors'
+
+// Full-screen meditation on the pinned verse. The session length comes from the account settings.
+// The reader moves between prompts with Back and Next in the header, or a horizontal swipe. The
+// total session time ends the session on a completion screen. Prompts never advance on a timer.
+export default function MeditationScreen() {
+  const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
+  const pin = usePinnedPassage()
+  const [settings] = useMeditationSettings()
+  const reduceMotion = useReduceMotion()
+  const totalMs = settings.sessionMinutes * 60_000
+
+  // The screen stays on for the whole session, so the prompts don't go dark mid-session.
+  // Live Activities may replace this later.
+  useKeepAwake('meditation')
+
+  // Read once on mount. The clock counts from here, so the session stays right when the app
+  // goes to the background and comes back.
+  const [startedAt] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  const elapsed = Math.min(Math.max(now - startedAt, 0), totalMs)
+  const finished = elapsed >= totalMs
+
+  // The prompt on screen. Only the reader moves it, so a long passage is never cut short.
+  const [step, setStep] = useState(0)
+  const lastStep = meditationPrompts.length - 1
+  const goBack = () => setStep(current => Math.max(0, current - 1))
+  const goForward = () => setStep(current => Math.min(lastStep, current + 1))
+
+  // A horizontal swipe anywhere on the screen moves between prompts. It only starts on a mostly
+  // sideways movement, so reading and scrolling the passage don't trigger it. Off once the session
+  // has finished. The header arrows do the same job for screen reader users.
+  const swipe = Gesture.Pan()
+    .runOnJS(true)
+    .enabled(!finished)
+    .activeOffsetX([-SWIPE_START_PX, SWIPE_START_PX])
+    .failOffsetY([-SWIPE_MAX_DRIFT_PX, SWIPE_MAX_DRIFT_PX])
+    .onEnd(event => {
+      if (event.translationX <= -SWIPE_DISTANCE_PX) {
+        goForward()
+      } else if (event.translationX >= SWIPE_DISTANCE_PX) {
+        goBack()
+      }
+    })
+
+  useEffect(() => {
+    if (finished) {
+      return
+    }
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => {
+      clearInterval(id)
+    }
+  }, [finished])
+
+  // A gentle haptic and a spoken cue when the session ends. No sound in v1.
+  useEffect(() => {
+    if (!finished) {
+      return
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => {},
+    )
+    AccessibilityInfo.announceForAccessibility('Session complete')
+  }, [finished])
+
+  // Meditation is native only. A web link to this screen just says so.
+  if (Platform.OS === 'web') {
+    return (
+      <View
+        style={[
+          styles.screen,
+          {
+            backgroundColor: colors.background,
+            paddingTop: insets.top + 16,
+            paddingBottom: insets.bottom + 16,
+          },
+        ]}
+      >
+        <CloseButton />
+        <View style={styles.empty}>
+          <Text style={[styles.emptyText, { color: colors.text }]}>
+            Meditation is available in the app.
+          </Text>
+        </View>
+      </View>
+    )
+  }
+
+  if (pin === null) {
+    return (
+      <View
+        style={[
+          styles.screen,
+          {
+            backgroundColor: colors.background,
+            paddingTop: insets.top + 16,
+            paddingBottom: insets.bottom + 16,
+          },
+        ]}
+      >
+        <CloseButton />
+        <View style={styles.empty}>
+          <Text style={[styles.emptyText, { color: colors.text }]}>
+            No verse is pinned for today.
+          </Text>
+        </View>
+      </View>
+    )
+  }
+
+  const remainingSeconds = Math.ceil((totalMs - elapsed) / 1000)
+  const minutesLeft = Math.floor(remainingSeconds / 60)
+  const secondsLeft = remainingSeconds % 60
+  const clock = `${minutesLeft}:${String(secondsLeft).padStart(2, '0')}`
+  const clockLabel = `${minutesLeft} ${minutesLeft === 1 ? 'minute' : 'minutes'} ${secondsLeft} ${secondsLeft === 1 ? 'second' : 'seconds'} left`
+
+  const isFirstStep = step === 0
+  const isLastStep = step === lastStep
+
+  return (
+    <GestureDetector gesture={swipe}>
+      <View
+        style={[
+          styles.screen,
+          {
+            backgroundColor: colors.background,
+            paddingTop: insets.top + 8,
+          },
+        ]}
+      >
+        {/* At the screen's own level, so it covers the whole screen, edge to edge, not just the padded area. */}
+        <View style={StyleSheet.absoluteFill}>
+          <MeshBackground />
+        </View>
+
+        <View style={styles.content}>
+          {/* Header: close on the left, the countdown in the middle, and Back and Next on the right.
+          Hidden on the completion screen, which has its own Done button. */}
+          {finished ? null : (
+            <View style={styles.topBar}>
+              <View style={[styles.topSide, styles.topSideStart]}>
+                <CloseButton />
+              </View>
+              <Text
+                accessibilityLabel={clockLabel}
+                style={[styles.clock, { color: colors.textMuted }]}
+              >
+                {clock}
+              </Text>
+              <View style={[styles.topSide, styles.topSideEnd]}>
+                <ArrowButton
+                  direction="back"
+                  disabled={isFirstStep}
+                  onPress={goBack}
+                />
+                <ArrowButton
+                  direction="forward"
+                  disabled={isLastStep}
+                  onPress={goForward}
+                />
+              </View>
+            </View>
+          )}
+
+          {finished ? (
+            <CompletionPanel />
+          ) : (
+            <>
+              {/* The prompt stays above the passage, with a dot per section under it. */}
+              <View style={styles.promptArea}>
+                {/* Room for three lines, so a long prompt doesn't push the dots or the passage. */}
+                <View style={styles.promptBox}>
+                  {/* Keyed by step. The old prompt fades up and out while the new one fades in from
+                  below, both in the same frame, so the change reads as a crossfade. The exiting
+                  prompt is hidden from screen readers; the live region announces the new one. */}
+                  <Animated.View
+                    key={step}
+                    pointerEvents="none"
+                    importantForAccessibility="no-hide-descendants"
+                    accessibilityElementsHidden
+                    entering={
+                      reduceMotion
+                        ? undefined
+                        : FadeInDown.duration(PROMPT_FADE_MS)
+                    }
+                    exiting={
+                      reduceMotion
+                        ? undefined
+                        : FadeOutUp.duration(PROMPT_FADE_MS)
+                    }
+                    style={styles.promptFrame}
+                  >
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      accessibilityLabel={`Prompt ${step + 1} of ${meditationPrompts.length}: ${meditationPrompts[step]}`}
+                      style={[styles.prompt, { color: colors.text }]}
+                    >
+                      {meditationPrompts[step]}
+                    </Text>
+                  </Animated.View>
+                </View>
+                <ProgressDots count={meditationPrompts.length} current={step} />
+              </View>
+
+              {/* The passage fills the rest of the screen and scrolls. */}
+              <View style={styles.verseArea}>
+                <ScrollView
+                  style={styles.verseScroll}
+                  contentContainerStyle={[
+                    styles.verse,
+                    { paddingBottom: insets.bottom + 16 },
+                  ]}
+                  showsVerticalScrollIndicator
+                  persistentScrollbar
+                >
+                  <Text style={[styles.text, { color: colors.text }]}>
+                    {pin.text}
+                  </Text>
+                  {/* The reference sits after the passage, quietly, like a citation. */}
+                  <Text
+                    accessibilityRole="header"
+                    style={[styles.reference, { color: colors.textMuted }]}
+                  >
+                    {pin.reference}
+                  </Text>
+                  {pin.credit.length > 0 ? (
+                    <PassageCredit credit={pin.credit} />
+                  ) : null}
+                </ScrollView>
+              </View>
+            </>
+          )}
+        </View>
+      </View>
+    </GestureDetector>
+  )
+}
+
+// The screen once the timer has run out. Fades in, with a short line and a Done button.
+function CompletionPanel() {
+  const colors = useThemeColors()
+  const reduceMotion = useReduceMotion()
+
+  return (
+    <Animated.View
+      entering={reduceMotion ? undefined : FadeIn.duration(600)}
+      style={styles.completion}
+    >
+      <Text
+        accessibilityRole="header"
+        style={[styles.completionTitle, { color: colors.text }]}
+      >
+        Well done
+      </Text>
+      <Text style={[styles.completionText, { color: colors.textMuted }]}>
+        Take a moment before you go. Carry this verse with you today.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Done"
+        accessibilityHint="Ends the session and returns to the pinned verse"
+        onPress={() => router.back()}
+        style={({ pressed }) => [
+          styles.completionButton,
+          { backgroundColor: colors.accent, opacity: pressed ? 0.6 : 1 },
+        ]}
+      >
+        <Text style={[styles.completionButtonText, { color: colors.onAccent }]}>
+          Done
+        </Text>
+      </Pressable>
+    </Animated.View>
+  )
+}
+
+type ArrowButtonProps = {
+  direction: 'back' | 'forward'
+  disabled: boolean
+  onPress: () => void
+}
+
+// A header arrow. Dimmed and not pressable at the first or last prompt.
+function ArrowButton({ direction, disabled, onPress }: ArrowButtonProps) {
+  const colors = useThemeColors()
+  const isBack = direction === 'back'
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={isBack ? 'Previous prompt' : 'Next prompt'}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.arrow,
+        { opacity: disabled ? 0.35 : pressed ? 0.6 : 1 },
+      ]}
+    >
+      <FontAwesome6
+        name={isBack ? 'chevron-left' : 'chevron-right'}
+        size={18}
+        color={colors.text}
+      />
+    </Pressable>
+  )
+}
+
+// Top-left close control. Ends the session at any point. 48 dp touch target.
+function CloseButton() {
+  const colors = useThemeColors()
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Close meditation"
+      accessibilityHint="Ends the session and returns to the pinned verse"
+      onPress={() => router.back()}
+      style={({ pressed }) => [styles.close, { opacity: pressed ? 0.6 : 1 }]}
+    >
+      <FontAwesome6 name="xmark" size={22} color={colors.text} />
+    </Pressable>
+  )
+}
+
+// The screen's horizontal padding. The passage runs to the screen edges and keeps this padding
+// inside it.
+const SCREEN_PADDING = 20
+// How long a prompt takes to fade out and the next one to fade in. Matches the search hint.
+const PROMPT_FADE_MS = 350
+// Swipe tuning, in dp. A swipe starts after SWIPE_START_PX sideways and counts once it passes
+// SWIPE_DISTANCE_PX. Vertical drift past SWIPE_MAX_DRIFT_PX cancels it, so scrolling wins.
+const SWIPE_START_PX = 20
+const SWIPE_DISTANCE_PX = 60
+const SWIPE_MAX_DRIFT_PX = 15
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  // The main content: the prompt, the dots and the passage.
+  content: {
+    flex: 1,
+    gap: 12,
+  },
+  // Three columns: the close control, the countdown, and the arrows. The side columns have the
+  // same width, so the countdown stays centred.
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+  },
+  topSide: {
+    width: 96,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  topSideStart: {
+    justifyContent: 'flex-start',
+  },
+  topSideEnd: {
+    justifyContent: 'flex-end',
+  },
+  clock: {
+    flex: 1,
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  close: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrow: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promptArea: {
+    gap: 16,
+    alignItems: 'center',
+  },
+  // Three lines of 28 pt, so the longest prompt fits without moving the layout below it.
+  promptBox: {
+    width: '100%',
+    minHeight: 84,
+  },
+  // Fills the box and centres the prompt vertically. Both the leaving and the arriving prompt use it.
+  promptFrame: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center',
+  },
+  prompt: {
+    fontFamily: fontFamily.title,
+    fontSize: 20,
+    lineHeight: 28,
+    textAlign: 'center',
+  },
+  // The passage takes the space the prompts don't. It runs to the screen edges, so the scrollbar
+  // sits on the edge, and the text keeps the screen's padding inside it.
+  verseArea: {
+    flex: 1,
+    marginHorizontal: -SCREEN_PADDING,
+  },
+  verseScroll: {
+    flex: 1,
+  },
+  verse: {
+    gap: 12,
+    paddingHorizontal: SCREEN_PADDING,
+    paddingTop: 18,
+  },
+  text: {
+    fontFamily: fontFamily.body,
+    fontSize: 18,
+    lineHeight: 28,
+  },
+  reference: {
+    fontFamily: fontFamily.title,
+    fontSize: 14,
+  },
+  completion: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    paddingHorizontal: 8,
+  },
+  completionTitle: {
+    fontFamily: fontFamily.title,
+    fontSize: 28,
+    textAlign: 'center',
+  },
+  completionText: {
+    fontFamily: fontFamily.body,
+    fontSize: 17,
+    lineHeight: 26,
+    textAlign: 'center',
+  },
+  completionButton: {
+    minHeight: 52,
+    minWidth: 160,
+    marginTop: 8,
+    paddingHorizontal: 32,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  completionButtonText: {
+    fontFamily: fontFamily.title,
+    fontSize: 17,
+  },
+  empty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontFamily: fontFamily.body,
+    fontSize: 17,
+    textAlign: 'center',
+  },
+})

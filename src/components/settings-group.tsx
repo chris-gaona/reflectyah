@@ -93,7 +93,7 @@ export function SettingsRow({
 
   const content = (
     <>
-      <FontAwesome6 name={icon} size={22} color={tint} />
+      <FontAwesome6 name={icon} size={20} color={tint} />
       <Text style={[styles.rowTitle, { color: tint }]}>{title}</Text>
       {value !== undefined ? (
         <Text style={[styles.rowValue, { color: colors.textMuted }]}>
@@ -169,7 +169,7 @@ export function SettingsSwitchRow({
         { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 },
       ]}
     >
-      <FontAwesome6 name={icon} size={22} color={colors.text} />
+      <FontAwesome6 name={icon} size={20} color={colors.text} />
       <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
       {/* Not focusable on its own: the row above is the control. */}
       <View pointerEvents="none" importantForAccessibility="no">
@@ -185,6 +185,106 @@ export function SettingsSwitchRow({
     </Pressable>
   )
 }
+
+type SettingsChoiceRowProps<T extends string | number> = {
+  title: string
+  icon: IconName
+  options: readonly { value: T; label: string }[]
+  selected: T
+  onSelect: (value: T) => void
+  accessibilityHint?: string
+}
+
+// A row with a few options shown as chips, such as 2, 5, 10 or 20 minutes. One is selected.
+// Each chip is a radio button, at least 48 dp tall.
+export function SettingsChoiceRow<T extends string | number>({
+  title,
+  icon,
+  options,
+  selected,
+  onSelect,
+  accessibilityHint,
+}: SettingsChoiceRowProps<T>) {
+  const colors = useThemeColors()
+
+  return (
+    <View style={choiceStyles.row}>
+      <View style={choiceStyles.header}>
+        <FontAwesome6 name={icon} size={20} color={colors.text} />
+        <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
+      </View>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={title}
+        accessibilityHint={accessibilityHint}
+        style={choiceStyles.options}
+      >
+        {options.map(option => {
+          const isSelected = option.value === selected
+          return (
+            <Pressable
+              key={String(option.value)}
+              accessibilityRole="radio"
+              accessibilityLabel={option.label}
+              accessibilityState={{ checked: isSelected }}
+              onPress={() => onSelect(option.value)}
+              style={({ pressed }) => [
+                choiceStyles.option,
+                {
+                  backgroundColor: isSelected
+                    ? colors.accent
+                    : colors.background,
+                  borderColor: isSelected ? colors.accent : colors.border,
+                  opacity: pressed ? 0.6 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  choiceStyles.optionText,
+                  { color: isSelected ? colors.onAccent : colors.text },
+                ]}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+    </View>
+  )
+}
+
+const choiceStyles = StyleSheet.create({
+  row: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  options: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  option: {
+    minHeight: 48,
+    minWidth: 64,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 24,
+  },
+  optionText: {
+    fontFamily: fontFamily.title,
+    fontSize: 15,
+  },
+})
 
 const styles = StyleSheet.create({
   group: {

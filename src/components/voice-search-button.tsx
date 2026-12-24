@@ -58,7 +58,7 @@ export function VoiceSearchButton({
       >
         <FontAwesome6
           name={isListening ? 'stop' : 'microphone'}
-          size={44}
+          size={40}
           color={colors.onAccent}
         />
       </Pressable>
