@@ -1,36 +1,34 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
-import type { SearchSpeech } from '../hooks/use-search-speech'
+import type { ReadAloud } from '../hooks/use-read-aloud'
 import { lightTap } from '../lib/haptics'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
-// Shown in place of the player's body while the iPhone may be silenced.
+// Shown under the player on iPhone, since the silent switch silences speech.
 export const SILENT_SWITCH_HINT =
   'No sound? Turn off the silent switch on your iPhone.'
 
-type SearchSpeechPlayerProps = {
-  speech: SearchSpeech
+type ReadAloudPlayerProps = {
+  readAloud: ReadAloud
 }
 
-// Read-aloud control at the top of the results. One button: it reads, or stops when it is reading.
-export function SearchSpeechPlayer({ speech }: SearchSpeechPlayerProps) {
+// Read-aloud control. One button: it reads, or stops when it is reading.
+export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
   const colors = useThemeColors()
   const { isSpeaking, statusLabel, canPlay, showSilentHint, play, stop } =
-    speech
+    readAloud
 
   return (
     <View style={styles.player}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          isSpeaking ? `Stop reading. ${statusLabel}` : 'Read results aloud'
+          isSpeaking ? `Stop reading. ${statusLabel}` : 'Read aloud'
         }
         accessibilityHint={
-          isSpeaking
-            ? 'Stops reading the results aloud'
-            : 'Reads the commentary and passages aloud'
+          isSpeaking ? 'Stops reading aloud' : 'Reads this text aloud'
         }
         accessibilityState={{ disabled: !canPlay }}
         disabled={!canPlay}

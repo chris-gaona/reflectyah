@@ -6,7 +6,7 @@ import {
   useFocusEffect,
   useLocalSearchParams,
 } from 'expo-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -26,7 +26,9 @@ import { SettingsGroup, SettingsRow } from '../../components/settings-group'
 import { TestimonySignedOut } from '../../components/testimony-signed-out'
 import { useAuth } from '../../hooks/use-auth'
 import { PhotoViewer } from '../../components/photo-viewer'
+import { ReadAloudPlayer } from '../../components/read-aloud-player'
 import { TestimonyPhotoImage } from '../../components/testimony-image'
+import { useReadAloud } from '../../hooks/use-read-aloud'
 import { useTestimonyDb } from '../../hooks/use-testimony-db'
 import {
   notifyTestimoniesChanged,
@@ -39,6 +41,7 @@ import {
   storageLabel,
   syncStatusLabel,
 } from '../../lib/testimony-format'
+import { buildTestimonySegments } from '../../lib/read-aloud'
 import { getRemoteTestimony } from '../../lib/testimony-remote-read'
 import {
   getTestimony,
@@ -109,6 +112,14 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
       void load()
     }, [load]),
   )
+
+  // Read-aloud for the story. Autoplay stays off: the user starts reading.
+  const readSegments = useMemo(
+    () =>
+      buildTestimonySegments(testimony?.title ?? null, testimony?.body ?? ''),
+    [testimony?.title, testimony?.body],
+  )
+  const readAloud = useReadAloud({ segments: readSegments, autoPlay: false })
 
   const screenHeader = <Stack.Screen options={{ title: 'Testimony' }} />
 
@@ -197,6 +208,8 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
           />
           <MetaLine icon="cloud-done-outline" text={storageLabel('synced')} />
         </View>
+
+        <ReadAloudPlayer readAloud={readAloud} />
 
         <Text selectable style={[styles.story, { color: colors.text }]}>
           {testimony.body}
@@ -397,6 +410,14 @@ function TestimonyBody({
 }: TestimonyBodyProps) {
   const colors = useThemeColors()
   const insets = useSafeAreaInsets()
+
+  // Read-aloud for the story. Autoplay stays off: the user starts reading.
+  const readSegments = useMemo(
+    () => buildTestimonySegments(testimony.title, testimony.body),
+    [testimony.title, testimony.body],
+  )
+  const readAloud = useReadAloud({ segments: readSegments, autoPlay: false })
+
   const occurred = formatOccurred(
     testimony.occurredYear,
     testimony.occurredMonth,
@@ -555,6 +576,8 @@ function TestimonyBody({
           text="This testimony was removed from your account on another device, so it’s only on this phone now."
         />
       ) : null}
+
+      <ReadAloudPlayer readAloud={readAloud} />
 
       <Text selectable style={[styles.story, { color: colors.text }]}>
         {testimony.body}

@@ -1,12 +1,12 @@
 import type { SearchResult } from '../bible-search'
 import {
-  buildSpeechSegments,
+  buildSearchSegments,
   buildSpeechUtterances,
+  buildTestimonySegments,
   pickSpeechVoice,
-  speechStatusLabel,
   spokenReference,
   splitForSpeech,
-} from '../search-speech'
+} from '../read-aloud'
 
 const result: SearchResult = {
   commentary: '  Peace comes from trust. ',
@@ -27,17 +27,34 @@ const result: SearchResult = {
   dropped: 0,
 }
 
-describe('buildSpeechSegments', () => {
+describe('buildSearchSegments', () => {
   it('reads the commentary first, then each passage with its reference', () => {
-    expect(buildSpeechSegments(result)).toEqual([
-      { text: 'Peace comes from trust.' },
-      { text: 'John 14, verse 27. Peace I leave with you.', passageNumber: 1 },
-      { text: 'Psalm 23, verse 1. The Lord is my shepherd.', passageNumber: 2 },
+    expect(buildSearchSegments(result)).toEqual([
+      {
+        text: 'Peace comes from trust.',
+        statusLabel: 'Reading commentary',
+      },
+      {
+        text: 'John 14, verse 27. Peace I leave with you.',
+        statusLabel: 'Reading passage 1 of 2',
+      },
+      {
+        text: 'Psalm 23, verse 1. The Lord is my shepherd.',
+        statusLabel: 'Reading passage 2 of 2',
+      },
+    ])
+  })
+
+  it('skips empty commentary', () => {
+    const segments = buildSearchSegments({ ...result, commentary: '   ' })
+    expect(segments.map(segment => segment.statusLabel)).toEqual([
+      'Reading passage 1 of 2',
+      'Reading passage 2 of 2',
     ])
   })
 
   it('reads references in the commentary as spoken words too', () => {
-    const segments = buildSpeechSegments({
+    const segments = buildSearchSegments({
       ...result,
       commentary: 'See John 3:16 and Romans 8:28-30.',
     })
@@ -46,15 +63,63 @@ describe('buildSpeechSegments', () => {
     )
   })
 
-  it('skips empty commentary', () => {
-    const segments = buildSpeechSegments({ ...result, commentary: '   ' })
-    expect(segments.map(segment => segment.passageNumber)).toEqual([1, 2])
-  })
-
   it('returns nothing when there is no commentary and no passages', () => {
     expect(
-      buildSpeechSegments({ ...result, commentary: '', passages: [] }),
+      buildSearchSegments({ ...result, commentary: '', passages: [] }),
     ).toEqual([])
+  })
+})
+
+describe('buildTestimonySegments', () => {
+  it('reads the title, then each paragraph with progress', () => {
+    expect(
+      buildTestimonySegments(
+        'My week',
+        'First paragraph.\n\nSecond paragraph.',
+      ),
+    ).toEqual([
+      { text: 'My week', statusLabel: 'Reading title' },
+      { text: 'First paragraph.', statusLabel: 'Reading part 1 of 2' },
+      { text: 'Second paragraph.', statusLabel: 'Reading part 2 of 2' },
+    ])
+  })
+
+  it('reads a single-paragraph story without a part count', () => {
+    expect(buildTestimonySegments(null, 'Just one block.')).toEqual([
+      { text: 'Just one block.', statusLabel: 'Reading story' },
+    ])
+  })
+
+  it('leaves times and numbers in the story as written', () => {
+    const [segment] = buildTestimonySegments(null, 'I woke at 3:15 that day.')
+    expect(segment.text).toBe('I woke at 3:15 that day.')
+  })
+
+  it('returns nothing for an empty title and body', () => {
+    expect(buildTestimonySegments('  ', '\n\n  ')).toEqual([])
+  })
+})
+
+describe('spokenReference', () => {
+  it('reads a single verse as chapter and verse', () => {
+    expect(spokenReference('John 14:27')).toBe('John 14, verse 27')
+  })
+
+  it('reads a verse range', () => {
+    expect(spokenReference('1 Corinthians 13:4-7')).toBe(
+      '1 Corinthians 13, verses 4 to 7',
+    )
+    expect(spokenReference('Genesis 1:1–3')).toBe('Genesis 1, verses 1 to 3')
+  })
+
+  it('reads a range across two chapters', () => {
+    expect(spokenReference('Luke 14:27-15:2')).toBe(
+      'Luke 14, verses 27 to 15, verse 2',
+    )
+  })
+
+  it('leaves a chapter-only reference alone', () => {
+    expect(spokenReference('Psalm 23')).toBe('Psalm 23')
   })
 })
 
@@ -92,7 +157,7 @@ describe('splitForSpeech', () => {
 
 describe('buildSpeechUtterances', () => {
   it('keeps each utterance tied to its segment, in order', () => {
-    const segments = buildSpeechSegments(result)
+    const segments = buildSearchSegments(result)
     const utterances = buildSpeechUtterances(segments, 1000)
     expect(utterances.map(utterance => utterance.segmentIndex)).toEqual([
       0, 1, 2,
@@ -101,36 +166,13 @@ describe('buildSpeechUtterances', () => {
 
   it('splits a long segment into several utterances with the same segment index', () => {
     const utterances = buildSpeechUtterances(
-      [{ text: 'Aaaa. Bbbb. Cccc.' }],
+      [{ text: 'Aaaa. Bbbb. Cccc.', statusLabel: 'Reading story' }],
       12,
     )
     expect(utterances).toEqual([
       { text: 'Aaaa. Bbbb.', segmentIndex: 0 },
       { text: 'Cccc.', segmentIndex: 0 },
     ])
-  })
-})
-
-describe('spokenReference', () => {
-  it('reads a single verse as chapter and verse', () => {
-    expect(spokenReference('John 14:27')).toBe('John 14, verse 27')
-  })
-
-  it('reads a verse range', () => {
-    expect(spokenReference('1 Corinthians 13:4-7')).toBe(
-      '1 Corinthians 13, verses 4 to 7',
-    )
-    expect(spokenReference('Genesis 1:1–3')).toBe('Genesis 1, verses 1 to 3')
-  })
-
-  it('reads a range across two chapters', () => {
-    expect(spokenReference('Luke 14:27-15:2')).toBe(
-      'Luke 14, verses 27 to 15, verse 2',
-    )
-  })
-
-  it('leaves a chapter-only reference alone', () => {
-    expect(spokenReference('Psalm 23')).toBe('Psalm 23')
   })
 })
 
@@ -170,21 +212,5 @@ describe('pickSpeechVoice', () => {
   it('returns undefined when there is no English voice', () => {
     expect(pickSpeechVoice([voice('fr', 'fr-FR')])).toBeUndefined()
     expect(pickSpeechVoice([])).toBeUndefined()
-  })
-})
-
-describe('speechStatusLabel', () => {
-  it('says the player is idle with no segment', () => {
-    expect(speechStatusLabel(undefined, 2)).toBe('Read aloud')
-  })
-
-  it('names the commentary', () => {
-    expect(speechStatusLabel({ text: 'x' }, 2)).toBe('Reading commentary')
-  })
-
-  it('counts passages', () => {
-    expect(speechStatusLabel({ text: 'x', passageNumber: 2 }, 5)).toBe(
-      'Reading passage 2 of 5',
-    )
   })
 })

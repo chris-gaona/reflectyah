@@ -1,13 +1,13 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 
-import type { SearchSpeech } from '../hooks/use-search-speech'
+import type { ReadAloud } from '../hooks/use-read-aloud'
 import type { SearchErrorCode, SearchOutcome } from '../lib/bible-search'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
+import { ReadAloudPlayer } from './read-aloud-player'
 import { SearchPassageItem } from './search-passage'
-import { SearchSpeechPlayer } from './search-speech-player'
 
 // Results fade in as they replace the loading card. Long enough to notice, but not slow.
 const RESULTS_FADE_IN_MS = 900
@@ -35,7 +35,7 @@ type SearchResultsProps = {
   outcome: SearchOutcome | null
   isSearching: boolean
   // Read-aloud controls. Omitted, the card shows no player.
-  speech?: SearchSpeech
+  readAloud?: ReadAloud
 }
 
 // Shows the read-aloud player (when there is a result to read), the question, the commentary
@@ -45,7 +45,7 @@ export function SearchResults({
   question,
   outcome,
   isSearching,
-  speech,
+  readAloud,
 }: SearchResultsProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
@@ -121,7 +121,7 @@ export function SearchResults({
         </Text>
       </View>
 
-      {speech ? <SearchSpeechPlayer speech={speech} /> : null}
+      {readAloud ? <ReadAloudPlayer readAloud={readAloud} /> : null}
 
       <View
         accessible={false}

@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Image,
   Pressable,
@@ -31,9 +31,10 @@ import { DecorativeCircles } from '../../components/decorative-circles'
 import { useAuth } from '../../hooks/use-auth'
 import { useAutoPlaySetting } from '../../hooks/use-auto-play-setting'
 import { useAvatar } from '../../hooks/use-avatar'
-import { useSearchSpeech } from '../../hooks/use-search-speech'
+import { useReadAloud } from '../../hooks/use-read-aloud'
 import { ensureSession } from '../../lib/auth'
 import { searchBible, type SearchOutcome } from '../../lib/bible-search'
+import { buildSearchSegments } from '../../lib/read-aloud'
 import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
 import { RemainingSearchesPill } from '../../components/remaining-searches-pill'
@@ -115,7 +116,15 @@ export default function SearchScreen() {
   const { enabled: autoPlayResults } = useAutoPlaySetting(
     isAuthReady && !isAnonymous ? (user?.id ?? null) : null,
   )
-  const speech = useSearchSpeech({ outcome, autoPlay: autoPlayResults })
+  // The answer as read-aloud segments. Only a successful answer has anything to read.
+  const searchSegments = useMemo(
+    () => (outcome?.ok ? buildSearchSegments(outcome.data) : []),
+    [outcome],
+  )
+  const readAloud = useReadAloud({
+    segments: searchSegments,
+    autoPlay: autoPlayResults,
+  })
   const toast = useToast()
   const { show: showToast } = toast
   const { cancel: cancelVoice } = voice
@@ -233,7 +242,7 @@ export default function SearchScreen() {
       return
     }
     // Speech output and speech input would fight over the audio, so reading stops first.
-    speech.stop()
+    readAloud.stop()
     voiceBaseRef.current = query
     void voice.start()
   }
@@ -415,7 +424,7 @@ export default function SearchScreen() {
             question={submittedQuery}
             outcome={outcome}
             isSearching={isSearching}
-            speech={speech}
+            readAloud={readAloud}
           />
         ) : null}
       </KeyboardAwareScrollView>
