@@ -16,7 +16,7 @@ import { TestimonyCancelButton } from '../components/testimony-form'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import { useTestimonySync } from '../hooks/use-testimony-sync'
 import '../lib/sentry'
-import { darkColors } from '../theme/colors'
+import { darkColors, lightColors } from '../theme/colors'
 import { appFonts, fontFamily } from '../theme/typography'
 
 function RootLayout() {
@@ -37,7 +37,7 @@ function RootLayout() {
     return null
   }
 
-  // Dark mode header sits on the navy surface token; light mode keeps the default header.
+  // Both modes set an explicit opaque header background. Without it, light mode uses the native default, which is translucent on iOS and changes the content inset.
   const headerOptions = isDark
     ? {
         headerStyle: { backgroundColor: darkColors.surface },
@@ -47,7 +47,10 @@ function RootLayout() {
           color: darkColors.text,
         },
       }
-    : { headerTitleStyle: { fontFamily: fontFamily.title } }
+    : {
+        headerStyle: { backgroundColor: lightColors.surface },
+        headerTitleStyle: { fontFamily: fontFamily.title },
+      }
 
   // Gesture Handler needs a root view. The avatar cropper uses it for pan and pinch.
   // Light icons on the dark surface, dark icons otherwise. Android draws the status bar edge-to-edge and has no default that follows the app theme.
