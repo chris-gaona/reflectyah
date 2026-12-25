@@ -850,15 +850,24 @@ async function pullPhotos(
 
 // The pull cursor is stored on its own. It must not be read from local rows: a push can carry a newer
 // server time than another device's earlier write, and that write would then be skipped for good.
+// updated_at is set to the start time of the server transaction, so a write can commit after a newer one
+// and carry an older updated_at. The pull re-reads this much history before the saved cursor, so those rows are still found.
+// Re-reading a row that's already here is harmless: it's rewritten with the same values, and dirty rows are skipped.
+const PULL_OVERLAP_MS = 10 * 60 * 1000
+
 async function pullChanges(
   db: TestimonyDb,
   remote: TestimonyRemote,
   userId: string,
 ): Promise<number> {
   const cursorKey = stateKey(userId, PULL_CURSOR)
-  let since = await readState(db, cursorKey)
-  // Pages come oldest first, so the last row of the last page is the newest one pulled.
-  let newest: string | null = null
+  const saved = await readState(db, cursorKey)
+  let since =
+    saved === null
+      ? null
+      : new Date(Date.parse(saved) - PULL_OVERLAP_MS).toISOString()
+  // The newest row pulled so far. Starts at the saved cursor, so the cursor never moves backwards.
+  let newest: string | null = saved
   let applied = 0
 
   for (;;) {
@@ -875,7 +884,10 @@ async function pullChanges(
     }
 
     const last = page[page.length - 1].updated_at
-    newest = last
+
+    if (newest === null || last > newest) {
+      newest = last
+    }
 
     if (page.length < PULL_PAGE_SIZE) {
       break

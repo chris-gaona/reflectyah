@@ -570,6 +570,36 @@ describe('syncTestimonies', () => {
     })
   })
 
+  it('pulls a row that committed late, with an updated_at older than this device’s cursor', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('First'),
+      storage: 'synced',
+      now: NOW,
+    })
+    await syncTestimonies(db, remote, USER)
+
+    // The server sets updated_at to the start of the transaction. This write started a minute before this
+    // device's cursor, but committed after it, so the pull has to look back a little to find it.
+    remote.rows.set('t2', {
+      id: 't2',
+      title: null,
+      body: 'Committed late',
+      occurred_year: null,
+      occurred_month: null,
+      created_at: NOW,
+      updated_at: '2026-12-22T09:59:00.000Z',
+    })
+
+    await syncTestimonies(db, remote, USER)
+
+    expect(await localRow(db, 't2')).toMatchObject({
+      body: 'Committed late',
+      storage: 'synced',
+    })
+  })
+
   it('does not bring back a testimony that another device deleted', async () => {
     await createTestimony(db, {
       id: 't1',
