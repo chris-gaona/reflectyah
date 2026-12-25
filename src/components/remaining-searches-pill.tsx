@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
@@ -60,23 +60,21 @@ export function RemainingSearchesPill({
     )
   }
 
+  // A surface card with a light muted outline and a shadow, so it reads as a note rather than a tappable button.
   return (
-    <View
+    <Text
       accessibilityLiveRegion="polite"
       style={[
-        styles.pill,
-        { backgroundColor: isOut ? colors.danger : colors.accent },
+        styles.floatingText,
+        {
+          color: isOut ? colors.dangerText : colors.text,
+          backgroundColor: colors.surface,
+          borderColor: isOut ? colors.dangerText : colors.border,
+        },
       ]}
     >
-      <Text
-        style={[
-          styles.text,
-          { color: isOut ? colors.onDanger : colors.onAccent },
-        ]}
-      >
-        {message}
-      </Text>
-    </View>
+      {message}
+    </Text>
   )
 }
 
@@ -87,22 +85,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   // In normal layout above the input, so it is never clipped or covered by the input.
-  pill: {
+  floatingText: {
     alignSelf: 'center',
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    textAlign: 'center',
     marginBottom: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 24,
-    // Lifts the pill off the results behind it on both platforms.
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    // Lifts the note off the page on both platforms. Overflow stays visible so the iOS shadow isn't clipped.
     shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
-  },
-  text: {
-    fontFamily: fontFamily.title,
-    fontSize: 15,
-    textAlign: 'center',
   },
 })
