@@ -83,6 +83,10 @@ class FakeRemote implements TestimonyRemote {
   failUpsertNext = false
   // Fails only the tombstone read, so a test can stop a run after the removal but before the cursor moves.
   failTombstones = false
+  // Fails every delete of these testimony ids, so a test can keep one delete failing across runs.
+  failDeleteFor = new Set<string>()
+  // Applies the delete, then fails the reply, like a dropped connection. Clears itself after one use.
+  loseDeleteReplyFor = new Set<string>()
   // Server photo rows by photo id, and the storage paths uploaded, in order.
   photoRows = new Map<
     string,
@@ -164,6 +168,10 @@ class FakeRemote implements TestimonyRemote {
   async deleteCopy(id: string, reason: TombstoneReason): Promise<void> {
     this.maybeFail()
 
+    if (this.failDeleteFor.has(id)) {
+      throw new Error('network down')
+    }
+
     // Like the server, removing a testimony removes its photo rows.
     for (const [photoId, photo] of this.photoRows) {
       if (photo.testimonyId === id) {
@@ -177,6 +185,10 @@ class FakeRemote implements TestimonyRemote {
         testimonyId: id,
         reason,
       })
+    }
+
+    if (this.loseDeleteReplyFor.delete(id)) {
+      throw new Error('connection dropped')
     }
   }
 
@@ -451,6 +463,111 @@ describe('syncTestimonies', () => {
       { seq: 1, testimonyId: 't1', reason: 'deleted' },
     ])
     expect(await localRow(db, 't1')).toBeNull()
+  })
+
+  it('keeps syncing the rest when one delete fails, and retries that delete', async () => {
+    for (const id of ['t1', 't2', 't3']) {
+      await createTestimony(db, {
+        id,
+        userId: USER,
+        input: input(id),
+        storage: 'synced',
+        now: NOW,
+      })
+    }
+    await syncTestimonies(db, remote, USER)
+
+    await softDeleteTestimony(db, { id: 't1', userId: USER, now: LATER })
+    await softDeleteTestimony(db, { id: 't2', userId: USER, now: LATER })
+    await updateTestimony(db, {
+      id: 't3',
+      userId: USER,
+      input: input('t3 edited'),
+      now: LATER,
+    })
+
+    remote.failDeleteFor.add('t1')
+    await expect(syncTestimonies(db, remote, USER)).rejects.toThrow(
+      'network down',
+    )
+
+    // The failed delete stays pending. The other delete and the edit still went through.
+    expect(remote.rows.has('t1')).toBe(true)
+    expect((await localRow(db, 't1'))?.dirty).toBe(1)
+    expect(remote.rows.has('t2')).toBe(false)
+    expect(await localRow(db, 't2')).toBeNull()
+    expect(remote.rows.get('t3')?.body).toBe('t3 edited')
+
+    remote.failDeleteFor.clear()
+    await syncTestimonies(db, remote, USER)
+
+    expect(remote.rows.has('t1')).toBe(false)
+    expect(await localRow(db, 't1')).toBeNull()
+  })
+
+  it('retries a delete whose reply was lost, without a second tombstone or an error', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('Gone'),
+      storage: 'synced',
+      now: NOW,
+    })
+    await syncTestimonies(db, remote, USER)
+
+    await softDeleteTestimony(db, { id: 't1', userId: USER, now: LATER })
+    remote.loseDeleteReplyFor.add('t1')
+    await expect(syncTestimonies(db, remote, USER)).rejects.toThrow(
+      'connection dropped',
+    )
+
+    // The server already removed the row and wrote its tombstone. The same run pulls that tombstone, so the local row goes too.
+    expect(remote.rows.has('t1')).toBe(false)
+    expect(await localRow(db, 't1')).toBeNull()
+
+    // A later run finds nothing left to delete and doesn't fail or add a tombstone.
+    await expect(syncTestimonies(db, remote, USER)).resolves.toBeDefined()
+
+    expect(remote.tombstones).toEqual([
+      { seq: 1, testimonyId: 't1', reason: 'deleted' },
+    ])
+    expect(await localRow(db, 't1')).toBeNull()
+  })
+
+  it('pulls a change another device made before this device last pushed', async () => {
+    await createTestimony(db, {
+      id: 't1',
+      userId: USER,
+      input: input('First'),
+      storage: 'synced',
+      now: NOW,
+    })
+    await syncTestimonies(db, remote, USER)
+
+    // Another device saves t2 first. This device hasn't pulled it yet.
+    await remote.upsert({
+      id: 't2',
+      title: null,
+      body: 'From the other device',
+      occurred_year: null,
+      occurred_month: null,
+      created_at: NOW,
+    })
+
+    // This device then creates t3 and syncs. Its push is newer than t2, so the pull must still get t2.
+    await createTestimony(db, {
+      id: 't3',
+      userId: USER,
+      input: input('Pushed here'),
+      storage: 'synced',
+      now: LATER,
+    })
+    await syncTestimonies(db, remote, USER)
+
+    expect(await localRow(db, 't2')).toMatchObject({
+      body: 'From the other device',
+      storage: 'synced',
+    })
   })
 
   it('does not bring back a testimony that another device deleted', async () => {
@@ -1403,5 +1520,263 @@ describe('syncTestimonies', () => {
     )
     expect(media).toEqual({ blurhash: hash })
     other.raw.close()
+  })
+})
+
+// Wraps the fake so the call number `failAt` fails. 'before' means the request never reached the server.
+// 'after' means the server applied it, but the reply was lost. Counts every remote call.
+function flakyRemote(
+  inner: FakeRemote,
+  failAt: number | null,
+  mode: 'before' | 'after',
+): { remote: TestimonyRemote; calls: () => number } {
+  let calls = 0
+
+  const remote = new Proxy(inner, {
+    get(target, prop) {
+      const value: unknown = Reflect.get(target, prop)
+
+      if (typeof value !== 'function') {
+        return value
+      }
+
+      return async (...args: unknown[]) => {
+        calls += 1
+        const hit = calls === failAt
+
+        if (hit && mode === 'before') {
+          throw new Error('network down')
+        }
+
+        const result: unknown = await (
+          value as (...fnArgs: unknown[]) => unknown
+        ).apply(target, args)
+
+        if (hit && mode === 'after') {
+          throw new Error('network down')
+        }
+
+        return result
+      }
+    },
+  })
+
+  return { remote: remote as TestimonyRemote, calls: () => calls }
+}
+
+// A device and server with a mix of work pending: an edit, a delete, a create with a photo,
+// a move to device-only, and changes from another device. Built with no faults.
+async function syncedScenario(): Promise<{
+  db: TestimonyDb
+  raw: DatabaseSync
+  remote: FakeRemote
+}> {
+  const { db, raw } = createTestDb()
+  await migrateTestimonyDatabase(db)
+  resetFakeFiles()
+  const remote = new FakeRemote()
+
+  for (const id of ['t1', 't2', 't4', 't5']) {
+    await createTestimony(db, {
+      id,
+      userId: USER,
+      input: input(id),
+      storage: 'synced',
+      now: NOW,
+    })
+  }
+  await syncTestimonies(db, remote, USER)
+
+  await updateTestimony(db, {
+    id: 't1',
+    userId: USER,
+    input: input('t1 edited'),
+    now: LATER,
+  })
+  await softDeleteTestimony(db, { id: 't2', userId: USER, now: LATER })
+  await setTestimonyStorage(db, {
+    id: 't4',
+    userId: USER,
+    storage: 'device_only',
+    now: LATER,
+  })
+  await createTestimony(db, {
+    id: 't3',
+    userId: USER,
+    input: input('t3'),
+    storage: 'synced',
+    now: LATER,
+    photo: {
+      mediaId: 'm3',
+      localUri: 'file:///docs/m3.jpg',
+      width: 800,
+      height: 600,
+      blurhash: null,
+    },
+  })
+
+  remote.serverEdit('t5', 'from other device')
+  await remote.upsert({
+    id: 't6',
+    title: null,
+    body: 'from phone',
+    occurred_year: null,
+    occurred_month: null,
+    created_at: NOW,
+  })
+
+  return { db, raw, remote }
+}
+
+// What a converged device and server must look like. Returns a description of each problem found.
+async function convergenceProblems(
+  db: TestimonyDb,
+  remote: FakeRemote,
+): Promise<string[]> {
+  const problems: string[] = []
+
+  const counts: [string, string][] = [
+    [
+      'testimonies still dirty',
+      'SELECT COUNT(*) AS n FROM testimonies WHERE dirty = 1',
+    ],
+    [
+      'photos still dirty',
+      'SELECT COUNT(*) AS n FROM testimony_media WHERE dirty = 1',
+    ],
+    [
+      'pending deletes left',
+      'SELECT COUNT(*) AS n FROM testimonies WHERE deleted_at IS NOT NULL',
+    ],
+    [
+      'rows with a sync error',
+      'SELECT COUNT(*) AS n FROM testimonies WHERE sync_error IS NOT NULL',
+    ],
+  ]
+
+  for (const [label, sql] of counts) {
+    const row = await db.getFirstAsync<{ n: number }>(sql, [])
+
+    if ((row?.n ?? 0) > 0) {
+      problems.push(`${row?.n} ${label}`)
+    }
+  }
+
+  const local = await db.getAllAsync<{
+    id: string
+    body: string
+    storage: string
+  }>('SELECT id, body, storage FROM testimonies', [])
+  const localById = new Map(local.map(row => [row.id, row]))
+
+  for (const row of local) {
+    if (row.storage === 'synced') {
+      const server = remote.rows.get(row.id)
+
+      if (server === undefined) {
+        problems.push(`${row.id} is synced here but missing on the server`)
+      } else if (server.body !== row.body) {
+        problems.push(`${row.id} body differs from the server`)
+      }
+    }
+  }
+
+  for (const id of remote.rows.keys()) {
+    if (localById.get(id)?.storage !== 'synced') {
+      problems.push(`${id} is on the server but not synced here`)
+    }
+  }
+
+  const expectations: [string, boolean][] = [
+    ['t1 has the edit', remote.rows.get('t1')?.body === 't1 edited'],
+    ['t2 is gone everywhere', !remote.rows.has('t2') && !localById.has('t2')],
+    ['t3 is on the server', remote.rows.has('t3')],
+    [
+      't3 photo is on the server',
+      remote.photoRows.get('m3')?.testimonyId === 't3',
+    ],
+    [
+      't4 is device-only and off the server',
+      localById.get('t4')?.storage === 'device_only' && !remote.rows.has('t4'),
+    ],
+    [
+      't5 has the other device edit',
+      localById.get('t5')?.body === 'from other device',
+    ],
+    ['t6 was pulled', localById.has('t6')],
+  ]
+
+  for (const [label, ok] of expectations) {
+    if (!ok) {
+      problems.push(`expected: ${label}`)
+    }
+  }
+
+  const keys = remote.tombstones.map(t => `${t.testimonyId}:${t.reason}`)
+
+  if (new Set(keys).size !== keys.length) {
+    problems.push('duplicate tombstones')
+  }
+
+  const photosPerTestimony = new Map<string, number>()
+
+  for (const photo of remote.photoRows.values()) {
+    photosPerTestimony.set(
+      photo.testimonyId,
+      (photosPerTestimony.get(photo.testimonyId) ?? 0) + 1,
+    )
+  }
+
+  for (const [testimonyId, count] of photosPerTestimony) {
+    if (count > 1) {
+      problems.push(`${count} photos on the server for ${testimonyId}`)
+    }
+  }
+
+  return problems
+}
+
+describe('sync converges after a failure at any point', () => {
+  it('reaches the same state whichever remote call fails, and whether the request landed', async () => {
+    // A run with no faults, to count how many remote calls a sync makes.
+    const reference = await syncedScenario()
+    const counter = flakyRemote(reference.remote, null, 'before')
+    await syncTestimonies(reference.db, counter.remote, USER)
+    const total = counter.calls()
+    reference.raw.close()
+
+    expect(total).toBeGreaterThan(0)
+
+    const violations: string[] = []
+
+    for (let failAt = 1; failAt <= total; failAt += 1) {
+      for (const mode of ['before', 'after'] as const) {
+        const { db, raw, remote } = await syncedScenario()
+        const flaky = flakyRemote(remote, failAt, mode)
+
+        // The failed run may throw. That is expected, so only the state afterwards is checked.
+        await syncTestimonies(db, flaky.remote, USER).catch(() => undefined)
+
+        try {
+          // Clean runs afterwards. Each one must finish without error.
+          for (let run = 0; run < 3; run += 1) {
+            await syncTestimonies(db, remote, USER)
+          }
+
+          const problems = await convergenceProblems(db, remote)
+
+          if (problems.length > 0) {
+            violations.push(`${mode} call ${failAt}: ${problems.join('; ')}`)
+          }
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : String(error)
+          violations.push(`${mode} call ${failAt}: clean run threw: ${message}`)
+        } finally {
+          raw.close()
+        }
+      }
+    }
+
+    expect(violations).toEqual([])
   })
 })

@@ -134,6 +134,7 @@ export const STALE_AFTER_MS = 330 * 24 * 60 * 60 * 1000
 
 const TOMBSTONE_CURSOR = 'tombstone_seq'
 const LAST_SYNC = 'last_sync_at'
+const PULL_CURSOR = 'pull_cursor'
 
 type LocalRow = {
   id: string
@@ -154,7 +155,7 @@ export async function syncTestimonies(
   userId: string,
   now: Date = new Date(),
 ): Promise<TestimonySyncResult> {
-  await pushDeletes(db, remote, userId)
+  const deleteError = await pushDeletes(db, remote, userId)
   const removedFromServer = await pushDeviceOnlyRemovals(db, remote, userId)
   const needsReview = await reconcileIfStale(db, remote, userId, now)
   await pullTombstones(db, remote, userId)
@@ -169,6 +170,11 @@ export async function syncTestimonies(
   await pushFocusChanges(db, remote, userId)
   const pulled = await pullChanges(db, remote, userId)
   const photosDownloaded = await pullPhotos(db, remote, userId)
+
+  // The run counts as failed, so the caller retries, but only after the rest of it has run.
+  if (deleteError !== null) {
+    throw deleteError
+  }
 
   await writeState(db, stateKey(userId, LAST_SYNC), now.toISOString())
 
@@ -209,11 +215,12 @@ async function writeState(
 }
 
 // Deletes made on this device: tell the server, then drop the local row once the server has it.
+// Returns the first error instead of throwing, so the rest of the run still goes ahead. The caller throws it at the end.
 async function pushDeletes(
   db: TestimonyDb,
   remote: TestimonyRemote,
   userId: string,
-): Promise<void> {
+): Promise<unknown> {
   const rows = await db.getAllAsync<{
     id: string
     storage: string
@@ -224,14 +231,28 @@ async function pushDeletes(
     [userId],
   )
 
+  let firstError: unknown = null
+
   for (const row of rows) {
-    // A device-only testimony with a pending removal may still have a server copy, so it's removed too.
-    if (row.storage === 'synced' || row.server_remove_pending === 1) {
-      await remote.deleteCopy(row.id, 'deleted')
+    try {
+      // A device-only testimony with a pending removal may still have a server copy, so it's removed too.
+      if (row.storage === 'synced' || row.server_remove_pending === 1) {
+        await remote.deleteCopy(row.id, 'deleted')
+      }
+    } catch (error) {
+      if (firstError === null) {
+        firstError = error
+      }
+
+      // The row stays dirty and pending, so the next run retries this delete.
+      await recordPushFailure(db, row.id)
+      continue
     }
 
     await deleteLocal(db, row.id)
   }
+
+  return firstError
 }
 
 async function deleteLocal(db: TestimonyDb, id: string): Promise<void> {
@@ -827,17 +848,17 @@ async function pullPhotos(
   return downloaded
 }
 
+// The pull cursor is stored on its own. It must not be read from local rows: a push can carry a newer
+// server time than another device's earlier write, and that write would then be skipped for good.
 async function pullChanges(
   db: TestimonyDb,
   remote: TestimonyRemote,
   userId: string,
 ): Promise<number> {
-  const cursor = await db.getFirstAsync<{ since: string | null }>(
-    'SELECT MAX(server_updated_at) AS since FROM testimonies WHERE user_id = ?',
-    [userId],
-  )
-
-  let since = cursor?.since ?? null
+  const cursorKey = stateKey(userId, PULL_CURSOR)
+  let since = await readState(db, cursorKey)
+  // Pages come oldest first, so the last row of the last page is the newest one pulled.
+  let newest: string | null = null
   let applied = 0
 
   for (;;) {
@@ -849,11 +870,16 @@ async function pullChanges(
       }
     }
 
-    if (page.length < PULL_PAGE_SIZE) {
+    if (page.length === 0) {
       break
     }
 
     const last = page[page.length - 1].updated_at
+    newest = last
+
+    if (page.length < PULL_PAGE_SIZE) {
+      break
+    }
 
     // Guard against a page that doesn't move the cursor, so the loop always ends.
     if (last === since) {
@@ -861,6 +887,10 @@ async function pullChanges(
     }
 
     since = last
+  }
+
+  if (newest !== null) {
+    await writeState(db, cursorKey, newest)
   }
 
   return applied
