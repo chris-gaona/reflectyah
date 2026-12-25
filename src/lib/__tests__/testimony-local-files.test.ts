@@ -16,6 +16,7 @@ import { migrateTestimonyDatabase } from '../testimony-schema'
 import type { SqlParam, TestimonyDb } from '../testimony-types'
 
 jest.mock('expo-file-system', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy require inside a hoisted jest.mock factory
   require('../../test-utils/fake-expo-file-system'),
 )
 

@@ -193,7 +193,11 @@ export function SearchField({
                 { opacity: pressed ? 0.6 : 1 },
               ]}
             >
-              <FontAwesome6 name="circle-stop" size={36} color={colors.accent} />
+              <FontAwesome6
+                name="circle-stop"
+                size={36}
+                color={colors.accent}
+              />
             </Pressable>
           </>
         ) : hasText ? (

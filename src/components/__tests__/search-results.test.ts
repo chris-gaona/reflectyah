@@ -9,6 +9,8 @@ import { remainingSearchesMessage } from '../remaining-searches-pill'
 // Reanimated's native worklets don't start under Jest. This stub covers only what
 // the components use, so these text-only tests can load them.
 jest.mock('react-native-reanimated', () => {
+  // A lazy require is needed here: jest.mock factories are hoisted above imports.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require('react-native')
   const fade = {
     duration: () => fade,

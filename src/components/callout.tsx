@@ -12,20 +12,13 @@ import { useThemeColors } from '../theme/use-theme-colors'
 
 type CalloutProps = {
   text: string
-  icon?:
-    | 'circle-info'
-    | 'circle-exclamation'
-    | 'circle-check'
+  icon?: 'circle-info' | 'circle-exclamation' | 'circle-check'
   style?: StyleProp<ViewStyle>
 }
 
 // A boxed note that explains something the user can't see or do yet. The icon is decorative;
 // the text is read by screen readers.
-export function Callout({
-  text,
-  icon = 'circle-info',
-  style,
-}: CalloutProps) {
+export function Callout({ text, icon = 'circle-info', style }: CalloutProps) {
   const colors = useThemeColors()
   const textColor = colors.textMuted
 

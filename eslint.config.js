@@ -13,6 +13,7 @@ module.exports = defineConfig([
       'expo-env.d.ts',
       '.expo/*',
       '.handoffs/**',
+      '.claude-tmp/**',
     ],
   },
   {

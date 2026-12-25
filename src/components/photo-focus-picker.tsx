@@ -385,12 +385,7 @@ export function PhotoFocusPicker({
 
 type MoveButtonProps = {
   label: string
-  icon:
-    | 'arrow-left'
-    | 'arrow-up'
-    | 'arrow-down'
-    | 'arrow-right'
-    | 'crosshairs'
+  icon: 'arrow-left' | 'arrow-up' | 'arrow-down' | 'arrow-right' | 'crosshairs'
   disabled: boolean
   onPress: () => void
 }

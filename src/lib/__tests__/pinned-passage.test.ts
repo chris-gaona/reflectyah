@@ -40,6 +40,7 @@ const PSALM: SearchPassage = {
 function loadModule() {
   let mod!: typeof import('../pinned-passage')
   jest.isolateModules(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- must load inside isolateModules for a fresh module instance
     mod = require('../pinned-passage')
   })
   return mod
