@@ -34,7 +34,7 @@ import { useMeditationSettings } from '../hooks/use-meditation-settings'
 import { usePinnedPassage } from '../hooks/use-pinned-passage'
 import { useReduceMotion } from '../hooks/use-reduce-motion'
 import { lightTap } from '../lib/haptics'
-import { meditationPrompts } from '../lib/meditation-prompts'
+import { promptsForSession } from '../lib/meditation-prompts'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -49,6 +49,7 @@ export default function MeditationScreen() {
   const [settings] = useMeditationSettings()
   const reduceMotion = useReduceMotion()
   const totalMs = settings.sessionMinutes * 60_000
+  const prompts = promptsForSession(settings.sessionMinutes)
 
   // The screen stays on for the whole session, so the prompts don't go dark mid-session.
   // Live Activities may replace this later.
@@ -63,7 +64,7 @@ export default function MeditationScreen() {
 
   // The prompt on screen. Only the reader moves it, so a long passage is never cut short.
   const [step, setStep] = useState(0)
-  const lastStep = meditationPrompts.length - 1
+  const lastStep = prompts.length - 1
   const goBack = () => setStep(current => Math.max(0, current - 1))
   const goForward = () => setStep(current => Math.min(lastStep, current + 1))
 
@@ -77,7 +78,7 @@ export default function MeditationScreen() {
   // The session is split into equal shares, one per prompt. The pace moves on past each share.
   // Behind pace means the reader is on an earlier prompt than the clock says they should be. It
   // nudges them forward and never moves the prompt on its own.
-  const shareMs = totalMs / meditationPrompts.length
+  const shareMs = totalMs / prompts.length
   const paceStep = Math.min(lastStep, Math.floor(elapsed / shareMs))
   const behindPace = !finished && step < paceStep
   // The pace step while behind, or -1 once the reader has caught up. The nudge runs when this changes.
@@ -278,7 +279,7 @@ export default function MeditationScreen() {
               <SessionProgressBar progress={sessionProgress} />
 
               {/* The dots stay put at the top. Only the prompt text moves and fades. */}
-              <ProgressDots count={meditationPrompts.length} current={step} />
+              <ProgressDots count={prompts.length} current={step} />
 
               {/* The prompt comes first, centred while the passage is hidden, and moves to the top once
                   the passage shows. Tapping the prompt shows the passage early. */}
@@ -329,10 +330,10 @@ export default function MeditationScreen() {
                     >
                       <Text
                         accessibilityLiveRegion="polite"
-                        accessibilityLabel={`Prompt ${step + 1} of ${meditationPrompts.length}: ${meditationPrompts[step]}`}
+                        accessibilityLabel={`Prompt ${step + 1} of ${prompts.length}: ${prompts[step]}`}
                         style={[styles.prompt, { color: colors.text }]}
                       >
-                        {meditationPrompts[step]}
+                        {prompts[step]}
                       </Text>
                     </Animated.View>
                   </View>
