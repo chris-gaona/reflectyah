@@ -39,3 +39,5 @@ yarn-error.*
 
 # Local handoff notes for agent sessions
 .handoffs/
+
+migration/*
