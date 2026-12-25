@@ -231,18 +231,12 @@ export function PinnedVerseSheet({
         {pin !== null ? (
           <>
             <Text style={[styles.label, { color: colors.textMuted }]}>
-              Pinned for today
+              Pinned for today - {pin.reference}
             </Text>
             <Text style={[styles.text, { color: colors.text }]}>
               {pin.text}
             </Text>
             {/* Quiet, after the passage, like a citation. Matches the meditation screen. */}
-            <Text
-              accessibilityRole="header"
-              style={[styles.reference, { color: colors.textMuted }]}
-            >
-              {pin.reference}
-            </Text>
             {pin.credit.length > 0 ? (
               <PassageCredit credit={pin.credit} />
             ) : null}
@@ -314,10 +308,6 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: fontFamily.body,
     fontSize: 13,
-  },
-  reference: {
-    fontFamily: fontFamily.title,
-    fontSize: 14,
   },
   text: {
     fontFamily: fontFamily.body,
