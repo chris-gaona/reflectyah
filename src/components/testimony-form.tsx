@@ -566,9 +566,7 @@ export function TestimonyForm({
       >
         {draftNow !== null ? (
           <Callout
-            icon={
-              draftSavedAt !== null ? 'circle-check' : undefined
-            }
+            icon={draftSavedAt !== null ? 'circle-check' : undefined}
             text={draftNoteText(initial !== null, draftSavedAt)}
           />
         ) : null}

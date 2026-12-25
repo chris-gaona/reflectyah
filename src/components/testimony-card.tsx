@@ -121,7 +121,7 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
               ]}
             >
               <FontAwesome6
-                name="pen-to-square"
+                name="pencil"
                 size={14}
                 color={colors.textMuted}
                 importantForAccessibility="no"

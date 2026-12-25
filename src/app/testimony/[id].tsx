@@ -193,7 +193,7 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
             <MetaLine icon="calendar" text={`Happened ${occurred}`} />
           ) : null}
           <MetaLine
-            icon="pen-to-square"
+            icon="pencil"
             text={`Written ${formatWrittenDate(testimony.createdAt)}`}
           />
           <MetaLine icon="cloud" text={storageLabel('synced')} />
@@ -511,7 +511,7 @@ function TestimonyBody({
           <MetaLine icon="calendar" text={`Happened ${occurred}`} />
         ) : null}
         <MetaLine
-          icon="pen-to-square"
+          icon="pencil"
           text={`Written ${formatWrittenDate(testimony.createdAt)}`}
         />
         <MetaLine
@@ -592,7 +592,7 @@ function TestimonyBody({
 }
 
 type MetaLineProps = {
-  icon: 'calendar' | 'pen-to-square' | 'cloud' | 'lock' | 'circle-exclamation'
+  icon: 'calendar' | 'pencil' | 'cloud' | 'lock' | 'circle-exclamation'
   text: string
 }
 
@@ -625,7 +625,7 @@ function EditButton({ id }: { id: string }) {
         { opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <FontAwesome6 name="pen-to-square" size={24} color={colors.text} />
+      <FontAwesome6 name="pen-to-square" size={22} color={colors.text} />
     </Pressable>
   )
 }
