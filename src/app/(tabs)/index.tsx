@@ -72,8 +72,10 @@ const chipSuggestions = suggestionWindow(LAUNCH_SUGGESTION_START)
 // The placeholder starts after the chips, so it doesn't repeat a suggestion already on screen.
 const PLACEHOLDER_START =
   (LAUNCH_SUGGESTION_START + SUGGESTIONS_SHOWN) % SEARCH_SUGGESTIONS.length
-// Matches VoiceSearchButton's 96 dp size.
+// Matches VoiceSearchButton's 96 dp size. On short screens it shrinks, but never below 48 dp (the touch target minimum).
 const VOICE_BUTTON_SIZE = 96
+const MIN_VOICE_BUTTON_SIZE = 48
+const SCROLL_TOP_PADDING = 8
 const CONTENT_GAP = 20
 const SWAP_DURATION_MS = 300
 // Pill fades in once the keyboard has closed. Short, so it doesn't lag behind the input.
@@ -117,6 +119,9 @@ export default function SearchScreen() {
   // The pill hides while the keyboard is open, since the input moves up then.
   const keyboardVisible = useKeyboardState(state => state.isVisible)
   const keyboardHeight = useKeyboardState(state => state.height)
+  // Measured on the start screen so the voice button can take the space the logo and fields leave.
+  const [scrollHeight, setScrollHeight] = useState<number | null>(null)
+  const [startBlockHeight, setStartBlockHeight] = useState<number | null>(null)
   // Each search gets an id. A reply for an older search (or after "new search") is ignored.
   const searchIdRef = useRef(0)
 
@@ -190,6 +195,23 @@ export default function SearchScreen() {
     hasSearched && keyboardVisible
       ? Math.max(keyboardHeight - tabBarHeight, 0) + 24
       : 24
+  // The logo keeps its full size. The voice button takes the rest, between 48 and 96 dp.
+  // Only when the keyboard is closed, so the layout doesn't change while the user types.
+  let voiceSize = VOICE_BUTTON_SIZE
+  if (!keyboardVisible && scrollHeight !== null && startBlockHeight !== null) {
+    const spaceForVoice =
+      scrollHeight -
+      (SCROLL_TOP_PADDING +
+        HERO_LOGO_SIZE +
+        CONTENT_GAP * 2 +
+        startBlockHeight +
+        scrollBottomPadding)
+    voiceSize = Math.min(
+      VOICE_BUTTON_SIZE,
+      Math.max(MIN_VOICE_BUTTON_SIZE, Math.floor(spaceForVoice)),
+    )
+  }
+
   const searched = useSharedValue(hasSearched ? 1 : 0)
 
   useEffect(() => {
@@ -206,7 +228,7 @@ export default function SearchScreen() {
   }))
 
   const voiceStyle = useAnimatedStyle(() => ({
-    height: interpolate(searched.value, [0, 1], [VOICE_BUTTON_SIZE, 0]),
+    height: interpolate(searched.value, [0, 1], [voiceSize, 0]),
     marginBottom: interpolate(searched.value, [0, 1], [0, -CONTENT_GAP]),
     opacity: 1 - searched.value,
   }))
@@ -413,9 +435,13 @@ export default function SearchScreen() {
       {!isOnline ? <OfflineBanner /> : null}
       <KeyboardAwareScrollView
         style={styles.scroll}
+        onLayout={event => setScrollHeight(event.nativeEvent.layout.height)}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: 8, paddingBottom: scrollBottomPadding },
+          {
+            paddingTop: SCROLL_TOP_PADDING,
+            paddingBottom: scrollBottomPadding,
+          },
         ]}
         bottomOffset={16}
         keyboardShouldPersistTaps="handled"
@@ -451,71 +477,81 @@ export default function SearchScreen() {
             onPress={handleVoicePress}
             isListening={voice.isListening}
             unavailable={!isOnline}
+            size={voiceSize}
           />
         </Animated.View>
 
         {!hasSearched ? (
-          <RemainingSearchesPill placement="start" remaining={remainingCount} />
-        ) : null}
+          // Measured as one block, so the voice button can size itself to the space left over.
+          <View
+            style={styles.startBlock}
+            onLayout={event =>
+              setStartBlockHeight(event.nativeEvent.layout.height)
+            }
+          >
+            <RemainingSearchesPill
+              placement="start"
+              remaining={remainingCount}
+            />
 
-        {!hasSearched ? (
-          <SearchField
-            value={query}
-            onChangeText={setQuery}
-            onSubmit={() => runSearch(query)}
-            placeholder={SEARCH_SUGGESTIONS[placeholderIndex]}
-          />
-        ) : null}
+            <SearchField
+              value={query}
+              onChangeText={setQuery}
+              onSubmit={() => runSearch(query)}
+              placeholder={SEARCH_SUGGESTIONS[placeholderIndex]}
+            />
 
-        {submittedQuery === null && query.length === 0 ? (
-          <View style={styles.examples}>
-            {chipSuggestions.map((example, index) => (
-              <Animated.View
-                key={example}
-                entering={
-                  reduceMotion
-                    ? undefined
-                    : FadeIn.delay(index * CHIP_STAGGER_MS).duration(
-                        CHIP_FADE_IN_MS,
-                      )
-                }
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Search for ${example}`}
-                  accessibilityHint={
-                    isOnline
-                      ? undefined
-                      : 'Unavailable until you are back online'
-                  }
-                  accessibilityState={{ disabled: !isOnline }}
-                  onPress={() => {
-                    if (!isOnline) {
-                      toast.show(SUGGESTION_OFFLINE_MESSAGE)
-                      return
+            {submittedQuery === null && query.length === 0 ? (
+              <View style={styles.examples}>
+                {chipSuggestions.map((example, index) => (
+                  <Animated.View
+                    key={example}
+                    entering={
+                      reduceMotion
+                        ? undefined
+                        : FadeIn.delay(index * CHIP_STAGGER_MS).duration(
+                            CHIP_FADE_IN_MS,
+                          )
                     }
-                    runSearch(example)
-                  }}
-                  style={({ pressed }) => [
-                    styles.chip,
-                    {
-                      borderColor: colors.border,
-                      backgroundColor: colors.surface,
-                      opacity: !isOnline ? 0.4 : pressed ? 0.7 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: colors.text, fontFamily: fontFamily.body },
-                    ]}
                   >
-                    {example}
-                  </Text>
-                </Pressable>
-              </Animated.View>
-            ))}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Search for ${example}`}
+                      accessibilityHint={
+                        isOnline
+                          ? undefined
+                          : 'Unavailable until you are back online'
+                      }
+                      accessibilityState={{ disabled: !isOnline }}
+                      onPress={() => {
+                        if (!isOnline) {
+                          toast.show(SUGGESTION_OFFLINE_MESSAGE)
+                          return
+                        }
+                        runSearch(example)
+                      }}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        {
+                          borderColor: colors.border,
+                          backgroundColor: colors.surface,
+                          opacity: !isOnline ? 0.4 : pressed ? 0.7 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: colors.text, fontFamily: fontFamily.body },
+                        ]}
+                      >
+                        {example}
+                      </Text>
+                    </Pressable>
+                  </Animated.View>
+                ))}
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -633,6 +669,12 @@ const styles = StyleSheet.create({
   voiceFrame: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Start screen fields, stacked with the same gap as the scroll content.
+  startBlock: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    gap: CONTENT_GAP,
   },
   // Full width, above the input. Taller content underneath stays visible around the pill.
   pillLayer: {
