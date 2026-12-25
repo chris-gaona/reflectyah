@@ -526,6 +526,7 @@ export default function SearchScreen() {
             isSearching={isSearching}
             readAloud={readAloud}
             onStartOver={startNewSearch}
+            canPin={isAuthReady && user !== null && !isAnonymous}
           />
         ) : null}
       </KeyboardAwareScrollView>

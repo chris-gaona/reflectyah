@@ -58,6 +58,8 @@ type SearchResultsProps = {
   readAloud?: ReadAloud
   // Returns to the start screen. Offered when no passages matched.
   onStartOver?: () => void
+  // Signed-in accounts only. Passes through to each passage's pin button.
+  canPin: boolean
 }
 
 // Shows the read-aloud player (when there is a result to read), the question, the commentary
@@ -69,6 +71,7 @@ export function SearchResults({
   isSearching,
   readAloud,
   onStartOver,
+  canPin,
 }: SearchResultsProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
@@ -213,6 +216,7 @@ export function SearchResults({
                 key={passage.reference}
                 passage={passage}
                 index={index}
+                canPin={canPin}
               />
             ))}
           </View>

@@ -39,10 +39,16 @@ const EXPAND_MS = 300
 type SearchPassageProps = {
   passage: SearchPassage
   index: number
+  // Pinning is for signed-in accounts only. When false, the pin button is not shown.
+  canPin: boolean
 }
 
 // One passage: its reference as a heading, then its text. Long text collapses.
-export function SearchPassageItem({ passage, index }: SearchPassageProps) {
+export function SearchPassageItem({
+  passage,
+  index,
+  canPin,
+}: SearchPassageProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
   const [expanded, setExpanded] = useState(false)
@@ -94,42 +100,44 @@ export function SearchPassageItem({ passage, index }: SearchPassageProps) {
           <View />
         )}
         <View style={styles.iconButtons}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${pinned ? 'Unpin' : 'Pin'} ${passage.reference}`}
-            accessibilityHint={
-              pinned
-                ? 'Removes this verse from the start screen'
-                : 'Shows this verse on the start screen. Replaces any verse already pinned.'
-            }
-            hitSlop={8}
-            onPress={() => {
-              if (pinned) {
-                unpinPassage()
-                showAppToast('Verse unpinned', 'neutral')
-                AccessibilityInfo.announceForAccessibility('Verse unpinned')
-                return
+          {canPin ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${pinned ? 'Unpin' : 'Pin'} ${passage.reference}`}
+              accessibilityHint={
+                pinned
+                  ? 'Removes this verse from the start screen'
+                  : 'Shows this verse on the start screen. Replaces any verse already pinned.'
               }
-              // Only one verse is pinned, so the earlier one is named in the message.
-              const replaced = pin
-              pinPassage(passage)
-              const message = replaced
-                ? `Pinned ${passage.reference}. It replaced ${replaced.reference}.`
-                : `Pinned ${passage.reference}`
-              showAppToast(message, 'success')
-              AccessibilityInfo.announceForAccessibility(message)
-            }}
-            style={({ pressed }) => [
-              styles.iconButton,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <FontAwesome6
-              name="thumbtack"
-              size={20}
-              color={pinned ? colors.text : colors.textMuted}
-            />
-          </Pressable>
+              hitSlop={8}
+              onPress={() => {
+                if (pinned) {
+                  unpinPassage()
+                  showAppToast('Verse unpinned', 'neutral')
+                  AccessibilityInfo.announceForAccessibility('Verse unpinned')
+                  return
+                }
+                // Only one verse is pinned, so the earlier one is named in the message.
+                const replaced = pin
+                pinPassage(passage)
+                const message = replaced
+                  ? `Pinned ${passage.reference}. It replaced ${replaced.reference}.`
+                  : `Pinned ${passage.reference}`
+                showAppToast(message, 'success')
+                AccessibilityInfo.announceForAccessibility(message)
+              }}
+              style={({ pressed }) => [
+                styles.iconButton,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <FontAwesome6
+                name="thumbtack"
+                size={20}
+                color={pinned ? colors.text : colors.textMuted}
+              />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Copy ${passage.reference}`}
