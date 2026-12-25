@@ -115,19 +115,19 @@ export function SignOutSheet({
           <SettingsGroup>
             <SettingsRow
               title="Sync now"
-              icon="cloud-upload-outline"
+              icon="cloud-arrow-up"
               onPress={() => choose('sync')}
               accessibilityHint="Saves these testimonies to your account, then signs you out"
             />
             <SettingsRow
               title="Keep on this device"
-              icon="phone-portrait-outline"
+              icon="mobile-screen-button"
               onPress={() => choose('keep')}
               accessibilityHint="Signs you out. These testimonies stay on this device and sync the next time you sign in to this account"
             />
             <SettingsRow
               title="Delete"
-              icon="trash-outline"
+              icon="trash-can"
               destructive
               onPress={() => choose('delete')}
               accessibilityHint="Deletes these testimonies. Any copies already in your account are removed the next time you sign in"
@@ -136,7 +136,7 @@ export function SignOutSheet({
           <SettingsGroup>
             <SettingsRow
               title="Cancel"
-              icon="close-outline"
+              icon="xmark"
               onPress={() => sheetRef.current?.dismiss()}
             />
           </SettingsGroup>

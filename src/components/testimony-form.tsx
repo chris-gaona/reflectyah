@@ -52,6 +52,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MONTH_NAMES, occurredYearOptions } from '../lib/testimony-format'
 import { fontFamily } from '../theme/typography'
+import { FixedWidthIcon } from './fixed-width-icon'
 import { useThemeColors } from '../theme/use-theme-colors'
 import { AuthButton, AuthField } from './auth-form'
 import { OptionPicker, type PickerOption } from './option-picker'
@@ -974,7 +975,7 @@ function StorageOption({
       onPress={onSelect}
       style={({ pressed }) => [styles.option, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <FontAwesome6 name={icon} size={22} color={colors.text} />
+      <FixedWidthIcon name={icon} size={22} color={colors.text} />
       <Text style={[styles.optionLabel, { color: colors.text }]}>{label}</Text>
       <FontAwesome6
         name={selected ? 'circle-dot' : 'circle'}

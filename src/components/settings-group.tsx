@@ -11,6 +11,7 @@ import {
 
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
+import { FixedWidthIcon } from './fixed-width-icon'
 
 type IconName = ComponentProps<typeof FontAwesome6>['name']
 
@@ -18,6 +19,11 @@ type SettingsGroupProps = {
   title?: string
   footer?: string
   children: ReactNode
+}
+
+// Every row icon sits in the same fixed box, so a wider glyph such as the cloud can't shift the row title.
+function RowIcon({ name, color }: { name: IconName; color: string }) {
+  return <FixedWidthIcon name={name} size={20} color={color} />
 }
 
 // A rounded card of rows with an optional heading above and a short explanation below.
@@ -93,7 +99,7 @@ export function SettingsRow({
 
   const content = (
     <>
-      <FontAwesome6 name={icon} size={20} color={tint} />
+      <RowIcon name={icon} color={tint} />
       <Text style={[styles.rowTitle, { color: tint }]}>{title}</Text>
       {value !== undefined ? (
         <Text style={[styles.rowValue, { color: colors.textMuted }]}>
@@ -169,7 +175,7 @@ export function SettingsSwitchRow({
         { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 },
       ]}
     >
-      <FontAwesome6 name={icon} size={20} color={colors.text} />
+      <RowIcon name={icon} color={colors.text} />
       <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
       {/* Not focusable on its own: the row above is the control. */}
       <View pointerEvents="none" importantForAccessibility="no">
@@ -210,7 +216,7 @@ export function SettingsChoiceRow<T extends string | number>({
   return (
     <View style={choiceStyles.row}>
       <View style={choiceStyles.header}>
-        <FontAwesome6 name={icon} size={20} color={colors.text} />
+        <RowIcon name={icon} color={colors.text} />
         <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
       </View>
       <View
@@ -302,7 +308,8 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 50,
+    // Starts where the row title starts: 16 padding + 25 icon box (20 × 1.25) + 12 gap.
+    marginLeft: 53,
   },
   row: {
     minHeight: 52,

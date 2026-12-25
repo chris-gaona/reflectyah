@@ -170,14 +170,14 @@ function FileBrowser() {
 
       <SettingsRow
         title="Up one folder"
-        icon="arrow-up-outline"
+        icon="arrow-up"
         onPress={goUp}
         disabled={atRoot}
         accessibilityHint="Goes to the parent folder"
       />
       <SettingsRow
         title="Refresh"
-        icon="refresh-outline"
+        icon="arrows-rotate"
         onPress={() => setCurrent(new Directory(current.uri))}
         accessibilityHint="Reloads this folder"
       />
@@ -222,7 +222,7 @@ function FileBrowser() {
           )}
           <SettingsRow
             title="Close preview"
-            icon="close-outline"
+            icon="xmark"
             onPress={() => setPreview(null)}
           />
         </View>
@@ -248,14 +248,14 @@ function FileBrowser() {
           item instanceof Directory ? (
             <SettingsRow
               title={item.name}
-              icon="folder-outline"
+              icon="folder"
               onPress={() => openFolder(item.uri)}
               accessibilityHint="Opens this folder"
             />
           ) : (
             <SettingsRow
               title={item.name}
-              icon="document-outline"
+              icon="file"
               value={formatBytes(item.size)}
               onPress={() => openFile(item)}
               accessibilityHint="Shows the start of this file as text"

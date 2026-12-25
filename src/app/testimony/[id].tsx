@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AuthButton } from '../../components/auth-form'
 import { Callout } from '../../components/callout'
+import { FixedWidthIcon } from '../../components/fixed-width-icon'
 import { SettingsGroup, SettingsRow } from '../../components/settings-group'
 import { TestimonySignedOut } from '../../components/testimony-signed-out'
 import { useAuth } from '../../hooks/use-auth'
@@ -514,11 +515,7 @@ function TestimonyBody({
           text={`Written ${formatWrittenDate(testimony.createdAt)}`}
         />
         <MetaLine
-          icon={
-            testimony.storage === 'synced'
-              ? 'cloud'
-              : 'lock'
-          }
+          icon={testimony.storage === 'synced' ? 'cloud' : 'lock'}
           text={
             syncStatus !== null
               ? `${storageLabel(testimony.storage)} · ${syncStatus}`
@@ -595,12 +592,7 @@ function TestimonyBody({
 }
 
 type MetaLineProps = {
-  icon:
-    | 'calendar'
-    | 'pen-to-square'
-    | 'cloud'
-    | 'lock'
-    | 'circle-exclamation'
+  icon: 'calendar' | 'pen-to-square' | 'cloud' | 'lock' | 'circle-exclamation'
   text: string
 }
 
@@ -609,13 +601,7 @@ function MetaLine({ icon, text }: MetaLineProps) {
 
   return (
     <View style={styles.metaLine}>
-      <FontAwesome6
-        name={icon}
-        size={16}
-        color={colors.textMuted}
-        importantForAccessibility="no"
-        accessibilityElementsHidden
-      />
+      <FixedWidthIcon name={icon} size={16} color={colors.textMuted} />
       <Text style={[styles.metaText, { color: colors.textMuted }]}>{text}</Text>
     </View>
   )

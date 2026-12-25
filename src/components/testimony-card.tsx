@@ -1,6 +1,7 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
+import { FixedWidthIcon } from './fixed-width-icon'
 import {
   formatOccurred,
   formatWrittenDate,
@@ -140,12 +141,10 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
               },
             ]}
           >
-            <FontAwesome6
+            <FixedWidthIcon
               name={isSynced ? 'cloud' : 'lock'}
               size={14}
               color={colors.textMuted}
-              importantForAccessibility="no"
-              accessibilityElementsHidden
             />
             <Text style={[styles.chipText, { color: colors.textMuted }]}>
               {isSynced ? 'Account' : 'Device'}

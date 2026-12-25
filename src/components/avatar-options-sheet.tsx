@@ -109,20 +109,20 @@ export function AvatarOptionsSheet({
           <SettingsGroup>
             <SettingsRow
               title="Take photo"
-              icon="camera-outline"
+              icon="camera"
               onPress={() => chooseAction(onTakePhoto)}
               accessibilityHint="Opens the camera to take a new profile photo, then lets you crop it"
             />
             <SettingsRow
               title="Choose from library"
-              icon="images-outline"
+              icon="images"
               onPress={() => chooseAction(onChoosePhoto)}
               accessibilityHint="Opens your photos to pick a profile photo, then lets you crop it"
             />
             {hasPhoto ? (
               <SettingsRow
                 title="Remove photo"
-                icon="trash-outline"
+                icon="trash-can"
                 destructive
                 onPress={() => chooseAction(onRemovePhoto)}
                 accessibilityHint="Removes your profile photo"
@@ -132,7 +132,7 @@ export function AvatarOptionsSheet({
           <SettingsGroup>
             <SettingsRow
               title="Cancel"
-              icon="close-outline"
+              icon="xmark"
               onPress={() => sheetRef.current?.dismiss()}
             />
           </SettingsGroup>
