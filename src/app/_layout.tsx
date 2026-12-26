@@ -4,7 +4,7 @@ import { Stack } from 'expo-router'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
-import { useColorScheme } from 'react-native'
+import { Platform, useColorScheme } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
@@ -13,6 +13,7 @@ import { AccountSheet } from '../components/account-sheet'
 import { AppToastProvider } from '../components/app-toast-provider'
 import { DoneButton } from '../components/done-button'
 import { TestimonyCancelButton } from '../components/testimony-form'
+import { WebAuthBar } from '../components/web-auth-bar'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import { useTestimonySync } from '../hooks/use-testimony-sync'
 import '../lib/sentry'
@@ -55,6 +56,16 @@ function RootLayout() {
         headerTitleStyle: { fontFamily: fontFamily.title },
       }
 
+  // Web swaps the stack header on the auth screens for the slim WebAuthBar. Native is unchanged.
+  const webAuthHeader =
+    Platform.OS === 'web'
+      ? {
+          header: ({ options }: { options: { title?: string } }) => (
+            <WebAuthBar title={options.title} />
+          ),
+        }
+      : {}
+
   // Gesture Handler needs a root view. The avatar cropper uses it for pan and pinch.
   // Light icons on the dark surface, dark icons otherwise. Android draws the status bar edge-to-edge and has no default that follows the app theme.
   return (
@@ -72,6 +83,7 @@ function RootLayout() {
                   presentation: 'modal',
                   title: 'Sign in',
                   headerLeft: () => <DoneButton />,
+                  ...webAuthHeader,
                 }}
               />
               <Stack.Screen
@@ -80,6 +92,7 @@ function RootLayout() {
                   presentation: 'modal',
                   title: 'Sign in with a code',
                   headerLeft: () => <DoneButton />,
+                  ...webAuthHeader,
                 }}
               />
               <Stack.Screen
@@ -88,6 +101,7 @@ function RootLayout() {
                   presentation: 'modal',
                   title: 'Create account',
                   headerLeft: () => <DoneButton />,
+                  ...webAuthHeader,
                 }}
               />
               <Stack.Screen
@@ -96,6 +110,7 @@ function RootLayout() {
                   presentation: 'modal',
                   title: 'Reset password',
                   headerLeft: () => <DoneButton />,
+                  ...webAuthHeader,
                 }}
               />
               {/* Pushed from the tabs, so iOS would otherwise label the back button "(tabs)". */}
@@ -105,15 +120,27 @@ function RootLayout() {
               />
               <Stack.Screen
                 name="change-email"
-                options={{ title: 'Change email', headerBackTitle: 'Back' }}
+                options={{
+                  title: 'Change email',
+                  headerBackTitle: 'Back',
+                  ...webAuthHeader,
+                }}
               />
               <Stack.Screen
                 name="change-password"
-                options={{ title: 'Change password', headerBackTitle: 'Back' }}
+                options={{
+                  title: 'Change password',
+                  headerBackTitle: 'Back',
+                  ...webAuthHeader,
+                }}
               />
               <Stack.Screen
                 name="change-name"
-                options={{ title: 'Full name', headerBackTitle: 'Back' }}
+                options={{
+                  title: 'Full name',
+                  headerBackTitle: 'Back',
+                  ...webAuthHeader,
+                }}
               />
               <Stack.Screen
                 name="avatar-crop"

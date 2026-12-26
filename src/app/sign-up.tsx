@@ -8,6 +8,7 @@ import {
   AuthField,
   AuthLink,
   PasswordChecklist,
+  authContentWidth,
 } from '../components/auth-form'
 import { useAppToast } from '../components/app-toast-provider'
 import {
@@ -17,7 +18,7 @@ import {
   verifyEmailCode,
 } from '../lib/auth'
 import { authErrorCode, authErrorMessage } from '../lib/auth-errors'
-import { returnToSearch } from '../lib/navigation'
+import { closeAuthScreen, returnToSearch } from '../lib/navigation'
 import {
   CODE_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -81,7 +82,7 @@ export default function SignUpScreen() {
           <Text style={[styles.intro, { color: colors.text }]}>
             You already have an account.
           </Text>
-          <AuthButton label="Done" onPress={() => router.back()} />
+          <AuthButton label="Done" onPress={closeAuthScreen} />
         </KeyboardAwareScrollView>
       </>
     )
@@ -382,6 +383,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 24,
+    ...authContentWidth,
   },
   center: {
     flex: 1,

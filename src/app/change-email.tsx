@@ -4,7 +4,11 @@ import { StyleSheet, Text, View, type TextInputInstance } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { useAppToast } from '../components/app-toast-provider'
-import { AuthButton, AuthField } from '../components/auth-form'
+import {
+  AuthButton,
+  AuthField,
+  authContentWidth,
+} from '../components/auth-form'
 import { useAuth } from '../hooks/use-auth'
 import { useFocusAfterTransition } from '../hooks/use-focus-after-transition'
 import { resendLabel, useResendCooldown } from '../hooks/use-resend-cooldown'
@@ -212,6 +216,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 24,
+    ...authContentWidth,
   },
   form: {
     gap: 16,

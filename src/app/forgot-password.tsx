@@ -5,7 +5,11 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { useAppToast } from '../components/app-toast-provider'
 import { returnToSearch } from '../lib/navigation'
-import { AuthButton, AuthField } from '../components/auth-form'
+import {
+  AuthButton,
+  AuthField,
+  authContentWidth,
+} from '../components/auth-form'
 import {
   sendPasswordResetCode,
   setPassword as savePassword,
@@ -290,6 +294,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 24,
+    ...authContentWidth,
   },
   form: {
     gap: 16,

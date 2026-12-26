@@ -8,13 +8,14 @@ import {
   AuthDivider,
   AuthField,
   AuthLink,
+  authContentWidth,
 } from '../components/auth-form'
 import { useAuth } from '../hooks/use-auth'
 import { useAppToast } from '../components/app-toast-provider'
 import { authErrorMessage } from '../lib/auth-errors'
 import { signInWithEmail } from '../lib/auth'
 import { isValidEmail, normalizeEmail } from '../lib/auth-validation'
-import { returnToSearch } from '../lib/navigation'
+import { closeAuthScreen, returnToSearch } from '../lib/navigation'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -73,7 +74,7 @@ export default function SignInScreen() {
         <Text style={[styles.message, { color: colors.text }]}>
           You’re already signed in.
         </Text>
-        <AuthButton label="Done" onPress={() => router.back()} />
+        <AuthButton label="Done" onPress={closeAuthScreen} />
       </KeyboardAwareScrollView>
     )
   }
@@ -161,6 +162,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 24,
+    ...authContentWidth,
   },
   form: {
     gap: 16,

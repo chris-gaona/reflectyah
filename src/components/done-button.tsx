@@ -1,6 +1,6 @@
-import { router } from 'expo-router'
 import { Platform, Pressable, StyleSheet, Text } from 'react-native'
 
+import { closeAuthScreen } from '../lib/navigation'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -15,7 +15,7 @@ export function DoneButton() {
       accessibilityRole="button"
       accessibilityLabel="Done"
       accessibilityHint="Closes this screen"
-      onPress={() => router.dismiss()}
+      onPress={closeAuthScreen}
       hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
       style={({ pressed }) => [
         styles.button,

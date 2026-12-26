@@ -15,6 +15,13 @@ import { PASSWORD_MIN_LENGTH, isValidPassword } from '../lib/auth-validation'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
+// Spread into an auth screen's scroll content. Caps the form at a readable width on wide web windows. Phones are narrower, so native is unchanged.
+export const authContentWidth = {
+  width: '100%',
+  maxWidth: 440,
+  alignSelf: 'center',
+} as const
+
 type AuthFieldProps = {
   label: string
   value: string

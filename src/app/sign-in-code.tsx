@@ -4,7 +4,12 @@ import { StyleSheet, Text, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { useAppToast } from '../components/app-toast-provider'
-import { AuthButton, AuthField, AuthLink } from '../components/auth-form'
+import {
+  AuthButton,
+  AuthField,
+  AuthLink,
+  authContentWidth,
+} from '../components/auth-form'
 import { useResendCooldown, resendLabel } from '../hooks/use-resend-cooldown'
 import { sendSignInCode, verifySignInCode } from '../lib/auth'
 import { authErrorMessage } from '../lib/auth-errors'
@@ -234,6 +239,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 24,
+    ...authContentWidth,
   },
   form: {
     gap: 16,
