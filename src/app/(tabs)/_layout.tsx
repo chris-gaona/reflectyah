@@ -1,9 +1,10 @@
 import { FontAwesome, FontAwesome6 } from '@expo/vector-icons'
 import { Tabs } from 'expo-router/js-tabs'
-import { Platform, Text, type ColorValue } from 'react-native'
+import { Platform, Text, View, type ColorValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { openAccountSheet } from '../../components/account-sheet'
+import { WebHeader } from '../../components/web-header'
 import { useAuth } from '../../hooks/use-auth'
 import { fontFamily } from '../../theme/typography'
 import { TAB_BAR_BOTTOM_PADDING, tabBarHeight } from '../../theme/tab-bar'
@@ -43,7 +44,7 @@ export default function TabLayout() {
   // Testimonies need a real account. Only block the tab once the session has loaded, so a signed-in user isn't stopped while it restores.
   const needsAccount = isReady && (user === null || isAnonymous)
 
-  return (
+  const tabs = (
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -52,14 +53,18 @@ export default function TabLayout() {
         tabBarLabelPosition: Platform.OS === 'web' ? 'beside-icon' : undefined,
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          // The bar's height is fixed (content + inset), so grow it by the extra padding.
-          // Otherwise the padding only squeezes the content and the icons barely move.
-          height: tabBarHeight(insets.bottom),
-          paddingBottom: insets.bottom + TAB_BAR_BOTTOM_PADDING,
-        },
+        // On web the top header (WebHeader) does the navigating, so the bottom bar is hidden.
+        tabBarStyle:
+          Platform.OS === 'web'
+            ? { display: 'none' }
+            : {
+                backgroundColor: colors.surface,
+                borderTopColor: colors.border,
+                // The bar's height is fixed (content + inset), so grow it by the extra padding.
+                // Otherwise the padding only squeezes the content and the icons barely move.
+                height: tabBarHeight(insets.bottom),
+                paddingBottom: insets.bottom + TAB_BAR_BOTTOM_PADDING,
+              },
       }}
     >
       <Tabs.Screen
@@ -117,5 +122,17 @@ export default function TabLayout() {
       />
       */}
     </Tabs>
+  )
+
+  // Native keeps the bottom tab bar as it was. Web gets the top header above the same tabs.
+  if (Platform.OS !== 'web') {
+    return tabs
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <WebHeader needsAccount={needsAccount} />
+      <View style={{ flex: 1 }}>{tabs}</View>
+    </View>
   )
 }

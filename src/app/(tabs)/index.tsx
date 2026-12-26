@@ -6,7 +6,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Image,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -55,6 +57,13 @@ import {
 } from '../../components/search-results'
 import { Toast } from '../../components/toast'
 import { VoiceSearchButton } from '../../components/voice-search-button'
+import {
+  WebSearchDetails,
+  WebSearchFooter,
+  WebSearchHeading,
+  WebSiteFooter,
+  WebSuggestionsLabel,
+} from '../../components/web-search-intro'
 import { useIsOnline } from '../../hooks/use-is-online'
 import { joinVoiceText, useVoiceSearch } from '../../hooks/use-voice-search'
 import { useToast } from '../../hooks/use-toast'
@@ -79,6 +88,8 @@ const SWAP_DURATION_MS = 300
 const PILL_FADE_IN_MS = 250
 // Gap between the toast and the top of the bottom tabs.
 const TOAST_BOTTOM_GAP = 12
+// Web gets a centered reading column. Native keeps full width, so its layout doesn't change.
+const IS_WEB = Platform.OS === 'web'
 
 const SEARCH_OFFLINE_MESSAGE =
   'Search needs an internet connection. Your text is still here.'
@@ -118,6 +129,8 @@ export default function SearchScreen() {
   const keyboardHeight = useKeyboardState(state => state.height)
   // Each search gets an id. A reply for an older search (or after "new search") is ignored.
   const searchIdRef = useRef(0)
+  // Web's "Ask a question" step scrolls back up to the search field.
+  const scrollRef = useRef<ScrollView>(null)
 
   // Speech is appended after whatever was typed when the voice session started.
   const voiceBaseRef = useRef('')
@@ -291,6 +304,16 @@ export default function SearchScreen() {
     void voice.start()
   }
 
+  // Web only: brings the search field back into view.
+  function scrollToSearch() {
+    scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion })
+  }
+
+  // Web only: the testimonies screen handles signed-out users itself.
+  function openTestimonies() {
+    router.push('/testimonies')
+  }
+
   // The account screen handles both signed-in and signed-out users.
   function handleAccountPress() {
     router.push('/account')
@@ -307,113 +330,133 @@ export default function SearchScreen() {
     setQuery('')
   }
 
+  // On web the top nav is already at the top. This bar only has something to show once a
+  // search has run or a verse is pinned, so the empty bar is left out until then.
+  const showHeader = !IS_WEB || hasSearched || pinnedPassage !== null
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <DecorativeCircles />
-      <Animated.View style={[styles.header, headerStyle]}>
-        <View style={styles.headerLogoSlot}>
-          <Animated.View
-            style={headerLogoStyle}
-            accessibilityElementsHidden={!hasSearched}
-            importantForAccessibility={
-              hasSearched ? 'auto' : 'no-hide-descendants'
-            }
-          >
-            <Image
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel="ReflectYah"
-              source={headerLogoSource}
-              style={styles.headerLogo}
-              resizeMode="contain"
-            />
-          </Animated.View>
-        </View>
-        {pinnedPassage && !hasSearched ? (
-          // Start screen: the thumbtack and reference sit at the left edge, over the empty logo slot.
-          <View style={styles.pinnedSlot}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Pinned verse, ${pinnedPassage.reference}`}
-              accessibilityHint="Opens the pinned verse"
-              onPress={() => setPinSheetOpen(true)}
-              style={({ pressed }) => [
-                styles.pinnedButton,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <View style={styles.pinnedIconBox}>
-                <FontAwesome6 name="thumbtack" size={18} color={colors.text} />
-              </View>
-              <Text
-                numberOfLines={1}
-                maxFontSizeMultiplier={2}
-                style={[styles.pinnedText, { color: colors.text }]}
+      {showHeader ? (
+        <Animated.View
+          style={[styles.header, headerStyle, IS_WEB ? styles.webColumn : null]}
+        >
+          <View style={styles.headerLogoSlot}>
+            {/* Web's top header already shows the logo. The slot stays so the layout doesn't shift. */}
+            {IS_WEB ? null : (
+              <Animated.View
+                style={headerLogoStyle}
+                accessibilityElementsHidden={!hasSearched}
+                importantForAccessibility={
+                  hasSearched ? 'auto' : 'no-hide-descendants'
+                }
               >
-                {pinnedPassage.reference}
-              </Text>
-            </Pressable>
+                <Image
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel="ReflectYah"
+                  source={headerLogoSource}
+                  style={styles.headerLogo}
+                  resizeMode="contain"
+                />
+              </Animated.View>
+            )}
           </View>
-        ) : null}
-        <View style={styles.headerActions}>
-          {hasSearched && pinnedPassage ? (
-            // Results showing: the thumbtack alone, beside the new-search button.
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Pinned verse, ${pinnedPassage.reference}`}
-              accessibilityHint="Opens the pinned verse"
-              onPress={() => setPinSheetOpen(true)}
-              style={({ pressed }) => [
-                styles.accountButton,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <FontAwesome6 name="thumbtack" size={22} color={colors.text} />
-            </Pressable>
+          {pinnedPassage && !hasSearched ? (
+            // Start screen: the thumbtack and reference sit at the left edge, over the empty logo slot.
+            <View style={styles.pinnedSlot}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Pinned verse, ${pinnedPassage.reference}`}
+                accessibilityHint="Opens the pinned verse"
+                onPress={() => setPinSheetOpen(true)}
+                style={({ pressed }) => [
+                  styles.pinnedButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <View style={styles.pinnedIconBox}>
+                  <FontAwesome6
+                    name="thumbtack"
+                    size={18}
+                    color={colors.text}
+                  />
+                </View>
+                <Text
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={2}
+                  style={[styles.pinnedText, { color: colors.text }]}
+                >
+                  {pinnedPassage.reference}
+                </Text>
+              </Pressable>
+            </View>
           ) : null}
-          {hasSearched ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Start new search"
-              accessibilityHint="Clears this search and returns to the start"
-              onPress={startNewSearch}
-              style={({ pressed }) => [
-                styles.accountButton,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <FontAwesome6 name="edit" size={22} color={colors.text} />
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              avatar.url !== null
-                ? 'Account, profile photo'
-                : 'Account and sign in'
-            }
-            onPress={handleAccountPress}
-            style={({ pressed }) => [
-              styles.accountButton,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            {/* Same 32 dp as the icon it replaces, so the header keeps its size. */}
-            <AvatarImage
-              avatar={avatar}
-              onError={avatar.refresh}
-              size={32}
-              color={colors.text}
-            />
-          </Pressable>
-        </View>
-      </Animated.View>
+          <View style={styles.headerActions}>
+            {hasSearched && pinnedPassage ? (
+              // Results showing: the thumbtack alone, beside the new-search button.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Pinned verse, ${pinnedPassage.reference}`}
+                accessibilityHint="Opens the pinned verse"
+                onPress={() => setPinSheetOpen(true)}
+                style={({ pressed }) => [
+                  styles.accountButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <FontAwesome6 name="thumbtack" size={22} color={colors.text} />
+              </Pressable>
+            ) : null}
+            {hasSearched ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Start new search"
+                accessibilityHint="Clears this search and returns to the start"
+                onPress={startNewSearch}
+                style={({ pressed }) => [
+                  styles.accountButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <FontAwesome6 name="edit" size={22} color={colors.text} />
+              </Pressable>
+            ) : null}
+            {/* Web's top header has the account button, so it isn't repeated here. */}
+            {IS_WEB ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  avatar.url !== null
+                    ? 'Account, profile photo'
+                    : 'Account and sign in'
+                }
+                onPress={handleAccountPress}
+                style={({ pressed }) => [
+                  styles.accountButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                {/* Same 32 dp as the icon it replaces, so the header keeps its size. */}
+                <AvatarImage
+                  avatar={avatar}
+                  onError={avatar.refresh}
+                  size={32}
+                  color={colors.text}
+                />
+              </Pressable>
+            )}
+          </View>
+        </Animated.View>
+      ) : null}
       {!isOnline ? <OfflineBanner /> : null}
       <KeyboardAwareScrollView
+        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: scrollBottomPadding },
+          IS_WEB ? styles.webColumn : null,
         ]}
         bottomOffset={16}
         keyboardShouldPersistTaps="handled"
@@ -455,6 +498,7 @@ export default function SearchScreen() {
 
         {!hasSearched ? (
           <>
+            {IS_WEB ? <WebSearchHeading /> : null}
             <RemainingSearchesPill
               placement="start"
               remaining={remainingCount}
@@ -468,55 +512,72 @@ export default function SearchScreen() {
             />
 
             {submittedQuery === null && query.length === 0 ? (
-              <View style={styles.examples}>
-                {chipSuggestions.map((example, index) => (
-                  <Animated.View
-                    key={example}
-                    entering={
-                      reduceMotion
-                        ? undefined
-                        : FadeIn.delay(index * CHIP_STAGGER_MS).duration(
-                            CHIP_FADE_IN_MS,
-                          )
-                    }
-                  >
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Search for ${example}`}
-                      accessibilityHint={
-                        isOnline
+              <>
+                {IS_WEB ? <WebSuggestionsLabel /> : null}
+                <View style={styles.examples}>
+                  {chipSuggestions.map((example, index) => (
+                    <Animated.View
+                      key={example}
+                      entering={
+                        reduceMotion
                           ? undefined
-                          : 'Unavailable until you are back online'
+                          : FadeIn.delay(index * CHIP_STAGGER_MS).duration(
+                              CHIP_FADE_IN_MS,
+                            )
                       }
-                      accessibilityState={{ disabled: !isOnline }}
-                      onPress={() => {
-                        if (!isOnline) {
-                          toast.show(SUGGESTION_OFFLINE_MESSAGE)
-                          return
-                        }
-                        runSearch(example)
-                      }}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        {
-                          borderColor: colors.border,
-                          backgroundColor: colors.surface,
-                          opacity: !isOnline ? 0.4 : pressed ? 0.7 : 1,
-                        },
-                      ]}
                     >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          { color: colors.text, fontFamily: fontFamily.body },
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Search for ${example}`}
+                        accessibilityHint={
+                          isOnline
+                            ? undefined
+                            : 'Unavailable until you are back online'
+                        }
+                        accessibilityState={{ disabled: !isOnline }}
+                        onPress={() => {
+                          if (!isOnline) {
+                            toast.show(SUGGESTION_OFFLINE_MESSAGE)
+                            return
+                          }
+                          runSearch(example)
+                        }}
+                        style={({ pressed }) => [
+                          styles.chip,
+                          {
+                            borderColor: colors.border,
+                            backgroundColor: colors.surface,
+                            opacity: !isOnline ? 0.4 : pressed ? 0.7 : 1,
+                          },
                         ]}
                       >
-                        {example}
-                      </Text>
-                    </Pressable>
-                  </Animated.View>
-                ))}
-              </View>
+                        <Text
+                          style={[
+                            styles.chipText,
+                            { color: colors.text, fontFamily: fontFamily.body },
+                          ]}
+                        >
+                          {example}
+                        </Text>
+                      </Pressable>
+                    </Animated.View>
+                  ))}
+                </View>
+              </>
+            ) : null}
+            {IS_WEB ? (
+              <>
+                <WebSearchDetails
+                  onAskPress={scrollToSearch}
+                  onTestimoniesPress={openTestimonies}
+                />
+                <WebSearchFooter />
+                <WebSiteFooter
+                  onSearchPress={scrollToSearch}
+                  onTestimoniesPress={openTestimonies}
+                  onAccountPress={handleAccountPress}
+                />
+              </>
             ) : null}
           </>
         ) : null}
@@ -541,7 +602,7 @@ export default function SearchScreen() {
             entering={
               reduceMotion ? undefined : FadeIn.duration(SWAP_DURATION_MS)
             }
-            style={styles.composer}
+            style={[styles.composer, IS_WEB ? styles.webColumn : null]}
             onLayout={event =>
               setComposerHeight(event.nativeEvent.layout.height)
             }
@@ -592,6 +653,14 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
+  // Web only: the header, scroll content, and input share one centered column.
+  webColumn: IS_WEB
+    ? {
+        width: '100%',
+        maxWidth: 720,
+        alignSelf: 'center',
+      }
+    : {},
   scroll: {
     flex: 1,
     backgroundColor: 'transparent',

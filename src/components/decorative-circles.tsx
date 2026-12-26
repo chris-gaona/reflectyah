@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import {
+  Platform,
   StyleSheet,
   View,
   useColorScheme,
@@ -240,7 +241,9 @@ export function DecorativeCircles() {
   const isDark = useColorScheme() === 'dark'
   const tints = isDark ? circleTints.dark : circleTints.light
   const reduceMotion = useReducedMotion()
-  const glowMultiplier = isDark ? glowBoost.dark : glowBoost.light
+  // Web has a wide, mostly empty page, so the glow is a little stronger there. Native is unchanged.
+  const webBoost = Platform.OS === 'web' ? 1.5 : 1
+  const glowMultiplier = (isDark ? glowBoost.dark : glowBoost.light) * webBoost
 
   return (
     <View

@@ -25,6 +25,7 @@
       "Read(~/.gitconfig)",
       "Edit(./**)",
       "Grep(./**)",
+      "Bash(sips *)",
       "Bash(git log *)",
       "Bash(git status *)",
       "Bash(git diff *)",
