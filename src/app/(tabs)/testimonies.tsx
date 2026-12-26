@@ -17,6 +17,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AuthButton } from '../../components/auth-form'
 import { AvatarImage } from '../../components/avatar-image'
 import { Callout } from '../../components/callout'
+import {
+  TestimonyListFilters,
+  type TestimonySort,
+  type TestimonyYearFilter,
+} from '../../components/testimony-list-filters'
 import { TestimonyCard } from '../../components/testimony-card'
 import { useAuth } from '../../hooks/use-auth'
 import { useAvatar } from '../../hooks/use-avatar'
@@ -213,8 +218,6 @@ function WebTestimonyList({ userId }: { userId: string }) {
   )
 }
 
-type ListSort = 'happened' | 'created'
-
 // The list for a signed-in user. Reloads every time the tab comes back into focus, so edits show up.
 // Sort, year, and search are held here. A change to any of them reloads the list.
 function TestimonyList({ userId }: { userId: string }) {
@@ -223,9 +226,8 @@ function TestimonyList({ userId }: { userId: string }) {
   const insets = useSafeAreaInsets()
   const [testimonies, setTestimonies] = useState<Testimony[] | null>(null)
   const [loadError, setLoadError] = useState(false)
-  const [sort, setSort] = useState<ListSort>('happened')
-  // A happened year, 'undated', or undefined for all testimonies.
-  const [year, setYear] = useState<number | 'undated' | undefined>(undefined)
+  const [sort, setSort] = useState<TestimonySort>('happened')
+  const [year, setYear] = useState<TestimonyYearFilter>(undefined)
   const [search, setSearch] = useState('')
   // Counts ignore the filters above, so the year chips always show the full picture.
   const [dateCounts, setDateCounts] = useState<TestimonyDateCount[]>([])
@@ -287,6 +289,9 @@ function TestimonyList({ userId }: { userId: string }) {
   }, [load])
 
   const failed = dbError || loadError
+  const filtersActive = search.trim() !== '' || year !== undefined
+  // The filters show once the user has any testimonies, or while a filter is on, so they can always clear it.
+  const showFilters = dateCounts.length > 0 || filtersActive
 
   let content
   if (failed) {
@@ -317,6 +322,17 @@ function TestimonyList({ userId }: { userId: string }) {
     content = (
       <View style={styles.centered}>
         <ActivityIndicator color={colors.textMuted} />
+      </View>
+    )
+  } else if (testimonies.length === 0 && filtersActive) {
+    content = (
+      <View style={styles.centered}>
+        <Text
+          accessibilityRole="text"
+          style={[styles.message, { color: colors.textMuted }]}
+        >
+          No testimonies match. Try another search, or choose a different year.
+        </Text>
       </View>
     )
   } else if (testimonies.length === 0) {
@@ -369,6 +385,17 @@ function TestimonyList({ userId }: { userId: string }) {
   // The button floats over the list, bottom right, and sits above the tab bar because this screen already ends at the bar.
   return (
     <View style={styles.fill}>
+      {showFilters ? (
+        <TestimonyListFilters
+          sort={sort}
+          onSortChange={setSort}
+          year={year}
+          onYearChange={setYear}
+          search={search}
+          onSearchChange={setSearch}
+          dateCounts={dateCounts}
+        />
+      ) : null}
       {content}
       <Pressable
         accessibilityRole="button"
