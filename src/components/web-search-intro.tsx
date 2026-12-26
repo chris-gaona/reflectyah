@@ -6,8 +6,8 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  View,
   useColorScheme,
+  View,
 } from 'react-native'
 
 import { fontFamily } from '../theme/typography'

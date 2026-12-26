@@ -2,8 +2,8 @@ import { useEffect } from 'react'
 import {
   Platform,
   StyleSheet,
-  View,
   useColorScheme,
+  View,
   type DimensionValue,
 } from 'react-native'
 import Animated, {

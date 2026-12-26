@@ -3,8 +3,8 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  View,
   useColorScheme,
+  View,
 } from 'react-native'
 
 import { returnToSearch } from '../lib/navigation'

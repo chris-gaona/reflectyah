@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -92,56 +93,59 @@ export default function TestimoniesScreen() {
   // The header shows in every state, so the account button is always one tap away, as on the search screen.
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Text
-          accessibilityRole="header"
-          style={[styles.title, { color: colors.text }]}
-        >
-          Testimonies
-        </Text>
-        <View style={styles.headerActions}>
-          {canAdd ? (
+      {/* Native only. On web, the site header already has the account button, so this bar would show twice. */}
+      {Platform.OS === 'web' ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, { color: colors.text }]}
+          >
+            Testimonies
+          </Text>
+          <View style={styles.headerActions}>
+            {canAdd ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="New testimony"
+                accessibilityHint="Opens a form to write a testimony"
+                onPress={() => router.push('/testimony-form')}
+                style={({ pressed }) => [
+                  styles.headerButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <FontAwesome6
+                  name="plus"
+                  size={22}
+                  color={colors.text}
+                  importantForAccessibility="no"
+                  accessibilityElementsHidden
+                />
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="New testimony"
-              accessibilityHint="Opens a form to write a testimony"
-              onPress={() => router.push('/testimony-form')}
+              accessibilityLabel={
+                avatar.url !== null
+                  ? 'Account, profile photo'
+                  : 'Account and sign in'
+              }
+              onPress={() => router.push('/account')}
               style={({ pressed }) => [
-                styles.headerButton,
+                styles.accountButton,
                 { opacity: pressed ? 0.6 : 1 },
               ]}
             >
-              <FontAwesome6
-                name="plus"
-                size={22}
+              <AvatarImage
+                avatar={avatar}
+                onError={avatar.refresh}
+                size={32}
                 color={colors.text}
-                importantForAccessibility="no"
-                accessibilityElementsHidden
               />
             </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              avatar.url !== null
-                ? 'Account, profile photo'
-                : 'Account and sign in'
-            }
-            onPress={() => router.push('/account')}
-            style={({ pressed }) => [
-              styles.accountButton,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <AvatarImage
-              avatar={avatar}
-              onError={avatar.refresh}
-              size={32}
-              color={colors.text}
-            />
-          </Pressable>
+          </View>
         </View>
-      </View>
+      )}
       {body}
     </View>
   )
@@ -149,9 +153,16 @@ export default function TestimoniesScreen() {
 
 // Web list: view-only. It reads the server copies, so "Only on this device" testimonies never appear.
 // There is no add button, since web can't create testimonies.
+// Two cards side by side from this window width. Narrower windows keep one column.
+const WEB_GRID_MIN_WIDTH = 900
+// Widest the web list gets. Matches the site header, so the grid lines up with the nav.
+const WEB_LIST_MAX_WIDTH = 1040
+
 function WebTestimonyList({ userId }: { userId: string }) {
   const colors = useThemeColors()
   const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
+  const columns = width >= WEB_GRID_MIN_WIDTH ? 2 : 1
   const [testimonies, setTestimonies] = useState<Testimony[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -227,19 +238,23 @@ function WebTestimonyList({ userId }: { userId: string }) {
   } else {
     content = (
       <FlashList
+        key={`web-columns-${columns}`}
         data={testimonies}
+        numColumns={columns}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
-          <TestimonyCard
-            testimony={item}
-            onPress={id => {
-              router.push({ pathname: '/testimony/[id]', params: { id } })
-            }}
-          />
+          <View style={styles.gridCell}>
+            <TestimonyCard
+              compact={columns > 1}
+              testimony={item}
+              onPress={id => {
+                router.push({ pathname: '/testimony/[id]', params: { id } })
+              }}
+            />
+          </View>
         )}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={[
-          styles.listContent,
+          styles.webListContent,
           { paddingBottom: 24 + insets.bottom },
         ]}
         refreshControl={
@@ -258,7 +273,15 @@ function WebTestimonyList({ userId }: { userId: string }) {
 
   return (
     <View style={styles.fill}>
-      {notice}
+      <View style={styles.webInner}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.webTitle, { color: colors.text }]}
+        >
+          Testimonies
+        </Text>
+        {notice}
+      </View>
       {content}
     </View>
   )
@@ -599,6 +622,32 @@ const styles = StyleSheet.create({
   },
   fill: {
     flex: 1,
+  },
+  // Web: the heading and notice sit in a centered column. The list itself spans the window,
+  // so the wheel scrolls it from anywhere, and only its contents are capped.
+  webInner: {
+    width: '100%',
+    maxWidth: WEB_LIST_MAX_WIDTH,
+    alignSelf: 'center',
+  },
+  webTitle: {
+    fontFamily: fontFamily.title,
+    fontSize: 28,
+    lineHeight: 36,
+    textAlign: 'center',
+    paddingTop: 24,
+    paddingBottom: 16,
+  },
+  // Each cell's padding is the gap between cards. The list's own inset matches it, so the outer edges line up with the notice.
+  gridCell: {
+    flex: 1,
+    padding: 8,
+  },
+  webListContent: {
+    paddingHorizontal: 8,
+    width: '100%',
+    maxWidth: WEB_LIST_MAX_WIDTH,
+    alignSelf: 'center',
   },
   notice: {
     marginHorizontal: 16,

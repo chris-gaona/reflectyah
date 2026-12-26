@@ -5,8 +5,8 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  View,
   useColorScheme,
+  View,
 } from 'react-native'
 
 import { useAuth } from '../hooks/use-auth'

@@ -21,6 +21,8 @@ type TestimonyCardProps = {
   onPress: (id: string) => void
   // The matched parts of the title and body while a search is on. Shows the match instead of the first lines.
   highlights?: TestimonyHighlights
+  // A shorter photo frame, for the web grid, so cards in a wide window don't get very tall.
+  compact?: boolean
 }
 
 // One testimony in the list. The photo (if any) sits on top in a 16:9 frame, cropped to fill, so the row height is the same
@@ -29,6 +31,7 @@ export function TestimonyCard({
   testimony,
   onPress,
   highlights,
+  compact = false,
 }: TestimonyCardProps) {
   const colors = useThemeColors()
   const hasTitle = testimony.title !== null
@@ -80,7 +83,11 @@ export function TestimonyCard({
     >
       {testimony.photo !== null ? (
         <View
-          style={[styles.thumbnail, { backgroundColor: colors.background }]}
+          style={[
+            styles.thumbnail,
+            compact ? styles.thumbnailCompact : null,
+            { backgroundColor: colors.background },
+          ]}
         >
           <TestimonyPhotoImage
             photo={testimony.photo}
@@ -196,6 +203,10 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 16 / 9,
     overflow: 'hidden',
+  },
+  // A wider frame, so the photo is a band across the top of a grid cell.
+  thumbnailCompact: {
+    aspectRatio: 3,
   },
   body: {
     flex: 1,
