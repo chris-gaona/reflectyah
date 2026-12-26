@@ -1,10 +1,10 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
+import { FlashList } from '@shopify/flash-list'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  FlatList,
   Platform,
   Pressable,
   RefreshControl,
@@ -171,7 +171,7 @@ function WebTestimonyList({ userId }: { userId: string }) {
     )
   } else {
     content = (
-      <FlatList
+      <FlashList
         data={testimonies}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
@@ -306,7 +306,7 @@ function TestimonyList({ userId }: { userId: string }) {
     )
   } else {
     content = (
-      <FlatList
+      <FlashList
         data={testimonies}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
