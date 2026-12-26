@@ -2,7 +2,6 @@ import { FontAwesome6 } from '@expo/vector-icons'
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
-  BottomSheetModalProvider,
   BottomSheetScrollView,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet'
@@ -16,6 +15,9 @@ import type { TestimonyDateCount } from '../lib/testimony-repository'
 import { happenedSectionKey } from '../lib/testimony-sections'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
+
+// Space kept between the top of the sheet and the top of the screen, below the status bar.
+const TOP_GAP = 16
 
 type TestimonyJumpSheetProps = {
   visible: boolean
@@ -148,138 +150,136 @@ export function TestimonyJumpSheet({
   const countLabel = (count: number) =>
     count === 1 ? '1 testimony' : `${count} testimonies`
 
+  // No provider here: the root layout's BottomSheetModalProvider hosts it, so it appears above the tab bar.
   return (
-    <BottomSheetModalProvider>
-      <BottomSheetModal
-        ref={sheetRef}
-        snapPoints={['75%']}
-        enablePanDownToClose
-        onDismiss={handleDismiss}
-        backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: colors.background }}
-        // Reduce motion: the sheet appears and leaves without animating.
-        animationConfigs={reduceMotion ? { duration: 0 } : undefined}
+    <BottomSheetModal
+      ref={sheetRef}
+      // The sheet never rises above this line, so the status bar and the screen's top stay visible.
+      // Percentages count from this line, so 100% is the highest the sheet can go.
+      topInset={insets.top + TOP_GAP}
+      snapPoints={['75%', '100%']}
+      enablePanDownToClose
+      onDismiss={handleDismiss}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={{ backgroundColor: colors.background }}
+      // Reduce motion: the sheet appears and leaves without animating.
+      animationConfigs={reduceMotion ? { duration: 0 } : undefined}
+    >
+      <BottomSheetScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + 24 },
+        ]}
       >
-        <BottomSheetScrollView
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: insets.bottom + 24 },
-          ]}
-        >
-          <View style={styles.heading}>
-            <Text
-              accessibilityRole="header"
-              style={[styles.title, { color: colors.text }]}
-            >
-              Jump to date
+        <View style={styles.heading}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, { color: colors.text }]}
+          >
+            Jump to date
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={() => sheetRef.current?.dismiss()}
+            style={({ pressed }) => [
+              styles.closeButton,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <FontAwesome6
+              name="xmark"
+              size={20}
+              color={colors.text}
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+            />
+          </Pressable>
+        </View>
+
+        {years.length === 0 && undatedCount === 0 ? (
+          <Text style={[styles.empty, { color: colors.textMuted }]}>
+            Your testimonies will appear here by date once you add some.
+          </Text>
+        ) : null}
+
+        {years.map(entry => {
+          const isOpen = entry.year === shownYear
+
+          return (
+            <View key={entry.year}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${entry.year}, ${countLabel(entry.total)}`}
+                accessibilityHint={
+                  isOpen ? 'Hides the months' : 'Shows the months in this year'
+                }
+                accessibilityState={{ expanded: isOpen }}
+                onPress={() => setOpenYear(isOpen ? null : entry.year)}
+                style={({ pressed }) => [
+                  styles.row,
+                  styles.yearRow,
+                  { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Text style={[styles.yearText, { color: colors.text }]}>
+                  {`${entry.year} (${entry.total})`}
+                </Text>
+                <FontAwesome6
+                  name={isOpen ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={colors.textMuted}
+                  importantForAccessibility="no"
+                  accessibilityElementsHidden
+                />
+              </Pressable>
+
+              {isOpen
+                ? entry.months.map(month => (
+                    <Pressable
+                      key={month.sectionKey}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${month.label} ${entry.year}, ${countLabel(month.count)}`}
+                      accessibilityHint="Jumps the list to this month"
+                      onPress={() => jumpTo(month.sectionKey)}
+                      style={({ pressed }) => [
+                        styles.row,
+                        styles.monthRow,
+                        {
+                          borderColor: colors.border,
+                          opacity: pressed ? 0.6 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.monthText, { color: colors.text }]}>
+                        {`${month.label} (${month.count})`}
+                      </Text>
+                    </Pressable>
+                  ))
+                : null}
+            </View>
+          )
+        })}
+
+        {undatedCount > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`No date, ${countLabel(undatedCount)}`}
+            accessibilityHint="Jumps the list to testimonies with no date"
+            onPress={() => jumpTo(happenedSectionKey(null, null))}
+            style={({ pressed }) => [
+              styles.row,
+              styles.yearRow,
+              { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Text style={[styles.yearText, { color: colors.text }]}>
+              {`No date (${undatedCount})`}
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              onPress={() => sheetRef.current?.dismiss()}
-              style={({ pressed }) => [
-                styles.closeButton,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <FontAwesome6
-                name="xmark"
-                size={20}
-                color={colors.text}
-                importantForAccessibility="no"
-                accessibilityElementsHidden
-              />
-            </Pressable>
-          </View>
-
-          {years.length === 0 && undatedCount === 0 ? (
-            <Text style={[styles.empty, { color: colors.textMuted }]}>
-              Your testimonies will appear here by date once you add some.
-            </Text>
-          ) : null}
-
-          {years.map(entry => {
-            const isOpen = entry.year === shownYear
-
-            return (
-              <View key={entry.year}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${entry.year}, ${countLabel(entry.total)}`}
-                  accessibilityHint={
-                    isOpen
-                      ? 'Hides the months'
-                      : 'Shows the months in this year'
-                  }
-                  accessibilityState={{ expanded: isOpen }}
-                  onPress={() => setOpenYear(isOpen ? null : entry.year)}
-                  style={({ pressed }) => [
-                    styles.row,
-                    styles.yearRow,
-                    { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
-                  ]}
-                >
-                  <Text style={[styles.yearText, { color: colors.text }]}>
-                    {`${entry.year} (${entry.total})`}
-                  </Text>
-                  <FontAwesome6
-                    name={isOpen ? 'chevron-up' : 'chevron-down'}
-                    size={14}
-                    color={colors.textMuted}
-                    importantForAccessibility="no"
-                    accessibilityElementsHidden
-                  />
-                </Pressable>
-
-                {isOpen
-                  ? entry.months.map(month => (
-                      <Pressable
-                        key={month.sectionKey}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${month.label} ${entry.year}, ${countLabel(month.count)}`}
-                        accessibilityHint="Jumps the list to this month"
-                        onPress={() => jumpTo(month.sectionKey)}
-                        style={({ pressed }) => [
-                          styles.row,
-                          styles.monthRow,
-                          {
-                            borderColor: colors.border,
-                            opacity: pressed ? 0.6 : 1,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[styles.monthText, { color: colors.text }]}
-                        >
-                          {`${month.label} (${month.count})`}
-                        </Text>
-                      </Pressable>
-                    ))
-                  : null}
-              </View>
-            )
-          })}
-
-          {undatedCount > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`No date, ${countLabel(undatedCount)}`}
-              accessibilityHint="Jumps the list to testimonies with no date"
-              onPress={() => jumpTo(happenedSectionKey(null, null))}
-              style={({ pressed }) => [
-                styles.row,
-                styles.yearRow,
-                { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <Text style={[styles.yearText, { color: colors.text }]}>
-                {`No date (${undatedCount})`}
-              </Text>
-            </Pressable>
-          ) : null}
-        </BottomSheetScrollView>
-      </BottomSheetModal>
-    </BottomSheetModalProvider>
+          </Pressable>
+        ) : null}
+      </BottomSheetScrollView>
+    </BottomSheetModal>
   )
 }
 

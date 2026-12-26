@@ -1,5 +1,5 @@
 import { FontAwesome6 } from '@expo/vector-icons'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -13,14 +13,10 @@ import type { TestimonyDateCount } from '../lib/testimony-repository'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
-export type TestimonySort = 'happened' | 'created'
-
 // A happened year, 'undated' for testimonies with no happened date, or undefined for all of them.
 export type TestimonyYearFilter = number | 'undated' | undefined
 
 type TestimonyListFiltersProps = {
-  sort: TestimonySort
-  onSortChange: (sort: TestimonySort) => void
   year: TestimonyYearFilter
   onYearChange: (year: TestimonyYearFilter) => void
   search: string
@@ -30,11 +26,9 @@ type TestimonyListFiltersProps = {
   onJumpPress: () => void
 }
 
-// Sort toggle, search field, and year chips above the testimony list.
-// Plain React Native, so it shares the theme and sizes with the text.
+// The search field, with the jump button and year chips in a row under it.
+// The list is always sorted by date happened.
 export function TestimonyListFilters({
-  sort,
-  onSortChange,
   year,
   onYearChange,
   search,
@@ -44,9 +38,8 @@ export function TestimonyListFilters({
 }: TestimonyListFiltersProps) {
   const colors = useThemeColors()
   // The jump sheet lists every month, but the list can only scroll to months that are showing.
-  // So it's available only for the happened sort with no search or year filter.
-  const jumpBlocked =
-    sort !== 'happened' || year !== undefined || search.trim() !== ''
+  // So it's available only with no search or year filter.
+  const jumpBlocked = year !== undefined || search.trim() !== ''
 
   // One chip per year that has testimonies, newest first, then "No date" if any are undated.
   const { yearTotals, undatedCount } = useMemo(() => {
@@ -65,6 +58,21 @@ export function TestimonyListFilters({
     return { yearTotals: sorted, undatedCount: undated }
   }, [dateCounts])
 
+  const hasText = search.length > 0
+
+  // If the selected year has no testimonies left, its chip is gone. Clear the filter so the list doesn't stay empty with no chip to undo it.
+  const selectedYearExists =
+    year === undefined ||
+    (year === 'undated'
+      ? undatedCount > 0
+      : yearTotals.some(([chipYear]) => chipYear === year))
+
+  useEffect(() => {
+    if (!selectedYearExists) {
+      onYearChange(undefined)
+    }
+  }, [selectedYearExists, onYearChange])
+
   return (
     <View style={styles.wrapper}>
       <View style={styles.searchRow}>
@@ -81,6 +89,8 @@ export function TestimonyListFilters({
           clearButtonMode="never"
           style={[
             styles.input,
+            // Leaves room on the right for the clear button when there is text.
+            { paddingRight: hasText ? 56 : 16 },
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
@@ -89,7 +99,7 @@ export function TestimonyListFilters({
             },
           ]}
         />
-        {search.length > 0 ? (
+        {hasText ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Clear search"
@@ -111,35 +121,29 @@ export function TestimonyListFilters({
         ) : null}
       </View>
 
-      <View style={styles.sortLine}>
-        <View style={styles.sortRow}>
-          <SortOption
-            label="Happened"
-            selected={sort === 'happened'}
-            onPress={() => onSortChange('happened')}
-          />
-          <SortOption
-            label="Written"
-            selected={sort === 'created'}
-            onPress={() => onSortChange('created')}
-          />
-        </View>
-        {dateCounts.length > 0 ? (
+      {dateCounts.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Jump to date"
             accessibilityHint={
               jumpBlocked
-                ? 'Clear the search and year filter, and sort by happened date, to jump to a date'
+                ? 'Clear the search and year filter to jump to a date'
                 : 'Opens a list of months'
             }
             accessibilityState={{ disabled: jumpBlocked }}
             disabled={jumpBlocked}
             onPress={onJumpPress}
             style={({ pressed }) => [
-              styles.jumpButton,
+              styles.chip,
+              styles.jumpChip,
               {
                 borderColor: colors.border,
+                backgroundColor: colors.surface,
                 opacity: jumpBlocked ? 0.4 : pressed ? 0.6 : 1,
               },
             ]}
@@ -151,77 +155,32 @@ export function TestimonyListFilters({
               importantForAccessibility="no"
               accessibilityElementsHidden
             />
-            <Text style={[styles.jumpText, { color: colors.text }]}>
-              Jump to date
-            </Text>
           </Pressable>
-        ) : null}
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipRow}
-      >
-        <FilterChip
-          label="All"
-          selected={year === undefined}
-          onPress={() => onYearChange(undefined)}
-        />
-        {yearTotals.map(([chipYear, count]) => (
-          <FilterChip
-            key={chipYear}
-            label={String(chipYear)}
-            accessibilityLabel={`${chipYear}, ${count} ${count === 1 ? 'testimony' : 'testimonies'}`}
-            selected={year === chipYear}
-            onPress={() => onYearChange(chipYear)}
-          />
-        ))}
-        {undatedCount > 0 ? (
-          <FilterChip
-            label="No date"
-            accessibilityLabel={`No date, ${undatedCount} ${undatedCount === 1 ? 'testimony' : 'testimonies'}`}
-            selected={year === 'undated'}
-            onPress={() => onYearChange('undated')}
-          />
-        ) : null}
-      </ScrollView>
+          {/* No chip selected means every year is shown. Tapping the selected chip clears it. */}
+          {yearTotals.map(([chipYear, count]) => (
+            <FilterChip
+              key={chipYear}
+              label={String(chipYear)}
+              accessibilityLabel={`${chipYear}, ${count} ${count === 1 ? 'testimony' : 'testimonies'}`}
+              selected={year === chipYear}
+              onPress={() =>
+                onYearChange(year === chipYear ? undefined : chipYear)
+              }
+            />
+          ))}
+          {undatedCount > 0 ? (
+            <FilterChip
+              label="No date"
+              accessibilityLabel={`No date, ${undatedCount} ${undatedCount === 1 ? 'testimony' : 'testimonies'}`}
+              selected={year === 'undated'}
+              onPress={() =>
+                onYearChange(year === 'undated' ? undefined : 'undated')
+              }
+            />
+          ) : null}
+        </ScrollView>
+      ) : null}
     </View>
-  )
-}
-
-type SortOptionProps = {
-  label: string
-  selected: boolean
-  onPress: () => void
-}
-
-function SortOption({ label, selected, onPress }: SortOptionProps) {
-  const colors = useThemeColors()
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Sort by ${label.toLowerCase()} date`}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.sortOption,
-        {
-          backgroundColor: selected ? colors.accent : 'transparent',
-          opacity: pressed ? 0.7 : 1,
-        },
-      ]}
-    >
-      <Text
-        style={[
-          styles.sortText,
-          { color: selected ? colors.onAccent : colors.text },
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
   )
 }
 
@@ -283,11 +242,9 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    // Keeps typed text clear of the clear button.
-    paddingRight: 48,
     fontSize: 16,
   },
-  // 48 pt touch target, centered on the field's right edge.
+  // 48 pt touch target, at the right edge of the field.
   clear: {
     position: 'absolute',
     right: 4,
@@ -295,45 +252,6 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  sortLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  sortRow: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
-    borderRadius: 26,
-    padding: 2,
-    gap: 2,
-  },
-  jumpButton: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderRadius: 24,
-  },
-  jumpText: {
-    fontFamily: fontFamily.body,
-    fontSize: 15,
-  },
-  sortOption: {
-    minHeight: 48,
-    minWidth: 48,
-    paddingHorizontal: 16,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sortText: {
-    fontFamily: fontFamily.body,
-    fontSize: 15,
   },
   chipRow: {
     gap: 8,
@@ -350,5 +268,10 @@ const styles = StyleSheet.create({
   chipText: {
     fontFamily: fontFamily.body,
     fontSize: 15,
+  },
+  // The jump chip is an action, not a filter, so it has no selected state. It is icon-only, with a screen reader label.
+  jumpChip: {
+    width: 48,
+    paddingHorizontal: 0,
   },
 })

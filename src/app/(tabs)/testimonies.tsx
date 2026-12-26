@@ -19,7 +19,6 @@ import { AvatarImage } from '../../components/avatar-image'
 import { Callout } from '../../components/callout'
 import {
   TestimonyListFilters,
-  type TestimonySort,
   type TestimonyYearFilter,
 } from '../../components/testimony-list-filters'
 import { TestimonyCard } from '../../components/testimony-card'
@@ -226,14 +225,13 @@ function WebTestimonyList({ userId }: { userId: string }) {
 }
 
 // The list for a signed-in user. Reloads every time the tab comes back into focus, so edits show up.
-// Sort, year, and search are held here. A change to any of them reloads the list.
+// Year and search are held here. The list is always sorted by date happened. A change to either reloads it.
 function TestimonyList({ userId }: { userId: string }) {
   const colors = useThemeColors()
   const { db, error: dbError, retry } = useTestimonyDb()
   const insets = useSafeAreaInsets()
   const [testimonies, setTestimonies] = useState<Testimony[] | null>(null)
   const [loadError, setLoadError] = useState(false)
-  const [sort, setSort] = useState<TestimonySort>('happened')
   const [year, setYear] = useState<TestimonyYearFilter>(undefined)
   const [search, setSearch] = useState('')
   // Counts ignore the filters above, so the year chips always show the full picture.
@@ -253,7 +251,7 @@ function TestimonyList({ userId }: { userId: string }) {
     const thisLoad = latestLoad.current
 
     Promise.all([
-      listTestimonies(db, userId, { sort, year, search }),
+      listTestimonies(db, userId, { year, search }),
       countTestimoniesByDate(db, userId),
     ])
       .then(([rows, counts]) => {
@@ -273,7 +271,7 @@ function TestimonyList({ userId }: { userId: string }) {
         Sentry.captureException(error, { tags: { feature: 'testimony-list' } })
         setLoadError(true)
       })
-  }, [db, userId, sort, year, search])
+  }, [db, userId, year, search])
 
   useFocusEffect(
     useCallback(() => {
@@ -302,9 +300,9 @@ function TestimonyList({ userId }: { userId: string }) {
   const listLayout = useMemo(
     () =>
       buildTestimonyListLayout(
-        groupTestimoniesIntoSections(testimonies ?? [], sort),
+        groupTestimoniesIntoSections(testimonies ?? [], 'happened'),
       ),
-    [testimonies, sort],
+    [testimonies],
   )
 
   // FlashList's props type leaves out stickyHeaderIndices, but its sticky headers read it at runtime.
@@ -447,8 +445,6 @@ function TestimonyList({ userId }: { userId: string }) {
     <View style={styles.fill}>
       {showFilters ? (
         <TestimonyListFilters
-          sort={sort}
-          onSortChange={setSort}
           year={year}
           onYearChange={setYear}
           search={search}
