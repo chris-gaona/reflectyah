@@ -107,16 +107,18 @@ describe('testimony search index (migration 10)', () => {
     expect(searchIds(raw, 'work')).toEqual(['b'])
   })
 
-  it('stems words, so "prayers" finds "prayer" and "prayed" finds "pray"', () => {
+  it('matches typed prefixes of each word, and a longer prefix never adds results', () => {
     insertRow(raw, {
       id: 'a',
       title: 'Answered prayer',
       body: 'We prayed all night.',
     })
-    insertRow(raw, { id: 'b', title: null, body: 'The prayers were answered.' })
+    insertRow(raw, { id: 'b', title: null, body: 'Prayer changed things.' })
+    insertRow(raw, { id: 'c', title: null, body: 'The prayers were answered.' })
 
-    expect(searchIds(raw, 'prayers')).toEqual(['a', 'b'])
-    expect(searchIds(raw, 'pray')).toEqual(['a'])
+    expect(searchIds(raw, '"pray"*')).toEqual(['a', 'b', 'c'])
+    expect(searchIds(raw, '"prayer"*')).toEqual(['a', 'b', 'c'])
+    expect(searchIds(raw, '"prayers"*')).toEqual(['c'])
   })
 
   it('folds diacritics, so "cafe" finds "café"', () => {

@@ -5,6 +5,8 @@ import {
   TESTIMONY_SCHEMA_VERSION,
 } from '../testimony-schema'
 import {
+  buildSearchQuery,
+  countTestimoniesByDate,
   createTestimony,
   deleteAllLocalTestimonyData,
   deleteTestimonyDraft,
@@ -142,6 +144,261 @@ describe('testimony repository', () => {
       ).rejects.toBeInstanceOf(TestimonyValidationError)
 
       expect(await listTestimonies(db, USER)).toEqual([])
+    })
+  })
+
+  describe('listTestimonies sort, year filter, and search', () => {
+    type Seed = {
+      id: string
+      userId?: string
+      title?: string | null
+      body: string
+      year?: number | null
+      month?: number | null
+      now: string
+    }
+
+    async function seed({
+      id,
+      userId = USER,
+      title = null,
+      body,
+      year = null,
+      month = null,
+      now,
+    }: Seed) {
+      await createTestimony(db, {
+        id,
+        userId,
+        input: { title, body, occurredYear: year, occurredMonth: month },
+        storage: 'synced',
+        now,
+      })
+    }
+
+    async function seedSample() {
+      await seed({ id: 'undated', body: 'Losing my job was hard.', now: T3 })
+      await seed({
+        id: 'mar-2024',
+        body: 'Prayer changed things.',
+        year: 2024,
+        month: 3,
+        now: T1,
+      })
+      await seed({
+        id: 'dec-2025',
+        title: 'Answered prayer',
+        body: 'We prayed together.',
+        year: 2025,
+        month: 12,
+        now: T2,
+      })
+    }
+
+    it('sorts by happened date, newest first, with undated testimonies last', async () => {
+      await seedSample()
+
+      const ids = (await listTestimonies(db, USER)).map(t => t.id)
+
+      expect(ids).toEqual(['dec-2025', 'mar-2024', 'undated'])
+    })
+
+    it('breaks ties within a month by created date, newest first', async () => {
+      await seed({ id: 'first', body: 'x', year: 2024, month: 3, now: T1 })
+      await seed({ id: 'second', body: 'x', year: 2024, month: 3, now: T2 })
+
+      const ids = (await listTestimonies(db, USER)).map(t => t.id)
+
+      expect(ids).toEqual(['second', 'first'])
+    })
+
+    it('sorts by created date when asked, ignoring happened dates', async () => {
+      await seedSample()
+
+      const ids = (await listTestimonies(db, USER, { sort: 'created' })).map(
+        t => t.id,
+      )
+
+      expect(ids).toEqual(['undated', 'dec-2025', 'mar-2024'])
+    })
+
+    it('filters to one happened year, or to undated testimonies', async () => {
+      await seedSample()
+
+      expect(
+        (await listTestimonies(db, USER, { year: 2024 })).map(t => t.id),
+      ).toEqual(['mar-2024'])
+      expect(
+        (await listTestimonies(db, USER, { year: 'undated' })).map(t => t.id),
+      ).toEqual(['undated'])
+    })
+
+    it('matches typed prefixes of words in the title or body', async () => {
+      await seedSample()
+
+      expect(
+        (await listTestimonies(db, USER, { search: 'pray' })).map(t => t.id),
+      ).toEqual(['dec-2025', 'mar-2024'])
+      expect(
+        (await listTestimonies(db, USER, { search: 'prayer' })).map(t => t.id),
+      ).toEqual(['dec-2025', 'mar-2024'])
+      expect(
+        (await listTestimonies(db, USER, { search: 'losi' })).map(t => t.id),
+      ).toEqual(['undated'])
+    })
+
+    it('requires every word to match', async () => {
+      await seedSample()
+
+      expect(
+        (await listTestimonies(db, USER, { search: 'answered prayer' })).map(
+          t => t.id,
+        ),
+      ).toEqual(['dec-2025'])
+      expect(
+        await listTestimonies(db, USER, { search: 'answered job' }),
+      ).toEqual([])
+    })
+
+    it('combines search with the year filter and the sort', async () => {
+      await seed({ id: 'a', body: 'prayer one', year: 2024, month: 1, now: T1 })
+      await seed({ id: 'b', body: 'prayer two', year: 2024, month: 6, now: T2 })
+      await seed({
+        id: 'c',
+        body: 'prayer three',
+        year: 2025,
+        month: 2,
+        now: T3,
+      })
+
+      const ids = (
+        await listTestimonies(db, USER, { search: 'prayer', year: 2024 })
+      ).map(t => t.id)
+
+      expect(ids).toEqual(['b', 'a'])
+    })
+
+    it('hides other users’ and soft-deleted testimonies from search', async () => {
+      await seed({ id: 'mine', body: 'a quiet kitchen', now: T1 })
+      await seed({
+        id: 'theirs',
+        userId: 'user-2',
+        body: 'a quiet kitchen',
+        now: T1,
+      })
+      await seed({ id: 'gone', body: 'a quiet kitchen', now: T1 })
+      await softDeleteTestimony(db, { id: 'gone', userId: USER, now: T2 })
+
+      const ids = (await listTestimonies(db, USER, { search: 'kitchen' })).map(
+        t => t.id,
+      )
+
+      expect(ids).toEqual(['mine'])
+    })
+
+    it('reflects edits made after the index was built', async () => {
+      await seed({ id: 'a', body: 'kitchen table', now: T1 })
+      await updateTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input: {
+          title: null,
+          body: 'garden table',
+          occurredYear: null,
+          occurredMonth: null,
+        },
+        now: T2,
+      })
+
+      expect(
+        (await listTestimonies(db, USER, { search: 'kitchen' })).map(t => t.id),
+      ).toEqual([])
+      expect(
+        (await listTestimonies(db, USER, { search: 'garden' })).map(t => t.id),
+      ).toEqual(['a'])
+    })
+
+    it('treats blank search as no search', async () => {
+      await seedSample()
+
+      expect((await listTestimonies(db, USER, { search: '   ' })).length).toBe(
+        3,
+      )
+    })
+  })
+
+  describe('buildSearchQuery', () => {
+    it('quotes each word as a prefix term', () => {
+      expect(buildSearchQuery('Job loss')).toBe('"Job"* "loss"*')
+    })
+
+    it('removes quotes and drops words with no letters or digits', () => {
+      expect(buildSearchQuery('"job" -- (: "')).toBe('"job"*')
+    })
+
+    it('returns null when nothing searchable is left', () => {
+      expect(buildSearchQuery('')).toBeNull()
+      expect(buildSearchQuery('   ')).toBeNull()
+      expect(buildSearchQuery('"-(')).toBeNull()
+    })
+  })
+
+  describe('countTestimoniesByDate', () => {
+    it('counts live testimonies per happened month, newest first, undated last', async () => {
+      await createTestimony(db, {
+        id: 'a',
+        userId: USER,
+        input: { title: null, body: 'x', occurredYear: 2024, occurredMonth: 3 },
+        storage: 'synced',
+        now: T1,
+      })
+      await createTestimony(db, {
+        id: 'b',
+        userId: USER,
+        input: { title: null, body: 'x', occurredYear: 2024, occurredMonth: 3 },
+        storage: 'synced',
+        now: T2,
+      })
+      await createTestimony(db, {
+        id: 'c',
+        userId: USER,
+        input: { title: null, body: 'x', occurredYear: 2025, occurredMonth: 1 },
+        storage: 'synced',
+        now: T2,
+      })
+      await createTestimony(db, {
+        id: 'd',
+        userId: USER,
+        input: {
+          title: null,
+          body: 'x',
+          occurredYear: null,
+          occurredMonth: null,
+        },
+        storage: 'synced',
+        now: T3,
+      })
+      await createTestimony(db, {
+        id: 'e',
+        userId: USER,
+        input: { title: null, body: 'x', occurredYear: 2025, occurredMonth: 1 },
+        storage: 'synced',
+        now: T3,
+      })
+      await createTestimony(db, {
+        id: 'other',
+        userId: 'user-2',
+        input: { title: null, body: 'x', occurredYear: 2024, occurredMonth: 3 },
+        storage: 'synced',
+        now: T1,
+      })
+      await softDeleteTestimony(db, { id: 'e', userId: USER, now: T3 })
+
+      expect(await countTestimoniesByDate(db, USER)).toEqual([
+        { year: 2025, month: 1, count: 1 },
+        { year: 2024, month: 3, count: 2 },
+        { year: null, month: null, count: 1 },
+      ])
     })
   })
 

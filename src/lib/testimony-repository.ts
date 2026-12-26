@@ -10,6 +10,7 @@ import {
   type TestimonyFieldErrors,
 } from './testimony-validation'
 import type {
+  SqlParam,
   Testimony,
   TestimonyDb,
   TestimonyDraft,
@@ -621,19 +622,88 @@ async function recordOldPhotosForRemoval(
   }
 }
 
-// Live testimonies for one user, newest first. Soft-deleted rows are excluded.
+export type ListTestimoniesOptions = {
+  // 'happened' (default): by happened date, newest first, undated last, then created date.
+  // 'created': by created date, newest first.
+  sort?: 'happened' | 'created'
+  // A happened year, or 'undated' for testimonies with no happened date.
+  year?: number | 'undated'
+  // Free text matched against title and body. Blank means no search.
+  search?: string
+}
+
+// Turns free text into an FTS5 query. Each word becomes a quoted prefix term, and every term must match.
+// Quotes are removed, and words with no letters or digits are dropped, so user input can't break the query syntax.
+export function buildSearchQuery(search: string): string | null {
+  const terms = search
+    .replace(/"/g, ' ')
+    .split(/\s+/)
+    .filter(term => /[\p{L}\p{N}]/u.test(term))
+    .map(term => `"${term}"*`)
+
+  return terms.length === 0 ? null : terms.join(' ')
+}
+
+// Live testimonies for one user, in the requested order. Soft-deleted rows are excluded.
 export async function listTestimonies(
   db: TestimonyDb,
   userId: string,
+  { sort = 'happened', year, search }: ListTestimoniesOptions = {},
 ): Promise<Testimony[]> {
+  const conditions = ['t.user_id = ?', 't.deleted_at IS NULL']
+  const params: SqlParam[] = [userId]
+
+  if (year === 'undated') {
+    conditions.push('t.occurred_year IS NULL')
+  } else if (year !== undefined) {
+    conditions.push('t.occurred_year = ?')
+    params.push(year)
+  }
+
+  const ftsQuery = search === undefined ? null : buildSearchQuery(search)
+  if (ftsQuery !== null) {
+    conditions.push(
+      't.id IN (SELECT id FROM testimonies_fts WHERE testimonies_fts MATCH ?)',
+    )
+    params.push(ftsQuery)
+  }
+
+  const order =
+    sort === 'created'
+      ? 't.created_at DESC'
+      : 't.occurred_year DESC, t.occurred_month DESC, t.created_at DESC'
+
   const rows = await db.getAllAsync<TestimonyRow>(
     `${SELECT_TESTIMONY}
-     WHERE t.user_id = ? AND t.deleted_at IS NULL
-     ORDER BY t.created_at DESC`,
-    [userId],
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY ${order}`,
+    params,
   )
 
   return rows.map(rowToTestimony)
+}
+
+export type TestimonyDateCount = {
+  // Null for undated testimonies.
+  year: number | null
+  // Null when only the year is known, or the testimony is undated.
+  month: number | null
+  count: number
+}
+
+// Live testimony counts per happened month, newest first, undated last. Feeds the year chips, the section headers, and the jump-to sheet.
+export async function countTestimoniesByDate(
+  db: TestimonyDb,
+  userId: string,
+): Promise<TestimonyDateCount[]> {
+  return db.getAllAsync<TestimonyDateCount>(
+    `SELECT t.occurred_year AS year, t.occurred_month AS month, COUNT(*) AS count
+       FROM testimonies t
+      WHERE t.user_id = ? AND t.deleted_at IS NULL
+      GROUP BY t.occurred_year, t.occurred_month
+      ORDER BY t.occurred_year DESC, t.occurred_month DESC`,
+    [userId],
+  )
 }
 
 // A single live testimony for one user, or null.

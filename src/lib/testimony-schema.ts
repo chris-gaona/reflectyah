@@ -170,6 +170,41 @@ const MIGRATIONS: { version: number; sql: string }[] = [
         ON testimonies (user_id, occurred_year DESC, occurred_month DESC, created_at DESC);
     `,
   },
+  {
+    version: 11,
+    sql: `
+      -- Search matches prefixes of each word as the user types. With 'porter', "pray*" missed "Prayer" while "prayer*"
+      -- matched it, so typing more letters could show more results. Rebuild the index with plain unicode61 instead,
+      -- where a longer prefix always matches a subset. Trade-off: "lose" no longer finds "losing". Diacritics still fold.
+      DROP TRIGGER testimonies_fts_insert;
+      DROP TRIGGER testimonies_fts_update;
+      DROP TRIGGER testimonies_fts_delete;
+      DROP TABLE testimonies_fts;
+
+      CREATE VIRTUAL TABLE testimonies_fts USING fts5(
+        id UNINDEXED,
+        title,
+        body,
+        tokenize = 'unicode61 remove_diacritics 2'
+      );
+
+      INSERT INTO testimonies_fts (id, title, body)
+        SELECT id, title, body FROM testimonies;
+
+      CREATE TRIGGER testimonies_fts_insert AFTER INSERT ON testimonies BEGIN
+        INSERT INTO testimonies_fts (id, title, body) VALUES (new.id, new.title, new.body);
+      END;
+
+      CREATE TRIGGER testimonies_fts_update AFTER UPDATE OF title, body ON testimonies BEGIN
+        DELETE FROM testimonies_fts WHERE id = old.id;
+        INSERT INTO testimonies_fts (id, title, body) VALUES (new.id, new.title, new.body);
+      END;
+
+      CREATE TRIGGER testimonies_fts_delete AFTER DELETE ON testimonies BEGIN
+        DELETE FROM testimonies_fts WHERE id = old.id;
+      END;
+    `,
+  },
 ]
 
 export const TESTIMONY_SCHEMA_VERSION =
