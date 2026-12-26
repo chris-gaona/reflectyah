@@ -83,6 +83,13 @@ Checked against the current Expo SDK 58 docs and Supabase docs. Items marked **s
 2. ~~OS backups keep private testimonies.~~ Decided: included, so they restore on a new device. See the Backups section.
 3. ~~Does a "private" testimony stay private across devices?~~ Decided 2026-12-22: privacy beats edit. A device-only change stays device-only, even if another device edited the testimony. Sync rules: last edit wins (the write that reaches the server last), and a delete always wins over an edit. If device A made it private and device B still has an older synced copy, device B must not push it back up.
 4. ~~Do Supabase backups keep private testimonies?~~ Answered in Step 2: yes, for the backup window (Pro: 7 days). The privacy text must say so.
+5. ~~Should "No date" mean no happened year?~~ Decided 2026-12-26: yes. "No date" is `occurred_year IS NULL`.
+6. ~~Should the jump list merge into a filters sheet?~~ Decided 2026-12-26: no. The jump sheet stays separate.
+7. ~~Should a selected year block the jump?~~ Decided 2026-12-26: no. Opening the jump sheet clears the year. Only an active search blocks it.
+8. ~~Should search apply on web?~~ Decided 2026-12-26: no, for now. See Web: view-only.
+9. **Should the list header shrink on scroll, and where does the account button go if it does?** Open. Animating the header height on scroll moved the list under the finger, so a shrinking header is the option being considered.
+10. **Should a sparse year's scrubber be spaced by testimony count instead of evenly?** Open, and currently left as even spacing.
+11. **Is the search stop-word list right, and is exact matching for earlier words the right trade-off?** Open until a device check. The alternative is prefixes on every word.
 
 ## Backups on the device (OS backups)
 
@@ -168,7 +175,14 @@ Testimonies                         [+]  (avatar)
 - **Filter chips:** one chip per year that has testimonies, a "No date" chip, and a "Jump to date" chip. Chips are generated from the data, so empty years don't appear. Tapping a selected chip clears it.
 - **Jump to date is disabled while a search is on**, because the jump list can only scroll to months that are showing. Opening it while a year is selected clears the year first. The hint explains this.
 - **Search:** a search field above the list. It matches title and story on the device, so it works offline. Results show the same cards and match the active filter. Empty results have their own message.
+- **Search terms:** every word must match. Common stop words ("the", "of", "and", etc.) are dropped when the search has other words, so "the goodness of God" searches for "goodness" and "God". Only the last word is a prefix, so the search narrows as the user types, and earlier words must match exactly. The stop-word list is in `src/lib/testimony-repository.ts`.
+- **Result count:** shown inside the search field on the right ("12 results", "1 result", "No results") while a search is typed. Hidden for a blank search and while loading.
+- **Highlighted matches:** while a search is on, each card shows the matched words. The heading shows the matched title, or for a story-only match the matched excerpt. The preview shows the matched excerpt from the story. Matches use the accent colour, the same as a selected chip. Highlights come from FTS5 `snippet()` in `searchHighlights`, with the same query as the list.
+- **Year chips:** round pills, 36 pt tall, with 48 pt hit areas via `hitSlop`. The jump button stays 48 pt.
 - **Scrubber:** a thin draggable bar on the right edge, centred on the list, stopping 24 pt short of the top and bottom so the ends are easy to grab. Its touch area covers the full list height. While dragging, a bubble shows the current month and year. The thumb follows the top visible month, and moves to a month as soon as it's scrubbed or jumped to. Tapping a header scrolls to it.
+- **Scrubber drag (Android fixes):** the track doesn't take touches, so the strip is the only touch target. The first touch sets the strip's top on screen, and later moves use screen position, so a finger leaving the strip doesn't send the list elsewhere. Scrolls triggered by the scrubber or jump sheet run one at a time with only the newest kept (`src/lib/latest-only.ts`). FlashList's `scrollToIndex` can't be cancelled, so overlapping scrolls could land on an earlier month.
+- **New search or year resets the list:** the list is keyed by the search and year, so each new result set starts at the top. Scrolling the existing list instead left it blank until touched.
+- **Pull to refresh (Android):** the spinner is moved down 24 pt with `progressViewOffset`, because its top half was clipped below the filter row. iOS is unchanged.
 - **Jump to:** a sheet that lists years, each expanding into months with counts (for example "2024 (12) › March (3)"). Use it instead of the scrubber when the scrubber is hard to use.
 - **Card layout:** card shows the title if present, otherwise the first two lines of the story.
 - Storage icon: "Only on this device" or "Saved to my account". Sync state is shown only when it isn't obvious: "Waiting to sync" or "Sync failed".
@@ -355,14 +369,14 @@ Status as of 2026-12-26. "Built" means the code is in the repo. Those steps were
 3. **Local store and repository.** Built. Search and sort queries (`listTestimonies` with `sort`, `year`, and `search`, plus `countTestimoniesByDate`) are done in step 3 of the search work.
 4. **Screens.**
    - **Create/edit and detail:** built, and confirmed working.
-   - **List:** built. Search, year and "Jump to date" chips, sticky month and year sections, the jump-to sheet, the scrubber, and the header add button are in the repo. The sort toggle was dropped; the list is always sorted by happened date. Device checks are open (see step 11).
+   - **List:** built. Search with stop words, a result count, and highlighted matches. Year and "Jump to date" chips. Sticky month and year sections, the jump-to sheet, the scrubber, and the header add button are in the repo. The sort toggle was dropped; the list is always sorted by happened date. Android fixes for the scrubber drag, the list reset on new results, and the refresh spinner are in. Device checks are open (see step 11).
 5. **Auth gating:** built (`testimony-signed-out.tsx`).
 6. **Sync engine:** built (`testimony-sync.ts`, `testimony-sync-remote.ts`, `use-testimony-sync.ts`, with sync tests). Status badges and the global sync setting are in place.
 7. **Images:** built (picker, focus picker, viewer, blurhash, and media migrations).
 8. **Tombstone purge scheduling** (pg_cron): the purge function exists. Scheduling is on hold until the developer decides after a few releases.
 9. **Account deletion:** built for testimonies and media (`supabase/functions/delete-account`).
 10. **Sharing link:** not started. There's no share migration, Edge Function, or web route yet.
-11. **Device checks** on iOS, Android, and web: open. For the list screen, check on iOS and Android: the scrubber track and thumb sit on the right edge, dragging scrolls the list and the thumb stays under the finger after release, the bubble fits its text (for example "September 2024"), the jump sheet opens above the tab bar with its top 16 pt below the status bar, sticky headers hold while scrolling fast, and the header add button and avatar are both reachable. Also check VoiceOver and TalkBack on the scrubber and filter row, and large text sizes.
+11. **Device checks** on iOS, Android, and web: open. For the list screen, check on iOS and Android: the scrubber track and thumb sit on the right edge, dragging scrolls the list and the thumb stays under the finger after release, the bubble fits its text (for example "September 2024"), the jump sheet opens above the tab bar with its top 16 pt below the status bar, sticky headers hold while scrolling fast, and the header add button and avatar are both reachable. On Android, also check: dragging the scrubber well above or below the line and releasing keeps the list at the expected month (the drag now uses screen position), and quick repeated drags land on the last month reached (the scroll queue). Confirm the pull-to-refresh spinner is fully visible. Also check VoiceOver and TalkBack on the scrubber and filter row, and large text sizes, and check the search count and highlights in light and dark.
 
 ## Testing
 
