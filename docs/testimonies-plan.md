@@ -1,6 +1,6 @@
 # Testimonies plan
 
-Status: in progress. Search and sort step 1 (device spike) and step 2 (migration 10) are done. Last updated 2026-12-26.
+Status: most of the app is built. The list screen's search and sort UI is in progress, and sharing hasn't started. See Build order. Last updated 2026-12-26.
 
 ## Product decisions (confirmed)
 
@@ -345,17 +345,21 @@ Storage: a private bucket (e.g. `testimony-media`) with objects at `{user_id}/{t
 
 ## Build order
 
-1. **Decide the open questions**, especially what "synced" means for other people.
-2. **Migration** for `testimonies` and `testimony_media` (RLS, grants, triggers, length checks). You apply it to the dev project.
-3. **Local store and repository** (create, read, update, soft delete, privacy change, sort by happened or created date, and FTS search) with Jest tests. FTS5 is verified in the native build (see Search verification below). Done 2026-12-26: `listTestimonies` takes `sort`, `year`, and `search`, and `countTestimoniesByDate` feeds the chips and sections. The default sort is now happened date.
-4. **List, detail, and create/edit screens** with empty, loading, and error states, accessibility labels, 44/48 pt targets, and text scaling. The list includes sort toggle, filter chips, search, sticky sections, scrubber, and jump-to sheet. Build the jump-to sheet first, since it's the accessible baseline the scrubber relies on.
-5. **Auth gating:** signed-out and anonymous states, and the sign-out prompt.
-6. **Sync engine** with status badges, retry, and the global sync setting.
-7. **Images:** picker, compression, EXIF stripping, upload, and cached display.
-8. **Tombstone purge scheduling** (pg_cron), on hold until the developer decides after a few releases. The purge function is already in the tombstone migration.
-9. **Account deletion** extended to testimonies and media.
-10. **Sharing link:** token and expiry columns, the Edge Function for the public read, the EAS Hosting web route with OG tags, the Stop sharing action, the expiry setting, and the Report action. Sharing is free, so no payment work is needed first.
-11. **Device checks** on iOS, Android, and web, with equal priority.
+Status as of 2026-12-26. "Built" means the code is in the repo. Those steps were not re-checked against this spec, and device checks are still open.
+
+1. **Decide the open questions.** Done. All are decided in the Open questions section.
+2. **Migration** for `testimonies` and `testimony_media`. Built. Supabase migrations from `20261222130000_testimonies` onward, and local migrations 1–11.
+3. **Local store and repository.** Built. Search and sort queries (`listTestimonies` with `sort`, `year`, and `search`, plus `countTestimoniesByDate`) are done in step 3 of the search work.
+4. **Screens.**
+   - **Create/edit and detail:** built, and confirmed working.
+   - **List:** repository work is done. The UI is in progress: sort toggle, filter chips, search field, sticky sections, jump-to sheet, and scrubber. Build the jump-to sheet first, since it's the accessible baseline the scrubber relies on.
+5. **Auth gating:** built (`testimony-signed-out.tsx`).
+6. **Sync engine:** built (`testimony-sync.ts`, `testimony-sync-remote.ts`, `use-testimony-sync.ts`, with sync tests). Status badges and the global sync setting are in place.
+7. **Images:** built (picker, focus picker, viewer, blurhash, and media migrations).
+8. **Tombstone purge scheduling** (pg_cron): the purge function exists. Scheduling is on hold until the developer decides after a few releases.
+9. **Account deletion:** built for testimonies and media (`supabase/functions/delete-account`).
+10. **Sharing link:** not started. There's no share migration, Edge Function, or web route yet.
+11. **Device checks** on iOS, Android, and web: open.
 
 ## Testing
 
