@@ -319,6 +319,12 @@ function TestimonyList({ userId }: { userId: string }) {
   // A sync can pull in or remove testimonies while the tab is open.
   useEffect(() => subscribeToTestimonySync(load), [load])
 
+  // A new search or year starts at the top. If the list stayed scrolled down, a shorter result set can leave
+  // the old offset past the end, and FlashList shows a blank area until the user scrolls.
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false })
+  }, [search, year])
+
   const [refreshing, setRefreshing] = useState(false)
 
   // Pull to refresh: sync with the server, then reload the list from the device.
