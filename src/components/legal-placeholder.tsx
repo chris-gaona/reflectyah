@@ -1,0 +1,28 @@
+import { ScrollView, StyleSheet, Text } from 'react-native'
+
+import { fontFamily } from '../theme/typography'
+import { useThemeColors } from '../theme/use-theme-colors'
+
+// Stand-in body for pages whose text isn't written yet. Replace it with the real content.
+export function LegalPlaceholder() {
+  const colors = useThemeColors()
+
+  return (
+    <ScrollView contentContainerStyle={styles.content}>
+      <Text style={[styles.body, { color: colors.textMuted }]}>
+        This page is not written yet.
+      </Text>
+    </ScrollView>
+  )
+}
+
+const styles = StyleSheet.create({
+  content: {
+    padding: 20,
+  },
+  body: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+    lineHeight: 24,
+  },
+})

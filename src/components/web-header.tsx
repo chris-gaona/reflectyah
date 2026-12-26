@@ -61,18 +61,21 @@ export function WebHeader({ needsAccount }: WebHeaderProps) {
       ]}
     >
       <View style={styles.inner}>
-        <View style={styles.brand}>
-          <Image
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel="ReflectYah"
-            source={iconSource}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-          <Text style={[styles.brandName, { color: colors.text }]}>
-            ReflectYah
-          </Text>
+        {/* Both side slots take equal space, so the nav sits on the page's center line. */}
+        <View style={styles.side}>
+          <View style={styles.brand}>
+            <Image
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="ReflectYah"
+              source={iconSource}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+            <Text style={[styles.brandName, { color: colors.text }]}>
+              ReflectYah
+            </Text>
+          </View>
         </View>
 
         <View accessibilityRole="menubar" style={styles.nav}>
@@ -86,26 +89,28 @@ export function WebHeader({ needsAccount }: WebHeaderProps) {
           ))}
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            avatar.url !== null
-              ? 'Account, profile photo'
-              : 'Account and sign in'
-          }
-          onPress={() => router.push('/account')}
-          style={({ pressed }) => [
-            styles.account,
-            { opacity: pressed ? 0.6 : 1 },
-          ]}
-        >
-          <AvatarImage
-            avatar={avatar}
-            onError={avatar.refresh}
-            size={32}
-            color={colors.text}
-          />
-        </Pressable>
+        <View style={[styles.side, styles.sideEnd]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              avatar.url !== null
+                ? 'Account, profile photo'
+                : 'Account and sign in'
+            }
+            onPress={() => router.push('/account')}
+            style={({ pressed }) => [
+              styles.account,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <AvatarImage
+              avatar={avatar}
+              onError={avatar.refresh}
+              size={32}
+              color={colors.text}
+            />
+          </Pressable>
+        </View>
       </View>
     </View>
   )
@@ -174,6 +179,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 64,
     gap: 24,
+  },
+  side: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  sideEnd: {
+    justifyContent: 'flex-end',
   },
   brand: {
     flexDirection: 'row',

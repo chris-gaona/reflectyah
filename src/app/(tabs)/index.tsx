@@ -58,6 +58,7 @@ import {
 import { Toast } from '../../components/toast'
 import { VoiceSearchButton } from '../../components/voice-search-button'
 import {
+  WebAppDownload,
   WebSearchDetails,
   WebSearchFooter,
   WebSearchHeading,
@@ -574,6 +575,7 @@ export default function SearchScreen() {
             ) : null}
             {IS_WEB ? (
               <>
+                <WebAppDownload />
                 {showSignInCard ? <WebSignInCard onPress={openSignIn} /> : null}
                 <WebSearchDetails
                   onAskPress={scrollToSearch}

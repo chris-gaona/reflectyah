@@ -1,4 +1,5 @@
 import { FontAwesome6 } from '@expo/vector-icons'
+import { router } from 'expo-router'
 import { type ComponentProps, useState } from 'react'
 import {
   Image,
@@ -299,8 +300,7 @@ type WebSiteFooterProps = {
   onAccountPress: () => void
 }
 
-// Site footer for web. Only links to screens that exist. Privacy, terms, and support pages
-// aren't written yet, so they aren't listed.
+// Site footer for web. Privacy, terms, and support point at placeholder pages until the real text is written.
 export function WebSiteFooter({
   onSearchPress,
   onTestimoniesPress,
@@ -311,6 +311,9 @@ export function WebSiteFooter({
     { label: 'Search', onPress: onSearchPress },
     { label: 'Testimonies', onPress: onTestimoniesPress },
     { label: 'Account', onPress: onAccountPress },
+    { label: 'Privacy', onPress: () => router.push('/privacy') },
+    { label: 'Terms', onPress: () => router.push('/terms') },
+    { label: 'Support', onPress: () => router.push('/support') },
   ]
 
   const isDark = useColorScheme() === 'dark'
@@ -345,6 +348,7 @@ export function WebSiteFooter({
           </Pressable>
         ))}
       </View>
+      <StoreBadges />
       <Text style={[styles.note, { color: colors.textMuted }]}>
         Each testimony is either saved to your account or kept only on the
         device it was written on. Testimonies kept only on a device are included
@@ -357,7 +361,108 @@ export function WebSiteFooter({
   )
 }
 
+const STORE_BADGES = [
+  { label: 'App Store', icon: 'apple' },
+  { label: 'Google Play', icon: 'google-play' },
+] as const
+
+// Main-content prompt to install the phone app. Its own card with the sun bar, so it stands apart from the sections around it.
+export function WebAppDownload() {
+  const colors = useThemeColors()
+
+  return (
+    <View
+      style={[
+        styles.appDownload,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      <View
+        style={[styles.appDownloadBar, { backgroundColor: colors.accent }]}
+      />
+      <Text
+        accessibilityRole="header"
+        style={[styles.appDownloadLabel, { color: colors.text }]}
+      >
+        Get the ReflectYah app for your phone
+      </Text>
+      <StoreBadges />
+    </View>
+  )
+}
+
+// Placeholder store badges. They aren't links yet. Swap in the official badge artwork and store URLs once the apps are published.
+function StoreBadges() {
+  const colors = useThemeColors()
+
+  return (
+    <View style={styles.storeBadges}>
+      {STORE_BADGES.map(badge => (
+        <View
+          key={badge.label}
+          accessible
+          accessibilityLabel={badge.label}
+          style={[styles.storeBadge, { backgroundColor: colors.text }]}
+        >
+          <FontAwesome6
+            name={badge.icon}
+            brand
+            size={24}
+            color={colors.background}
+          />
+          <Text style={[styles.storeBadgeText, { color: colors.background }]}>
+            {badge.label}
+          </Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
+  appDownload: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 16,
+    marginTop: 40,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 24,
+    borderWidth: 1,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  appDownloadBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+  },
+  appDownloadLabel: {
+    fontFamily: fontFamily.title,
+    fontSize: 20,
+    textAlign: 'center',
+  },
+  storeBadges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  // Solid fill, inverted from the page, so the badges read first. 56 pt tall for an easy tap target.
+  storeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+  },
+  storeBadgeText: {
+    fontFamily: fontFamily.title,
+    fontSize: 16,
+  },
   siteFooter: {
     borderTopWidth: 1,
     paddingTop: 20,
@@ -399,7 +504,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 20,
     gap: 10,
-    marginTop: 24,
+    marginTop: 40,
   },
   signInTitle: {
     fontFamily: fontFamily.title,
@@ -443,7 +548,7 @@ const styles = StyleSheet.create({
   details: {
     width: '100%',
     gap: 16,
-    marginTop: 24,
+    marginTop: 40,
   },
   sectionHeader: {
     gap: 6,

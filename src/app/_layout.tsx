@@ -119,6 +119,19 @@ function RootLayout() {
                 name="avatar-crop"
                 options={{ title: 'Profile photo', headerBackTitle: 'Back' }}
               />
+              {/* Placeholder pages linked from the web footer. */}
+              <Stack.Screen
+                name="privacy"
+                options={{ title: 'Privacy', headerBackTitle: 'Back' }}
+              />
+              <Stack.Screen
+                name="terms"
+                options={{ title: 'Terms', headerBackTitle: 'Back' }}
+              />
+              <Stack.Screen
+                name="support"
+                options={{ title: 'Support', headerBackTitle: 'Back' }}
+              />
               {/* Full screen, with its own close control. Ends the session from any point. */}
               <Stack.Screen
                 name="meditation"
