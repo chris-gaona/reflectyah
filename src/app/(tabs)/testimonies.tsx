@@ -320,7 +320,7 @@ function TestimonyList({ userId }: { userId: string }) {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={[
           styles.listContent,
-          { paddingBottom: 96 + insets.bottom },
+          { paddingBottom: 40 + insets.bottom },
         ]}
         refreshControl={
           <RefreshControl

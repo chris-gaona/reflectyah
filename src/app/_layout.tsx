@@ -42,6 +42,7 @@ function RootLayout() {
     ? {
         headerStyle: { backgroundColor: darkColors.surface },
         headerTintColor: darkColors.text,
+        headerUserInterfaceStyle: 'dark',
         headerTitleStyle: {
           fontFamily: fontFamily.title,
           color: darkColors.text,
@@ -49,6 +50,8 @@ function RootLayout() {
       }
     : {
         headerStyle: { backgroundColor: lightColors.surface },
+        headerTintColor: lightColors.text,
+        headerUserInterfaceStyle: 'light',
         headerTitleStyle: { fontFamily: fontFamily.title },
       }
 
