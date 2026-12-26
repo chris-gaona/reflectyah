@@ -329,8 +329,22 @@ describe('testimony repository', () => {
   })
 
   describe('buildSearchQuery', () => {
-    it('quotes each word as a prefix term', () => {
-      expect(buildSearchQuery('Job loss')).toBe('"Job"* "loss"*')
+    it('makes only the last word a prefix', () => {
+      expect(buildSearchQuery('Job loss')).toBe('"Job" "loss"*')
+    })
+
+    it('drops stop words when other words remain', () => {
+      expect(buildSearchQuery('the goodness of God')).toBe('"goodness" "God"*')
+      expect(buildSearchQuery('God and the')).toBe('"God"*')
+    })
+
+    it('keeps stop words when they are the only words', () => {
+      expect(buildSearchQuery('the')).toBe('"the"*')
+      expect(buildSearchQuery('of the')).toBe('"of" "the"*')
+    })
+
+    it('ignores case when checking stop words', () => {
+      expect(buildSearchQuery('The Goodness')).toBe('"Goodness"*')
     })
 
     it('removes quotes and drops words with no letters or digits', () => {
@@ -1408,6 +1422,29 @@ describe('testimony repository', () => {
       expect(deletedFiles).not.toContain(
         'file:///docs/testimony-media/other.jpg',
       )
+    })
+  })
+
+  describe('search with stop words', () => {
+    it('finds a testimony that has the meaningful words but not the stop words', async () => {
+      await createTestimony(db, {
+        id: 'faithful',
+        userId: USER,
+        input: {
+          title: null,
+          body: 'Goodness and God’s faithfulness every morning.',
+          occurredYear: null,
+          occurredMonth: null,
+        },
+        storage: 'synced',
+        now: T1,
+      })
+
+      const ids = (
+        await listTestimonies(db, USER, { search: 'the goodness of God' })
+      ).map(t => t.id)
+
+      expect(ids).toEqual(['faithful'])
     })
   })
 

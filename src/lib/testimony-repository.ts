@@ -638,16 +638,87 @@ export type ListTestimoniesOptions = {
   search?: string
 }
 
-// Turns free text into an FTS5 query. Each word becomes a quoted prefix term, and every term must match.
-// Quotes are removed, and words with no letters or digits are dropped, so user input can't break the query syntax.
+// Common words that match almost every testimony. Dropped from a search when it has other words, so "the goodness of God" searches for "goodness" and "God".
+const SEARCH_STOP_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'are',
+  'as',
+  'at',
+  'be',
+  'but',
+  'by',
+  'for',
+  'from',
+  'had',
+  'has',
+  'have',
+  'he',
+  'her',
+  'his',
+  'i',
+  'if',
+  'in',
+  'into',
+  'is',
+  'it',
+  'its',
+  'me',
+  'my',
+  'of',
+  'on',
+  'or',
+  'our',
+  'she',
+  'so',
+  'that',
+  'the',
+  'their',
+  'them',
+  'then',
+  'there',
+  'these',
+  'they',
+  'this',
+  'to',
+  'us',
+  'was',
+  'we',
+  'were',
+  'what',
+  'when',
+  'which',
+  'who',
+  'will',
+  'with',
+  'you',
+  'your',
+])
+
+// Turns free text into an FTS5 query. Every word must match. Stop words are dropped when other words remain,
+// and only the last word is a prefix, so the search narrows as the user types. Quotes are removed, and words with
+// no letters or digits are dropped, so user input can't break the query syntax.
 export function buildSearchQuery(search: string): string | null {
-  const terms = search
+  const words = search
     .replace(/"/g, ' ')
     .split(/\s+/)
-    .filter(term => /[\p{L}\p{N}]/u.test(term))
-    .map(term => `"${term}"*`)
+    .filter(word => /[\p{L}\p{N}]/u.test(word))
 
-  return terms.length === 0 ? null : terms.join(' ')
+  if (words.length === 0) {
+    return null
+  }
+
+  const meaningful = words.filter(
+    word => !SEARCH_STOP_WORDS.has(word.toLowerCase()),
+  )
+  const terms = meaningful.length > 0 ? meaningful : words
+
+  return terms
+    .map((term, index) =>
+      index === terms.length - 1 ? `"${term}"*` : `"${term}"`,
+    )
+    .join(' ')
 }
 
 // Live testimonies for one user, in the requested order. Soft-deleted rows are excluded.
