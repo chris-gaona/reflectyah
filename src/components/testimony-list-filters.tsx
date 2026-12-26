@@ -206,8 +206,10 @@ function FilterChip({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected }}
       onPress={onPress}
+      // The visible pill is smaller than a 48 pt target, so the hit area extends past it.
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       style={({ pressed }) => [
-        styles.chip,
+        styles.filterChip,
         {
           backgroundColor: selected ? colors.accent : colors.surface,
           borderColor: selected ? colors.accent : colors.border,
@@ -265,9 +267,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Year and "No date" pills. Smaller than the jump button, with hitSlop keeping the tap area at 44 pt or more.
+  // A large radius keeps the ends fully round when the text grows and the pill gets taller than 36 pt.
+  filterChip: {
+    minHeight: 36,
+    minWidth: 36,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   chipText: {
     fontFamily: fontFamily.body,
-    fontSize: 15,
+    fontSize: 14,
   },
   // The jump chip is an action, not a filter, so it has no selected state. It is icon-only, with a screen reader label.
   jumpChip: {

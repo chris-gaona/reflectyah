@@ -129,3 +129,37 @@ export function buildTestimonyListLayout(
 
   return { rows, stickyHeaderIndices }
 }
+
+// The month each row belongs to, by section index. A header row belongs to the month it starts.
+// Rows before the first header (there are none in practice) count as section 0.
+export function rowSectionIndices(rows: TestimonyListRow[]): number[] {
+  const indices: number[] = []
+  let section = -1
+
+  for (const row of rows) {
+    if (row.kind === 'header') {
+      section += 1
+    }
+
+    indices.push(Math.max(section, 0))
+  }
+
+  return indices
+}
+
+// The section at the top of the screen, given the rows FlashList reports as viewable.
+// Returns null when nothing is viewable.
+export function topSectionIndex(
+  viewableRowIndices: (number | null)[],
+  rowSectionIndex: number[],
+): number | null {
+  let topRow: number | null = null
+
+  for (const index of viewableRowIndices) {
+    if (index !== null && (topRow === null || index < topRow)) {
+      topRow = index
+    }
+  }
+
+  return topRow === null ? null : (rowSectionIndex[topRow] ?? 0)
+}

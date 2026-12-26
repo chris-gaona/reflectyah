@@ -2,6 +2,8 @@ import {
   buildTestimonyListLayout,
   groupTestimoniesIntoSections,
   happenedSectionKey,
+  rowSectionIndices,
+  topSectionIndex,
 } from '../testimony-sections'
 import type { Testimony } from '../testimony-types'
 
@@ -209,5 +211,45 @@ describe('happenedSectionKey', () => {
       happenedSectionKey(2024, null),
       happenedSectionKey(null, null),
     ])
+  })
+})
+
+describe('rowSectionIndices', () => {
+  it('maps each row to the month it belongs to, with a header row counting as its own month', () => {
+    const layout = buildTestimonyListLayout(
+      groupTestimoniesIntoSections(
+        [
+          testimony('a', 2024, 3),
+          testimony('b', 2024, 3),
+          testimony('c', 2023, 1),
+        ],
+        'happened',
+      ),
+    )
+
+    // Rows: header(0), a, b, header(1), c
+    expect(rowSectionIndices(layout.rows)).toEqual([0, 0, 0, 1, 1])
+  })
+
+  it('returns no indices for an empty list', () => {
+    expect(rowSectionIndices([])).toEqual([])
+  })
+})
+
+describe('topSectionIndex', () => {
+  const rowSections = [0, 0, 0, 1, 1]
+
+  it('uses the highest-up viewable row, whatever order FlashList reports them in', () => {
+    expect(topSectionIndex([4, 3, 2], rowSections)).toBe(0)
+    expect(topSectionIndex([4, 3], rowSections)).toBe(1)
+  })
+
+  it('ignores null indices', () => {
+    expect(topSectionIndex([null, 3, null], rowSections)).toBe(1)
+  })
+
+  it('returns null when nothing is viewable', () => {
+    expect(topSectionIndex([], rowSections)).toBeNull()
+    expect(topSectionIndex([null], rowSections)).toBeNull()
   })
 })

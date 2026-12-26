@@ -1,6 +1,6 @@
 # Testimonies plan
 
-Status: most of the app is built. The list screen's search and sort UI is in progress, and sharing hasn't started. See Build order. Last updated 2026-12-26.
+Status: most of the app is built. The list screen's search, filters, jump-to sheet, and scrubber are built and need device checks. Sharing hasn't started. See Build order. Last updated 2026-12-26.
 
 ## Product decisions (confirmed)
 
@@ -145,9 +145,9 @@ Targeted group sharing stays in the later group chat phase.
 A list of the user's own testimonies as cards, sorted by happened date, newest first (see Product decisions). This is not a social feed: no likes, comments, or followers yet.
 
 ```
-Testimonies                              [+]
-[Search 🔍]                 [Happened ▾]
-[All] [2026] [2025] [2024] [No date]
+Testimonies                         [+]  (avatar)
+[Search 🔍]
+[2026] [2025] [2024] [No date] [Jump to date]
 ┌─────────────────────────────────────────┐
 │ 2026                                    │  ← sticky header
 │ December                                │  ← sticky header
@@ -162,10 +162,12 @@ Testimonies                              [+]
 ```
 
 - **Sections:** cards are grouped under sticky month and year headers, based on the active sort date. Undated testimonies sit under a "No date" header at the end.
-- **Sort toggle** ("Happened" / "Written"): switches between happened date and created date. Undated testimonies always appear under "No date" when sorting by happened date.
-- **Filter chips:** "All", one chip per year that has testimonies, and "No date". Chips are generated from the data, so empty years don't appear.
+- **No sort toggle:** the list is always sorted by happened date, newest first. The "Written" sort was removed from the UI at the developer's request. The repository still supports the `created` sort and its tests remain. Undated testimonies sit under "No date" at the end.
+- **Add button:** a plus button in the header, left of the account avatar. Shown only to signed-in users on the device list, not on web or for signed-out or anonymous users. There is no floating button.
+- **Filter chips:** one chip per year that has testimonies, a "No date" chip, and a "Jump to date" chip. Chips are generated from the data, so empty years don't appear. Tapping a selected chip clears it.
+- **Jump to date is disabled while a search or year filter is on**, because the jump list can only scroll to months that are showing. The hint explains this.
 - **Search:** a search field above the list. It matches title and story on the device, so it works offline. Results show the same cards and match the active filter. Empty results have their own message.
-- **Scrubber:** a thin draggable bar on the right edge. While dragging, a bubble shows the current month and year. Tapping a header scrolls to it.
+- **Scrubber:** a thin draggable bar on the right edge, centred on the list, stopping 24 pt short of the top and bottom so the ends are easy to grab. Its touch area covers the full list height. While dragging, a bubble shows the current month and year. The thumb follows the top visible month, and moves to a month as soon as it's scrubbed or jumped to. Tapping a header scrolls to it.
 - **Jump to:** a sheet that lists years, each expanding into months with counts (for example "2024 (12) › March (3)"). Use it instead of the scrubber when the scrubber is hard to use.
 - **Card layout:** card shows the title if present, otherwise the first two lines of the story.
 - Storage icon: "Only on this device" or "Saved to my account". Sync state is shown only when it isn't obvious: "Waiting to sync" or "Sync failed".
@@ -352,14 +354,14 @@ Status as of 2026-12-26. "Built" means the code is in the repo. Those steps were
 3. **Local store and repository.** Built. Search and sort queries (`listTestimonies` with `sort`, `year`, and `search`, plus `countTestimoniesByDate`) are done in step 3 of the search work.
 4. **Screens.**
    - **Create/edit and detail:** built, and confirmed working.
-   - **List:** repository work is done. The UI is in progress: sort toggle, filter chips, search field, sticky sections, jump-to sheet, and scrubber. Build the jump-to sheet first, since it's the accessible baseline the scrubber relies on.
+   - **List:** built. Search, year and "Jump to date" chips, sticky month and year sections, the jump-to sheet, the scrubber, and the header add button are in the repo. The sort toggle was dropped; the list is always sorted by happened date. Device checks are open (see step 11).
 5. **Auth gating:** built (`testimony-signed-out.tsx`).
 6. **Sync engine:** built (`testimony-sync.ts`, `testimony-sync-remote.ts`, `use-testimony-sync.ts`, with sync tests). Status badges and the global sync setting are in place.
 7. **Images:** built (picker, focus picker, viewer, blurhash, and media migrations).
 8. **Tombstone purge scheduling** (pg_cron): the purge function exists. Scheduling is on hold until the developer decides after a few releases.
 9. **Account deletion:** built for testimonies and media (`supabase/functions/delete-account`).
 10. **Sharing link:** not started. There's no share migration, Edge Function, or web route yet.
-11. **Device checks** on iOS, Android, and web: open.
+11. **Device checks** on iOS, Android, and web: open. For the list screen, check on iOS and Android: the scrubber track and thumb sit on the right edge, dragging scrolls the list and the thumb stays under the finger after release, the bubble fits its text (for example "September 2024"), the jump sheet opens above the tab bar with its top 16 pt below the status bar, sticky headers hold while scrolling fast, and the header add button and avatar are both reachable. Also check VoiceOver and TalkBack on the scrubber and filter row, and large text sizes.
 
 ## Testing
 
