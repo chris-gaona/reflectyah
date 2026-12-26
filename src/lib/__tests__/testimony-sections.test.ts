@@ -1,6 +1,7 @@
 import {
   buildTestimonyListLayout,
   groupTestimoniesIntoSections,
+  happenedSectionKey,
 } from '../testimony-sections'
 import type { Testimony } from '../testimony-types'
 
@@ -189,5 +190,24 @@ describe('buildTestimonyListLayout', () => {
       rows: [],
       stickyHeaderIndices: [],
     })
+  })
+})
+
+describe('happenedSectionKey', () => {
+  it('matches the keys the happened grouping uses', () => {
+    const sections = groupTestimoniesIntoSections(
+      [
+        testimony('a', 2024, 3),
+        testimony('b', 2024, null),
+        testimony('c', null, null),
+      ],
+      'happened',
+    )
+
+    expect(sections.map(section => section.key)).toEqual([
+      happenedSectionKey(2024, 3),
+      happenedSectionKey(2024, null),
+      happenedSectionKey(null, null),
+    ])
   })
 })

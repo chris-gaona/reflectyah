@@ -27,6 +27,7 @@ type TestimonyListFiltersProps = {
   onSearchChange: (search: string) => void
   // Live counts per month, from countTestimoniesByDate. Used for the year chips.
   dateCounts: TestimonyDateCount[]
+  onJumpPress: () => void
 }
 
 // Sort toggle, search field, and year chips above the testimony list.
@@ -39,8 +40,13 @@ export function TestimonyListFilters({
   search,
   onSearchChange,
   dateCounts,
+  onJumpPress,
 }: TestimonyListFiltersProps) {
   const colors = useThemeColors()
+  // The jump sheet lists every month, but the list can only scroll to months that are showing.
+  // So it's available only for the happened sort with no search or year filter.
+  const jumpBlocked =
+    sort !== 'happened' || year !== undefined || search.trim() !== ''
 
   // One chip per year that has testimonies, newest first, then "No date" if any are undated.
   const { yearTotals, undatedCount } = useMemo(() => {
@@ -105,17 +111,51 @@ export function TestimonyListFilters({
         ) : null}
       </View>
 
-      <View style={styles.sortRow}>
-        <SortOption
-          label="Happened"
-          selected={sort === 'happened'}
-          onPress={() => onSortChange('happened')}
-        />
-        <SortOption
-          label="Written"
-          selected={sort === 'created'}
-          onPress={() => onSortChange('created')}
-        />
+      <View style={styles.sortLine}>
+        <View style={styles.sortRow}>
+          <SortOption
+            label="Happened"
+            selected={sort === 'happened'}
+            onPress={() => onSortChange('happened')}
+          />
+          <SortOption
+            label="Written"
+            selected={sort === 'created'}
+            onPress={() => onSortChange('created')}
+          />
+        </View>
+        {dateCounts.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jump to date"
+            accessibilityHint={
+              jumpBlocked
+                ? 'Clear the search and year filter, and sort by happened date, to jump to a date'
+                : 'Opens a list of months'
+            }
+            accessibilityState={{ disabled: jumpBlocked }}
+            disabled={jumpBlocked}
+            onPress={onJumpPress}
+            style={({ pressed }) => [
+              styles.jumpButton,
+              {
+                borderColor: colors.border,
+                opacity: jumpBlocked ? 0.4 : pressed ? 0.6 : 1,
+              },
+            ]}
+          >
+            <FontAwesome6
+              name="calendar-days"
+              size={16}
+              color={colors.text}
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+            />
+            <Text style={[styles.jumpText, { color: colors.text }]}>
+              Jump to date
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <ScrollView
@@ -256,12 +296,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  sortLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
   sortRow: {
     flexDirection: 'row',
     alignSelf: 'flex-start',
     borderRadius: 26,
     padding: 2,
     gap: 2,
+  },
+  jumpButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 24,
+  },
+  jumpText: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
   },
   sortOption: {
     minHeight: 48,

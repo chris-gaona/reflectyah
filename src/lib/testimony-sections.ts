@@ -13,6 +13,18 @@ function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
 
+// The key of the happened-date section for a year and month. The jump sheet uses it too, so the two can't drift apart.
+export function happenedSectionKey(
+  year: number | null,
+  month: number | null,
+): string {
+  if (year === null) {
+    return 'undated'
+  }
+
+  return month === null ? `${year}` : `${year}-${pad2(month)}`
+}
+
 // Groups a list into month and year sections, keeping the order the list already has.
 // The input must already be in the order the screen shows, as listTestimonies returns it.
 //
@@ -63,10 +75,10 @@ export function groupTestimoniesIntoSections(
     if (year === null) {
       undated.testimonies.push(testimony)
     } else if (month === null) {
-      add(`${year}`, `${year}`, testimony)
+      add(happenedSectionKey(year, null), `${year}`, testimony)
     } else {
       add(
-        `${year}-${pad2(month)}`,
+        happenedSectionKey(year, month),
         `${MONTH_NAMES[month - 1]} ${year}`,
         testimony,
       )
@@ -81,7 +93,7 @@ export function groupTestimoniesIntoSections(
 }
 
 export type TestimonyListRow =
-  | { kind: 'header'; key: string; title: string }
+  | { kind: 'header'; key: string; sectionKey: string; title: string }
   | { kind: 'testimony'; key: string; testimony: Testimony }
 
 export type TestimonyListLayout = {
@@ -102,6 +114,7 @@ export function buildTestimonyListLayout(
     rows.push({
       kind: 'header',
       key: `header-${section.key}`,
+      sectionKey: section.key,
       title: section.title,
     })
 

@@ -1,6 +1,6 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
-import { FlashList } from '@shopify/flash-list'
+import { FlashList, type FlashListRef } from '@shopify/flash-list'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -23,8 +23,10 @@ import {
   type TestimonyYearFilter,
 } from '../../components/testimony-list-filters'
 import { TestimonyCard } from '../../components/testimony-card'
+import { TestimonyJumpSheet } from '../../components/testimony-jump-sheet'
 import { useAuth } from '../../hooks/use-auth'
 import { useAvatar } from '../../hooks/use-avatar'
+import { useReduceMotion } from '../../hooks/use-reduce-motion'
 import { useTestimonyDb } from '../../hooks/use-testimony-db'
 import {
   subscribeToTestimonySync,
@@ -34,6 +36,7 @@ import { listRemoteTestimonies } from '../../lib/testimony-remote-read'
 import {
   buildTestimonyListLayout,
   groupTestimoniesIntoSections,
+  type TestimonyListRow,
 } from '../../lib/testimony-sections'
 import {
   countTestimoniesByDate,
@@ -237,6 +240,9 @@ function TestimonyList({ userId }: { userId: string }) {
   const [dateCounts, setDateCounts] = useState<TestimonyDateCount[]>([])
   // Search runs on every keystroke, so a slow earlier query must not overwrite a newer result.
   const latestLoad = useRef(0)
+  const listRef = useRef<FlashListRef<TestimonyListRow>>(null)
+  const reduceMotion = useReduceMotion()
+  const [jumpOpen, setJumpOpen] = useState(false)
 
   const load = useCallback(() => {
     if (db === null) {
@@ -304,6 +310,24 @@ function TestimonyList({ userId }: { userId: string }) {
   // FlashList's props type leaves out stickyHeaderIndices, but its sticky headers read it at runtime.
   const stickyProps = { stickyHeaderIndices: listLayout.stickyHeaderIndices }
 
+  // Scrolls so the month's header sits at the top. Does nothing if that month isn't in the list.
+  const jumpTo = useCallback(
+    (sectionKey: string) => {
+      const index = listLayout.rows.findIndex(
+        row => row.kind === 'header' && row.sectionKey === sectionKey,
+      )
+
+      if (index >= 0) {
+        void listRef.current?.scrollToIndex({
+          index,
+          animated: !reduceMotion,
+          viewPosition: 0,
+        })
+      }
+    },
+    [listLayout, reduceMotion],
+  )
+
   const failed = dbError || loadError
   const filtersActive = search.trim() !== '' || year !== undefined
   // The filters show once the user has any testimonies, or while a filter is on, so they can always clear it.
@@ -370,6 +394,7 @@ function TestimonyList({ userId }: { userId: string }) {
     content = (
       <FlashList
         {...stickyProps}
+        ref={listRef}
         data={listLayout.rows}
         keyExtractor={row => row.key}
         getItemType={row => row.kind}
@@ -429,9 +454,16 @@ function TestimonyList({ userId }: { userId: string }) {
           search={search}
           onSearchChange={setSearch}
           dateCounts={dateCounts}
+          onJumpPress={() => setJumpOpen(true)}
         />
       ) : null}
       {content}
+      <TestimonyJumpSheet
+        visible={jumpOpen}
+        onClose={() => setJumpOpen(false)}
+        dateCounts={dateCounts}
+        onJump={jumpTo}
+      />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="New testimony"
