@@ -23,6 +23,7 @@ import {
 } from '../../components/testimony-list-filters'
 import { TestimonyCard } from '../../components/testimony-card'
 import { TestimonyJumpSheet } from '../../components/testimony-jump-sheet'
+import { TestimonyScrubber } from '../../components/testimony-scrubber'
 import { useAuth } from '../../hooks/use-auth'
 import { useAvatar } from '../../hooks/use-avatar'
 import { useReduceMotion } from '../../hooks/use-reduce-motion'
@@ -305,12 +306,59 @@ function TestimonyList({ userId }: { userId: string }) {
     [testimonies],
   )
 
+  // The month headers the list is showing, for the scrubber. Built from the same layout, so they always match.
+  const scrubberSections = useMemo(
+    () =>
+      listLayout.rows.flatMap(row =>
+        row.kind === 'header'
+          ? [{ sectionKey: row.sectionKey, title: row.title }]
+          : [],
+      ),
+    [listLayout],
+  )
+
+  // The month the top of the list is in, so the scrubber thumb follows normal scrolling.
+  const [topSection, setTopSection] = useState(0)
+
+  // Which month each row belongs to. A header row belongs to the month it starts.
+  const rowSectionIndex = useMemo(() => {
+    const indices: number[] = []
+    let section = -1
+
+    for (const row of listLayout.rows) {
+      if (row.kind === 'header') {
+        section += 1
+      }
+
+      indices.push(Math.max(section, 0))
+    }
+
+    return indices
+  }, [listLayout])
+
+  const onViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
+      let topRow: number | null = null
+
+      for (const token of viewableItems) {
+        if (token.index !== null && (topRow === null || token.index < topRow)) {
+          topRow = token.index
+        }
+      }
+
+      if (topRow !== null) {
+        setTopSection(rowSectionIndex[topRow] ?? 0)
+      }
+    },
+    [rowSectionIndex],
+  )
+
   // FlashList's props type leaves out stickyHeaderIndices, but its sticky headers read it at runtime.
   const stickyProps = { stickyHeaderIndices: listLayout.stickyHeaderIndices }
 
   // Scrolls so the month's header sits at the top. Does nothing if that month isn't in the list.
   const jumpTo = useCallback(
-    (sectionKey: string) => {
+    (sectionKey: string, animated = true) => {
       const index = listLayout.rows.findIndex(
         row => row.kind === 'header' && row.sectionKey === sectionKey,
       )
@@ -318,7 +366,7 @@ function TestimonyList({ userId }: { userId: string }) {
       if (index >= 0) {
         void listRef.current?.scrollToIndex({
           index,
-          animated: !reduceMotion,
+          animated: animated && !reduceMotion,
           viewPosition: 0,
         })
       }
@@ -393,6 +441,8 @@ function TestimonyList({ userId }: { userId: string }) {
       <FlashList
         {...stickyProps}
         ref={listRef}
+        showsVerticalScrollIndicator={false}
+        onViewableItemsChanged={onViewableItemsChanged}
         data={listLayout.rows}
         keyExtractor={row => row.key}
         getItemType={row => row.kind}
@@ -453,7 +503,19 @@ function TestimonyList({ userId }: { userId: string }) {
           onJumpPress={() => setJumpOpen(true)}
         />
       ) : null}
-      {content}
+      <View style={styles.listArea}>
+        {content}
+        {testimonies !== null && testimonies.length > 0 && !failed ? (
+          // Sits over the list's right edge. It stops above the add button, so the button isn't blocked.
+          <View style={styles.scrubberSlot} pointerEvents="box-none">
+            <TestimonyScrubber
+              sections={scrubberSections}
+              position={topSection}
+              onScrub={jumpTo}
+            />
+          </View>
+        ) : null}
+      </View>
       <TestimonyJumpSheet
         visible={jumpOpen}
         onClose={() => setJumpOpen(false)}
@@ -547,8 +609,22 @@ const styles = StyleSheet.create({
     paddingBottom: 96,
   },
   // Opaque background (set inline) so cards scroll under the pinned header without showing through.
+  // The list area holds the list and the scrubber, which sits over its right edge.
+  listArea: {
+    flex: 1,
+  },
+  // Covers the list's full height, above the add button's space at the bottom.
+  scrubberSlot: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 88,
+  },
   sectionHeader: {
-    paddingHorizontal: 20,
+    // Leaves room on the right for the scrubber.
+    paddingLeft: 20,
+    paddingRight: 44,
     paddingTop: 12,
     paddingBottom: 8,
   },
@@ -557,7 +633,8 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   cardRow: {
-    paddingHorizontal: 20,
+    paddingLeft: 20,
+    paddingRight: 44,
     paddingBottom: 12,
   },
 })
