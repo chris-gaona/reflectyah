@@ -2,7 +2,7 @@ import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { FlashList } from '@shopify/flash-list'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Platform,
@@ -26,7 +26,11 @@ import {
   syncTestimoniesNow,
 } from '../../hooks/use-testimony-sync'
 import { listRemoteTestimonies } from '../../lib/testimony-remote-read'
-import { listTestimonies } from '../../lib/testimony-repository'
+import {
+  countTestimoniesByDate,
+  listTestimonies,
+  type TestimonyDateCount,
+} from '../../lib/testimony-repository'
 import type { Testimony } from '../../lib/testimony-types'
 import { fontFamily } from '../../theme/typography'
 import { useThemeColors } from '../../theme/use-theme-colors'
@@ -209,29 +213,55 @@ function WebTestimonyList({ userId }: { userId: string }) {
   )
 }
 
+type ListSort = 'happened' | 'created'
+
 // The list for a signed-in user. Reloads every time the tab comes back into focus, so edits show up.
+// Sort, year, and search are held here. A change to any of them reloads the list.
 function TestimonyList({ userId }: { userId: string }) {
   const colors = useThemeColors()
   const { db, error: dbError, retry } = useTestimonyDb()
   const insets = useSafeAreaInsets()
   const [testimonies, setTestimonies] = useState<Testimony[] | null>(null)
   const [loadError, setLoadError] = useState(false)
+  const [sort, setSort] = useState<ListSort>('happened')
+  // A happened year, 'undated', or undefined for all testimonies.
+  const [year, setYear] = useState<number | 'undated' | undefined>(undefined)
+  const [search, setSearch] = useState('')
+  // Counts ignore the filters above, so the year chips always show the full picture.
+  const [dateCounts, setDateCounts] = useState<TestimonyDateCount[]>([])
+  // Search runs on every keystroke, so a slow earlier query must not overwrite a newer result.
+  const latestLoad = useRef(0)
 
   const load = useCallback(() => {
     if (db === null) {
       return
     }
 
-    listTestimonies(db, userId)
-      .then(rows => {
+    latestLoad.current += 1
+    const thisLoad = latestLoad.current
+
+    Promise.all([
+      listTestimonies(db, userId, { sort, year, search }),
+      countTestimoniesByDate(db, userId),
+    ])
+      .then(([rows, counts]) => {
+        if (thisLoad !== latestLoad.current) {
+          return
+        }
+
         setTestimonies(rows)
+        setDateCounts(counts)
         setLoadError(false)
       })
       .catch((error: unknown) => {
+        if (thisLoad !== latestLoad.current) {
+          return
+        }
+
         Sentry.captureException(error, { tags: { feature: 'testimony-list' } })
         setLoadError(true)
       })
-  }, [db, userId])
+  }, [db, userId, sort, year, search])
 
   useFocusEffect(
     useCallback(() => {
