@@ -19,11 +19,11 @@ const BAR_MAX_WIDTH = 1040
 // The form column on the auth screens (see authContentWidth in auth-form.tsx).
 const FORM_MAX_WIDTH = 440
 
-type WebAuthBarProps = {
+type WebPageBarProps = {
   title?: string
 }
 
-export function WebAuthBar({ title }: WebAuthBarProps) {
+export function WebPageBar({ title }: WebPageBarProps) {
   const colors = useThemeColors()
   const isDark = useColorScheme() === 'dark'
 

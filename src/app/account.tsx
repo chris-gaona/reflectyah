@@ -13,6 +13,7 @@ import {
 } from 'react-native'
 
 import { useAppToast } from '../components/app-toast-provider'
+import { authContentWidth } from '../components/auth-form'
 import { AvatarImage } from '../components/avatar-image'
 import { AvatarOptionsSheet } from '../components/avatar-options-sheet'
 import {
@@ -634,6 +635,9 @@ const styles = StyleSheet.create({
   content: {
     padding: 24,
     gap: 28,
+    ...authContentWidth,
+    // Wider than the auth forms, to match the search page column on web.
+    maxWidth: 720,
   },
   profileHeader: {
     alignItems: 'center',

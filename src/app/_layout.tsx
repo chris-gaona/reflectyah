@@ -13,7 +13,7 @@ import { AccountSheet } from '../components/account-sheet'
 import { AppToastProvider } from '../components/app-toast-provider'
 import { DoneButton } from '../components/done-button'
 import { TestimonyCancelButton } from '../components/testimony-form'
-import { WebAuthBar } from '../components/web-auth-bar'
+import { WebPageBar } from '../components/web-page-bar'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import { useTestimonySync } from '../hooks/use-testimony-sync'
 import '../lib/sentry'
@@ -56,12 +56,12 @@ function RootLayout() {
         headerTitleStyle: { fontFamily: fontFamily.title },
       }
 
-  // Web swaps the stack header on the auth screens for the slim WebAuthBar. Native is unchanged.
-  const webAuthHeader =
+  // Web swaps the stack header on the auth and account screens for the slim WebPageBar. Native is unchanged.
+  const webPageHeader =
     Platform.OS === 'web'
       ? {
           header: ({ options }: { options: { title?: string } }) => (
-            <WebAuthBar title={options.title} />
+            <WebPageBar title={options.title} />
           ),
         }
       : {}
@@ -83,7 +83,7 @@ function RootLayout() {
                   presentation: 'modal',
                   title: 'Sign in',
                   headerLeft: () => <DoneButton />,
-                  ...webAuthHeader,
+                  ...webPageHeader,
                 }}
               />
               <Stack.Screen
@@ -92,7 +92,7 @@ function RootLayout() {
                   presentation: 'modal',
                   title: 'Sign in with a code',
                   headerLeft: () => <DoneButton />,
-                  ...webAuthHeader,
+                  ...webPageHeader,
                 }}
               />
               <Stack.Screen
@@ -101,7 +101,7 @@ function RootLayout() {
                   presentation: 'modal',
                   title: 'Create account',
                   headerLeft: () => <DoneButton />,
-                  ...webAuthHeader,
+                  ...webPageHeader,
                 }}
               />
               <Stack.Screen
@@ -110,20 +110,24 @@ function RootLayout() {
                   presentation: 'modal',
                   title: 'Reset password',
                   headerLeft: () => <DoneButton />,
-                  ...webAuthHeader,
+                  ...webPageHeader,
                 }}
               />
               {/* Pushed from the tabs, so iOS would otherwise label the back button "(tabs)". */}
               <Stack.Screen
                 name="account"
-                options={{ title: 'Account', headerBackTitle: 'Back' }}
+                options={{
+                  title: 'Account',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
               />
               <Stack.Screen
                 name="change-email"
                 options={{
                   title: 'Change email',
                   headerBackTitle: 'Back',
-                  ...webAuthHeader,
+                  ...webPageHeader,
                 }}
               />
               <Stack.Screen
@@ -131,7 +135,7 @@ function RootLayout() {
                 options={{
                   title: 'Change password',
                   headerBackTitle: 'Back',
-                  ...webAuthHeader,
+                  ...webPageHeader,
                 }}
               />
               <Stack.Screen
@@ -139,7 +143,7 @@ function RootLayout() {
                 options={{
                   title: 'Full name',
                   headerBackTitle: 'Back',
-                  ...webAuthHeader,
+                  ...webPageHeader,
                 }}
               />
               <Stack.Screen
