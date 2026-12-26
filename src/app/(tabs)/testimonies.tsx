@@ -36,6 +36,8 @@ import { listRemoteTestimonies } from '../../lib/testimony-remote-read'
 import {
   buildTestimonyListLayout,
   groupTestimoniesIntoSections,
+  rowSectionIndices,
+  topSectionIndex,
   type TestimonyListRow,
 } from '../../lib/testimony-sections'
 import {
@@ -346,34 +348,21 @@ function TestimonyList({ userId }: { userId: string }) {
   // The month the top of the list is in, so the scrubber thumb follows normal scrolling.
   const [topSection, setTopSection] = useState(0)
 
-  // Which month each row belongs to. A header row belongs to the month it starts.
-  const rowSectionIndex = useMemo(() => {
-    const indices: number[] = []
-    let section = -1
-
-    for (const row of listLayout.rows) {
-      if (row.kind === 'header') {
-        section += 1
-      }
-
-      indices.push(Math.max(section, 0))
-    }
-
-    return indices
-  }, [listLayout])
+  // Which month each row belongs to, so the top visible row can be turned into a month.
+  const rowSectionIndex = useMemo(
+    () => rowSectionIndices(listLayout.rows),
+    [listLayout],
+  )
 
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
-      let topRow: number | null = null
+      const section = topSectionIndex(
+        viewableItems.map(token => token.index),
+        rowSectionIndex,
+      )
 
-      for (const token of viewableItems) {
-        if (token.index !== null && (topRow === null || token.index < topRow)) {
-          topRow = token.index
-        }
-      }
-
-      if (topRow !== null) {
-        setTopSection(rowSectionIndex[topRow] ?? 0)
+      if (section !== null) {
+        setTopSection(section)
       }
     },
     [rowSectionIndex],

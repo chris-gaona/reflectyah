@@ -1,7 +1,6 @@
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
-  BottomSheetModalProvider,
   BottomSheetView,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet'
@@ -89,60 +88,59 @@ export function SignOutSheet({
       : `${count} testimonies on this device haven’t been saved to your account yet.`
 
   return (
-    <BottomSheetModalProvider>
-      <BottomSheetModal
-        ref={sheetRef}
-        enableDynamicSizing
-        enablePanDownToClose
-        onDismiss={handleDismiss}
-        backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: colors.background }}
-        // Reduce motion: the sheet appears and leaves without animating.
-        animationConfigs={reduceMotion ? { duration: 0 } : undefined}
+    // No provider here: the root layout's BottomSheetModalProvider hosts it, above the tab bar.
+    <BottomSheetModal
+      ref={sheetRef}
+      enableDynamicSizing
+      enablePanDownToClose
+      onDismiss={handleDismiss}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={{ backgroundColor: colors.background }}
+      // Reduce motion: the sheet appears and leaves without animating.
+      animationConfigs={reduceMotion ? { duration: 0 } : undefined}
+    >
+      <BottomSheetView
+        style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}
       >
-        <BottomSheetView
-          style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: colors.text }]}
         >
-          <Text
-            accessibilityRole="header"
-            style={[styles.title, { color: colors.text }]}
-          >
-            Unsynced testimonies
-          </Text>
-          <Text style={[styles.body, { color: colors.textMuted }]}>
-            {countText} Choose what to do before you sign out.
-          </Text>
-          <SettingsGroup>
-            <SettingsRow
-              title="Sync now"
-              icon="cloud-arrow-up"
-              onPress={() => choose('sync')}
-              accessibilityHint="Saves these testimonies to your account, then signs you out"
-            />
-            <SettingsRow
-              title="Keep on this device"
-              icon="mobile-screen-button"
-              onPress={() => choose('keep')}
-              accessibilityHint="Signs you out. These testimonies stay on this device and sync the next time you sign in to this account"
-            />
-            <SettingsRow
-              title="Delete"
-              icon="trash-can"
-              destructive
-              onPress={() => choose('delete')}
-              accessibilityHint="Deletes these testimonies. Any copies already in your account are removed the next time you sign in"
-            />
-          </SettingsGroup>
-          <SettingsGroup>
-            <SettingsRow
-              title="Cancel"
-              icon="xmark"
-              onPress={() => sheetRef.current?.dismiss()}
-            />
-          </SettingsGroup>
-        </BottomSheetView>
-      </BottomSheetModal>
-    </BottomSheetModalProvider>
+          Unsynced testimonies
+        </Text>
+        <Text style={[styles.body, { color: colors.textMuted }]}>
+          {countText} Choose what to do before you sign out.
+        </Text>
+        <SettingsGroup>
+          <SettingsRow
+            title="Sync now"
+            icon="cloud-arrow-up"
+            onPress={() => choose('sync')}
+            accessibilityHint="Saves these testimonies to your account, then signs you out"
+          />
+          <SettingsRow
+            title="Keep on this device"
+            icon="mobile-screen-button"
+            onPress={() => choose('keep')}
+            accessibilityHint="Signs you out. These testimonies stay on this device and sync the next time you sign in to this account"
+          />
+          <SettingsRow
+            title="Delete"
+            icon="trash-can"
+            destructive
+            onPress={() => choose('delete')}
+            accessibilityHint="Deletes these testimonies. Any copies already in your account are removed the next time you sign in"
+          />
+        </SettingsGroup>
+        <SettingsGroup>
+          <SettingsRow
+            title="Cancel"
+            icon="xmark"
+            onPress={() => sheetRef.current?.dismiss()}
+          />
+        </SettingsGroup>
+      </BottomSheetView>
+    </BottomSheetModal>
   )
 }
 

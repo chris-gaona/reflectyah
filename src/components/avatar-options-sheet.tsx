@@ -1,7 +1,6 @@
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
-  BottomSheetModalProvider,
   BottomSheetView,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet'
@@ -86,59 +85,58 @@ export function AvatarOptionsSheet({
   )
 
   return (
-    <BottomSheetModalProvider>
-      <BottomSheetModal
-        ref={sheetRef}
-        enableDynamicSizing
-        enablePanDownToClose
-        onDismiss={handleDismiss}
-        backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: colors.background }}
-        // Reduce motion: the sheet appears and leaves without animating.
-        animationConfigs={reduceMotion ? { duration: 0 } : undefined}
+    // No provider here: the root layout's BottomSheetModalProvider hosts it, above the tab bar.
+    <BottomSheetModal
+      ref={sheetRef}
+      enableDynamicSizing
+      enablePanDownToClose
+      onDismiss={handleDismiss}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={{ backgroundColor: colors.background }}
+      // Reduce motion: the sheet appears and leaves without animating.
+      animationConfigs={reduceMotion ? { duration: 0 } : undefined}
+    >
+      <BottomSheetView
+        style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}
       >
-        <BottomSheetView
-          style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: colors.text }]}
         >
-          <Text
-            accessibilityRole="header"
-            style={[styles.title, { color: colors.text }]}
-          >
-            Profile photo
-          </Text>
-          <SettingsGroup>
+          Profile photo
+        </Text>
+        <SettingsGroup>
+          <SettingsRow
+            title="Take photo"
+            icon="camera"
+            onPress={() => chooseAction(onTakePhoto)}
+            accessibilityHint="Opens the camera to take a new profile photo, then lets you crop it"
+          />
+          <SettingsRow
+            title="Choose from library"
+            icon="images"
+            onPress={() => chooseAction(onChoosePhoto)}
+            accessibilityHint="Opens your photos to pick a profile photo, then lets you crop it"
+          />
+          {hasPhoto ? (
             <SettingsRow
-              title="Take photo"
-              icon="camera"
-              onPress={() => chooseAction(onTakePhoto)}
-              accessibilityHint="Opens the camera to take a new profile photo, then lets you crop it"
+              title="Remove photo"
+              icon="trash-can"
+              destructive
+              onPress={() => chooseAction(onRemovePhoto)}
+              accessibilityHint="Removes your profile photo"
             />
-            <SettingsRow
-              title="Choose from library"
-              icon="images"
-              onPress={() => chooseAction(onChoosePhoto)}
-              accessibilityHint="Opens your photos to pick a profile photo, then lets you crop it"
-            />
-            {hasPhoto ? (
-              <SettingsRow
-                title="Remove photo"
-                icon="trash-can"
-                destructive
-                onPress={() => chooseAction(onRemovePhoto)}
-                accessibilityHint="Removes your profile photo"
-              />
-            ) : null}
-          </SettingsGroup>
-          <SettingsGroup>
-            <SettingsRow
-              title="Cancel"
-              icon="xmark"
-              onPress={() => sheetRef.current?.dismiss()}
-            />
-          </SettingsGroup>
-        </BottomSheetView>
-      </BottomSheetModal>
-    </BottomSheetModalProvider>
+          ) : null}
+        </SettingsGroup>
+        <SettingsGroup>
+          <SettingsRow
+            title="Cancel"
+            icon="xmark"
+            onPress={() => sheetRef.current?.dismiss()}
+          />
+        </SettingsGroup>
+      </BottomSheetView>
+    </BottomSheetModal>
   )
 }
 
