@@ -6,7 +6,7 @@ import {
 } from '@gorhom/bottom-sheet'
 import { router } from 'expo-router'
 import { createRef, useCallback, useRef } from 'react'
-import { StyleSheet, Text } from 'react-native'
+import { Platform, StyleSheet, Text } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { fontFamily } from '../theme/typography'
@@ -71,7 +71,11 @@ export function AccountSheet() {
       handleIndicatorStyle={{ backgroundColor: colors.border }}
     >
       <BottomSheetView
-        style={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        style={[
+          styles.content,
+          Platform.OS === 'web' ? styles.webContent : null,
+          { paddingBottom: insets.bottom + 24 },
+        ]}
       >
         <Text
           accessibilityRole="header"
@@ -99,6 +103,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 8,
     gap: 16,
+  },
+  // Web windows are much wider than a phone. Keep the content to a comfortable reading and button width.
+  webContent: {
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
   },
   title: {
     fontFamily: fontFamily.title,

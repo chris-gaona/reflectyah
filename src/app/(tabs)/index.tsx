@@ -30,6 +30,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AvatarImage } from '../../components/avatar-image'
+import { openAccountSheet } from '../../components/account-sheet'
 import { DecorativeCircles } from '../../components/decorative-circles'
 import { PinnedVerseSheet } from '../../components/pinned-verse-sheet'
 import { useAuth } from '../../hooks/use-auth'
@@ -311,8 +312,12 @@ export default function SearchScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion })
   }
 
-  // Web only: the testimonies screen handles signed-out users itself.
+  // Web only: matches the header's Testimonies link. Visitors without an account get the sign-in sheet.
   function openTestimonies() {
+    if (isAuthReady && (user === null || isAnonymous)) {
+      openAccountSheet()
+      return
+    }
     router.push('/testimonies')
   }
 

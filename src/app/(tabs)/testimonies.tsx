@@ -59,6 +59,14 @@ export default function TestimoniesScreen() {
   // Only signed-in accounts have a photo. Anonymous and signed-out users get the default icon.
   const avatar = useAvatar(isReady && !isAnonymous ? (user?.id ?? null) : null)
 
+  // Testimonies need a real account. Signed-out and anonymous visitors, including anyone who opens this URL directly, go to the search page.
+  // Replace rather than push, so Back doesn't return to this screen.
+  useEffect(() => {
+    if (isReady && (user === null || isAnonymous)) {
+      router.replace('/')
+    }
+  }, [isReady, user, isAnonymous])
+
   let body
   if (!isReady) {
     body = (
