@@ -1,6 +1,6 @@
 # Testimonies plan
 
-Status: planning only. No code written. Last updated 2026-12-21.
+Status: planning only. No code written. Last updated 2026-12-26.
 
 ## Product decisions (confirmed)
 
@@ -15,6 +15,10 @@ Status: planning only. No code written. Last updated 2026-12-21.
 - **Title is optional.** The story (body) is required.
 - **One image per testimony for now.** The schema keeps a list of media so more images can be added later, possibly for paid users. A limit of one is enforced in the app and can be raised without a schema change.
 - **Video playback** comes after images.
+- **List order is by the "happened" date, newest first** (decided 2026-12-26). The default sort uses `occurred_year` and `occurred_month`. Testimonies with no happened date are grouped under "No date" at the end, sorted by created date, newest first. A toggle switches the list to created date. Within the same month, ties sort by created date, newest first.
+- **Scrubber and jump:** a draggable scrubber on the list scrubs by the active sort date (happened date by default). A "jump to" sheet lists years and months with counts. Both are offered so the list works for touch and for screen readers.
+- **Search is offline keyword search** over title and story, using SQLite FTS5 on the device. **Semantic (embedding) search is dropped for now** (decided 2026-12-26). Revisit only as an online-only option after the privacy text is updated.
+- **Expected volume:** about 30 testimonies per user per year (±20). Keeping all text on the device is fine for many years. Loading card fields for the whole list is fine at this size.
 
 ## Step 2: docs findings (2026-12-21)
 
@@ -138,27 +142,51 @@ Targeted group sharing stays in the later group chat phase.
 
 ### Testimony list (Testimonies tab)
 
-A simple list of the user's own testimonies as cards, newest first. This is not a social feed: no likes, comments, or followers yet.
+A list of the user's own testimonies as cards, sorted by happened date, newest first (see Product decisions). This is not a social feed: no likes, comments, or followers yet.
 
 ```
 Testimonies                              [+]
+[Search 🔍]                 [Happened ▾]
+[All] [2026] [2025] [2024] [No date]
 ┌─────────────────────────────────────────┐
+│ 2026                                    │  ← sticky header
+│ December                                │  ← sticky header
 │ A year of answered prayer          🔒   │
 │ First two lines of the story…           │
-│ 2 photos · Dec 12                       │
+│ 2 photos · Happened Dec 2026            │
 ├─────────────────────────────────────────┤
 │ My job loss                        ☁️   │
 │ First two lines of the story…           │
-│ Dec 3 · Waiting to sync                 │
-└─────────────────────────────────────────┘
+│ Written Dec 3 · Waiting to sync         │
+└─────────────────────────────────────────┘                    ┃ ← scrubber
 ```
 
-- Card shows the title if present, otherwise the first two lines of the story.
+- **Sections:** cards are grouped under sticky month and year headers, based on the active sort date. Undated testimonies sit under a "No date" header at the end.
+- **Sort toggle** ("Happened" / "Written"): switches between happened date and created date. Undated testimonies always appear under "No date" when sorting by happened date.
+- **Filter chips:** "All", one chip per year that has testimonies, and "No date". Chips are generated from the data, so empty years don't appear.
+- **Search:** a search field above the list. It matches title and story on the device, so it works offline. Results show the same cards and match the active filter. Empty results have their own message.
+- **Scrubber:** a thin draggable bar on the right edge. While dragging, a bubble shows the current month and year. Tapping a header scrolls to it.
+- **Jump to:** a sheet that lists years, each expanding into months with counts (for example "2024 (12) › March (3)"). Use it instead of the scrubber when the scrubber is hard to use.
+- **Card layout:** card shows the title if present, otherwise the first two lines of the story.
 - Storage icon: "Only on this device" or "Saved to my account". Sync state is shown only when it isn't obvious: "Waiting to sync" or "Sync failed".
 - Optional thumbnail of the first image on the right.
 - Empty state: one line and a "Write your first testimony" button.
 - Signed-out or anonymous users see a short explanation and a "Sign in" button.
 - Rows are at least 48 pt tall. Text wraps and grows with system text size.
+- **Scrubber accessibility:** the scrubber uses `accessibilityRole="adjustable"`, with increment and decrement moving one month at a time. The jump-to sheet is the screen reader route to any date. The scrubber keeps a 48 dp touch target, even though the bar is thinner.
+- **Scrubber build:** plain React Native in an absolutely positioned overlay, not Reanimated or the keyboard-controller library (AGENTS.md). Check `package.json` for gesture-handler before choosing between `PanResponder` and Gesture Handler.
+- **Spike:** confirm FlashList v2 sticky headers and `scrollToIndex` against its docs before building the sections.
+- **Device run (sticky headers, 2026-12-26):** sticky headers and `stickyHeaderIndices` work on device. "Scroll to 2024" stopped short of the top only because the spike list ran out of rows, so `scrollToIndex` clamped at the end. That's acceptable: when there isn't enough content to bring a header to the top, it stays where the list can put it. No trailing spacer is needed.
+- **Typing gap:** the installed FlashList types don't declare `stickyHeaderIndices`, although the runtime reads it. The spike passes it with a cast. Check again before relying on it, since a FlashList update could change the behavior.
+
+### Search verification (2026-12-26)
+
+- **Native (iOS and Android): FTS5 is compiled in.** expo-sqlite 58.0.19 builds its vendored SQLite 3.53.3 with `SQLITE_ENABLE_FTS5=1` and FTS4 by default. The flag is off only if `expo.sqlite.enableFTS` is `false`, and this project doesn't set it (checked `ios/Podfile.properties.json` and `android/gradle.properties`). The FTS5 source is in both vendored `sqlite3.c` files. This is verified from source, not by running a query.
+- **Web: FTS5 is not in the default build.** The bundled `web/wa-sqlite/wa-sqlite.wasm` has no FTS5 strings. The expo-sqlite changelog says a custom wasm (`configureWeb()` with `wasmURL`) is needed for FTS. Web is view-only in phase 1 and has no local database, so this doesn't block phase 1. If web search is wanted later, it needs a server query or a custom wasm build.
+- **Tokenizer:** use `porter unicode61 remove_diacritics 2`. The plain `unicode61` tokenizer doesn't stem, so "prayers" would not find "prayer". This is the correct version of the example in the product decisions. Porter stems can still miss some forms (for example, "praying" and "prayer" don't share a stem), so the scrubber and search copy shouldn't promise more than word-level matching.
+- **Spike screen:** `src/app/fts-spike.tsx` was dev-only and has been removed now that step 1 is recorded.
+- **Device run 1 (2026-12-26):** all FTS5 checks passed except "Porter: prayer finds prayers". The spike's expectation was wrong: row 1 says "praying" and row 2 says "prayed", both of which stem to "pray", so only row 3 ("prayers") should match "prayer". Porter behaves as intended. The spike check was corrected, and the rerun passed every check. The new "pray" check documents the limit: "pray" finds "praying" and "prayed", but not "prayer(s)".
+- **Still to confirm on a device** (dev build): `PRAGMA compile_options` lists `ENABLE_FTS5`, and a test query matches "prayer" against "prayers" with diacritics folded.
 
 ### Create and edit (full-screen modal)
 
@@ -205,6 +233,7 @@ Privacy
 
 - The "happened" date is month and year only (e.g. "March 2024"). Store it as two nullable integers (`occurred_year`, `occurred_month`) so it isn't read as a day.
 - The created date is set automatically. The list and detail views show both when the happened date is set.
+- **Sort key:** the happened date sorts by `occurred_year` then `occurred_month`, descending, with undated rows last. The local index should cover `(user_id, occurred_year DESC, occurred_month DESC, created_at DESC)`, plus the created-date index already in the schema.
 
 ### Prayer tab
 
@@ -223,7 +252,7 @@ If unsynced testimonies exist, offer: "Sync now", "Keep on this device" (hidden 
 ## Offline caching
 
 - **The local database is the cache.** Every testimony the user owns is stored on the device, so viewing works offline without a separate cache.
-- **Text** is small (up to 10k characters), so keeping all of it locally is fine. Revisit if a user has hundreds.
+- **Text** is small (up to 10k characters), so keeping all of it locally is fine. At about 30 a year (±20), a user reaches hundreds only after many years. Revisit then.
 - **Images created on this device** are kept locally until synced and then remain cached.
 - **Images from other devices** download on first view and are cached by the image library's disk cache, so they load offline after that.
 - **Offline behavior:** create, edit, and view work with no network. Delete and privacy changes are queued and applied on sync. The UI shows an offline banner (reuse `offline-banner.tsx`).
@@ -238,9 +267,13 @@ If unsynced testimonies exist, offer: "Sync now", "Keep on this device" (hidden 
 - `user_id` (scoped per user)
 - `title` (nullable), `body`
 - `storage` (`synced` | `device_only`)
+- `occurred_year`, `occurred_month` (both nullable; the happened date, month and year only)
 - `created_at`, `updated_at` (local edit time)
 - `server_updated_at` (last server timestamp seen)
 - `dirty` (needs push), `deleted_at` (a pending delete until the server confirms; not an undo feature)
+
+`testimonies_fts` (FTS5 virtual table over `title` and `body`): kept in sync with triggers on `testimonies`. Added in a new local migration, never by editing v1.
+
 - `needs_review` (a synced copy the server lost with no tombstone; see Deletion and retention)
 
 `testimony_sync_state` (key/value): the tombstone cursor and last sync time, keyed by user.
@@ -314,8 +347,8 @@ Storage: a private bucket (e.g. `testimony-media`) with objects at `{user_id}/{t
 
 1. **Decide the open questions**, especially what "synced" means for other people.
 2. **Migration** for `testimonies` and `testimony_media` (RLS, grants, triggers, length checks). You apply it to the dev project.
-3. **Local store and repository** (create, read, update, soft delete, privacy change) with Jest tests. No UI yet.
-4. **List, detail, and create/edit screens** with empty, loading, and error states, accessibility labels, 44/48 pt targets, and text scaling.
+3. **Local store and repository** (create, read, update, soft delete, privacy change, sort by happened or created date, and FTS search) with Jest tests. FTS5 is verified in the native build (see Search verification below). Confirm on device with `PRAGMA compile_options`. No UI yet.
+4. **List, detail, and create/edit screens** with empty, loading, and error states, accessibility labels, 44/48 pt targets, and text scaling. The list includes sort toggle, filter chips, search, sticky sections, scrubber, and jump-to sheet. Build the jump-to sheet first, since it's the accessible baseline the scrubber relies on.
 5. **Auth gating:** signed-out and anonymous states, and the sign-out prompt.
 6. **Sync engine** with status badges, retry, and the global sync setting.
 7. **Images:** picker, compression, EXIF stripping, upload, and cached display.
