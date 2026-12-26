@@ -72,6 +72,10 @@ export default function TestimoniesScreen() {
       )
   }
 
+  // Only the device list can add testimonies. Web and signed-out users get no add button.
+  const canAdd =
+    isReady && user !== null && !isAnonymous && Platform.OS !== 'web'
+
   // The header shows in every state, so the account button is always one tap away, as on the search screen.
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -82,26 +86,48 @@ export default function TestimoniesScreen() {
         >
           Testimonies
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            avatar.url !== null
-              ? 'Account, profile photo'
-              : 'Account and sign in'
-          }
-          onPress={() => router.push('/account')}
-          style={({ pressed }) => [
-            styles.accountButton,
-            { opacity: pressed ? 0.6 : 1 },
-          ]}
-        >
-          <AvatarImage
-            avatar={avatar}
-            onError={avatar.refresh}
-            size={32}
-            color={colors.text}
-          />
-        </Pressable>
+        <View style={styles.headerActions}>
+          {canAdd ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New testimony"
+              accessibilityHint="Opens a form to write a testimony"
+              onPress={() => router.push('/testimony-form')}
+              style={({ pressed }) => [
+                styles.headerButton,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <FontAwesome6
+                name="plus"
+                size={22}
+                color={colors.text}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              />
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              avatar.url !== null
+                ? 'Account, profile photo'
+                : 'Account and sign in'
+            }
+            onPress={() => router.push('/account')}
+            style={({ pressed }) => [
+              styles.accountButton,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <AvatarImage
+              avatar={avatar}
+              onError={avatar.refresh}
+              size={32}
+              color={colors.text}
+            />
+          </Pressable>
+        </View>
       </View>
       {body}
     </View>
@@ -364,6 +390,15 @@ function TestimonyList({ userId }: { userId: string }) {
       )
 
       if (index >= 0) {
+        // Move the thumb now. Otherwise it snaps back to the old month until the list reports its new rows.
+        const sectionIndex = scrubberSections.findIndex(
+          section => section.sectionKey === sectionKey,
+        )
+
+        if (sectionIndex >= 0) {
+          setTopSection(sectionIndex)
+        }
+
         void listRef.current?.scrollToIndex({
           index,
           animated: animated && !reduceMotion,
@@ -371,7 +406,7 @@ function TestimonyList({ userId }: { userId: string }) {
         })
       }
     },
-    [listLayout, reduceMotion],
+    [listLayout, scrubberSections, reduceMotion],
   )
 
   const failed = dbError || loadError
@@ -490,7 +525,6 @@ function TestimonyList({ userId }: { userId: string }) {
     )
   }
 
-  // The button floats over the list, bottom right, and sits above the tab bar because this screen already ends at the bar.
   return (
     <View style={styles.fill}>
       {showFilters ? (
@@ -506,7 +540,7 @@ function TestimonyList({ userId }: { userId: string }) {
       <View style={styles.listArea}>
         {content}
         {testimonies !== null && testimonies.length > 0 && !failed ? (
-          // Sits over the list's right edge. It stops above the add button, so the button isn't blocked.
+          // Sits over the list's right edge, centred on the full list height.
           <View style={styles.scrubberSlot} pointerEvents="box-none">
             <TestimonyScrubber
               sections={scrubberSections}
@@ -522,24 +556,6 @@ function TestimonyList({ userId }: { userId: string }) {
         dateCounts={dateCounts}
         onJump={jumpTo}
       />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="New testimony"
-        accessibilityHint="Opens a form to write a testimony"
-        onPress={() => router.push('/testimony-form')}
-        style={({ pressed }) => [
-          styles.fab,
-          { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
-        ]}
-      >
-        <FontAwesome6
-          name="plus"
-          size={28}
-          color={colors.onAccent}
-          importantForAccessibility="no"
-          accessibilityElementsHidden
-        />
-      </Pressable>
     </View>
   )
 }
@@ -573,26 +589,21 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.title,
     fontSize: 26,
   },
-  accountButton: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerButton: {
     width: 48,
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  accountButton: {
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
   },
   message: {
     fontFamily: fontFamily.body,
@@ -605,21 +616,19 @@ const styles = StyleSheet.create({
   },
   listContent: {
     // The horizontal inset lives on each row, not here. FlashList's pinned section headers sit outside this padding.
-    // Leaves room so the last card can scroll past the floating button.
-    paddingBottom: 96,
   },
   // Opaque background (set inline) so cards scroll under the pinned header without showing through.
   // The list area holds the list and the scrubber, which sits over its right edge.
   listArea: {
     flex: 1,
   },
-  // Covers the list's full height, above the add button's space at the bottom.
+  // Covers the list's full height, so the scrubber is centred on the list.
   scrubberSlot: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    bottom: 88,
+    bottom: 0,
   },
   sectionHeader: {
     // Leaves room on the right for the scrubber.

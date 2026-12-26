@@ -30,6 +30,8 @@ type TestimonyScrubberProps = {
 const TARGET_WIDTH = 48
 const TRACK_WIDTH = 4
 const THUMB_SIZE = 14
+// The track stops this far short of the top and bottom of the strip, so the ends are easy to grab.
+const TRACK_INSET = 24
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
@@ -37,20 +39,24 @@ function clamp(value: number, min: number, max: number): number {
 
 // The section index under a point on the strip. The strip is evenly divided between sections.
 function indexAt(y: number, height: number, lastIndex: number): number {
-  if (height <= 0 || lastIndex <= 0) {
+  const span = height - TRACK_INSET * 2
+
+  if (span <= 0 || lastIndex <= 0) {
     return 0
   }
 
-  return Math.round(clamp(y / height, 0, 1) * lastIndex)
+  return Math.round(clamp((y - TRACK_INSET) / span, 0, 1) * lastIndex)
 }
 
 // Where the thumb sits for a section index, measured from the top of the strip.
 function thumbTop(index: number, height: number, lastIndex: number): number {
+  const span = Math.max(height - TRACK_INSET * 2, 0)
+
   if (lastIndex <= 0) {
-    return 0
+    return TRACK_INSET - THUMB_SIZE / 2
   }
 
-  return (index / lastIndex) * height - THUMB_SIZE / 2
+  return TRACK_INSET + (index / lastIndex) * span - THUMB_SIZE / 2
 }
 
 // A strip along the right edge of the list. Drag it to move between months, or use it as an adjustable control.
@@ -195,8 +201,8 @@ const styles = StyleSheet.create({
   },
   track: {
     position: 'absolute',
-    top: 0,
-    bottom: 0,
+    top: TRACK_INSET,
+    bottom: TRACK_INSET,
     width: TRACK_WIDTH,
     borderRadius: TRACK_WIDTH / 2,
     opacity: 0.5,
