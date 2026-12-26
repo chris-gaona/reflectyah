@@ -537,6 +537,8 @@ function TestimonyList({ userId }: { userId: string }) {
             }}
             tintColor={colors.textMuted}
             colors={[colors.textMuted]}
+            // Android clips the spinner's top half at the list's top edge, which sits below the filter row. Move it into view.
+            progressViewOffset={Platform.OS === 'android' ? 24 : undefined}
           />
         }
       />
