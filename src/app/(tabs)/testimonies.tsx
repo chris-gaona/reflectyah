@@ -271,6 +271,9 @@ function TestimonyList({ userId }: { userId: string }) {
   const [highlights, setHighlights] = useState<
     Map<string, TestimonyHighlights>
   >(() => new Map())
+  // Which search and year the rows on screen belong to. The list is keyed by it, so new results get a fresh list
+  // that starts at the top. Scrolling the old list instead can leave it blank until the user touches it.
+  const [resultsKey, setResultsKey] = useState('')
   // Search runs on every keystroke, so a slow earlier query must not overwrite a newer result.
   const latestLoad = useRef(0)
   const listRef = useRef<FlashListRef<TestimonyListRow>>(null)
@@ -298,6 +301,7 @@ function TestimonyList({ userId }: { userId: string }) {
         setTestimonies(rows)
         setDateCounts(counts)
         setHighlights(matches)
+        setResultsKey(JSON.stringify([year ?? null, search.trim()]))
         setLoadError(false)
       })
       .catch((error: unknown) => {
@@ -318,12 +322,6 @@ function TestimonyList({ userId }: { userId: string }) {
 
   // A sync can pull in or remove testimonies while the tab is open.
   useEffect(() => subscribeToTestimonySync(load), [load])
-
-  // A new search or year starts at the top. If the list stayed scrolled down, a shorter result set can leave
-  // the old offset past the end, and FlashList shows a blank area until the user scrolls.
-  useEffect(() => {
-    listRef.current?.scrollToOffset({ offset: 0, animated: false })
-  }, [search, year])
 
   const [refreshing, setRefreshing] = useState(false)
 
@@ -361,6 +359,13 @@ function TestimonyList({ userId }: { userId: string }) {
 
   // The month the top of the list is in, so the scrubber thumb follows normal scrolling.
   const [topSection, setTopSection] = useState(0)
+  const [topSectionKey, setTopSectionKey] = useState(resultsKey)
+
+  // A fresh list starts at the top, so the thumb does too.
+  if (topSectionKey !== resultsKey) {
+    setTopSectionKey(resultsKey)
+    setTopSection(0)
+  }
 
   // Which month each row belongs to, so the top visible row can be turned into a month.
   const rowSectionIndex = useMemo(
@@ -477,6 +482,7 @@ function TestimonyList({ userId }: { userId: string }) {
   } else {
     content = (
       <FlashList
+        key={resultsKey}
         {...stickyProps}
         ref={listRef}
         showsVerticalScrollIndicator={false}
