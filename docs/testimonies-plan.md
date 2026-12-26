@@ -1,6 +1,6 @@
 # Testimonies plan
 
-Status: planning only. No code written. Last updated 2026-12-26.
+Status: in progress. Search and sort step 1 (device spike) and step 2 (migration 10) are done. Last updated 2026-12-26.
 
 ## Product decisions (confirmed)
 
@@ -272,7 +272,7 @@ If unsynced testimonies exist, offer: "Sync now", "Keep on this device" (hidden 
 - `server_updated_at` (last server timestamp seen)
 - `dirty` (needs push), `deleted_at` (a pending delete until the server confirms; not an undo feature)
 
-`testimonies_fts` (FTS5 virtual table over `title` and `body`): kept in sync with triggers on `testimonies`. Added in a new local migration, never by editing v1.
+`testimonies_fts` (FTS5, migration 10): a standalone table with `id UNINDEXED`, `title`, and `body`, using the `porter unicode61 remove_diacritics 2` tokenizer. Kept in sync by insert, update (title or body only), and delete triggers on `testimonies`. Not external content: `testimonies` has a text primary key, so its rowid isn't stable across VACUUM. Search queries must filter out `deleted_at IS NOT NULL` and other users' rows. Index `testimonies_occurred_idx` on `(user_id, occurred_year DESC, occurred_month DESC, created_at DESC)` covers the default sort. Undated rows sort last because SQLite puts NULLs last in DESC order.
 
 - `needs_review` (a synced copy the server lost with no tombstone; see Deletion and retention)
 

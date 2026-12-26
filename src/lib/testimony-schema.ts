@@ -134,13 +134,53 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       ALTER TABLE testimony_media ADD COLUMN focus_dirty INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 10,
+    sql: `
+      -- Search index for title and body (offline keyword search). A standalone FTS5 table, not external content:
+      -- testimonies has a text primary key, so its rowid isn't stable, and external content would drift.
+      -- 'porter' stems words ("prayers" finds "prayer"); remove_diacritics makes "cafe" find "café".
+      CREATE VIRTUAL TABLE testimonies_fts USING fts5(
+        id UNINDEXED,
+        title,
+        body,
+        tokenize = 'porter unicode61 remove_diacritics 2'
+      );
+
+      -- Index every existing testimony, including soft-deleted ones. Search queries filter those out.
+      INSERT INTO testimonies_fts (id, title, body)
+        SELECT id, title, body FROM testimonies;
+
+      CREATE TRIGGER testimonies_fts_insert AFTER INSERT ON testimonies BEGIN
+        INSERT INTO testimonies_fts (id, title, body) VALUES (new.id, new.title, new.body);
+      END;
+
+      -- Only title and body are indexed, so changes to other columns (sync flags, deleted_at) skip the index.
+      CREATE TRIGGER testimonies_fts_update AFTER UPDATE OF title, body ON testimonies BEGIN
+        DELETE FROM testimonies_fts WHERE id = old.id;
+        INSERT INTO testimonies_fts (id, title, body) VALUES (new.id, new.title, new.body);
+      END;
+
+      CREATE TRIGGER testimonies_fts_delete AFTER DELETE ON testimonies BEGIN
+        DELETE FROM testimonies_fts WHERE id = old.id;
+      END;
+
+      -- Default list order: by happened date (newest first), undated rows last, then created date.
+      CREATE INDEX testimonies_occurred_idx
+        ON testimonies (user_id, occurred_year DESC, occurred_month DESC, created_at DESC);
+    `,
+  },
 ]
 
 export const TESTIMONY_SCHEMA_VERSION =
   MIGRATIONS[MIGRATIONS.length - 1].version
 
 // Runs every migration newer than the database's user_version, in order.
-export async function migrateTestimonyDatabase(db: TestimonyDb): Promise<void> {
+// `upTo` stops early. Tests use it to build an older database and check upgrades.
+export async function migrateTestimonyDatabase(
+  db: TestimonyDb,
+  { upTo = TESTIMONY_SCHEMA_VERSION }: { upTo?: number } = {},
+): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>(
     'PRAGMA user_version',
     [],
@@ -148,7 +188,7 @@ export async function migrateTestimonyDatabase(db: TestimonyDb): Promise<void> {
   const current = row?.user_version ?? 0
 
   for (const migration of MIGRATIONS) {
-    if (migration.version <= current) {
+    if (migration.version <= current || migration.version > upTo) {
       continue
     }
 

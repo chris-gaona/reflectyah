@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 
 import {
   migrateTestimonyDatabase,
@@ -31,50 +31,13 @@ import {
   fakeFiles,
   resetFakeFiles,
 } from '../../test-utils/fake-expo-file-system'
-import type { SqlParam, TestimonyDb } from '../testimony-types'
+import { createTestDb } from '../../test-utils/testimony-test-db'
+import type { TestimonyDb } from '../testimony-types'
 
 jest.mock('expo-file-system', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy require inside a hoisted jest.mock factory
   require('../../test-utils/fake-expo-file-system'),
 )
-
-// Runs the real SQL against an in-memory SQLite (Node's built-in driver), wrapped in the async
-// interface the app uses. Transactions use BEGIN/COMMIT, like expo-sqlite's exclusive transactions.
-function createTestDb(): { db: TestimonyDb; raw: DatabaseSync } {
-  const raw = new DatabaseSync(':memory:')
-
-  const db: TestimonyDb = {
-    async execAsync(sql) {
-      raw.exec(sql)
-    },
-    async runAsync(sql, params: SqlParam[] = []) {
-      const result = raw.prepare(sql).run(...params)
-      return { changes: Number(result.changes) }
-    },
-    async getAllAsync<T>(sql: string, params: SqlParam[] = []) {
-      return raw.prepare(sql).all(...params) as T[]
-    },
-    async getFirstAsync<T>(sql: string, params: SqlParam[] = []) {
-      const row = raw.prepare(sql).get(...params)
-      return (row ?? null) as T | null
-    },
-    async withExclusiveTransactionAsync(
-      task: (txn: TestimonyDb) => Promise<void>,
-    ) {
-      raw.exec('BEGIN')
-
-      try {
-        await task(db)
-        raw.exec('COMMIT')
-      } catch (error) {
-        raw.exec('ROLLBACK')
-        throw error
-      }
-    },
-  }
-
-  return { db, raw }
-}
 
 const USER = 'user-1'
 const OTHER_USER = 'user-2'
