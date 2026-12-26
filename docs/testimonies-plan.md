@@ -126,6 +126,7 @@ Targeted group sharing stays in the later group chat phase.
 - Private testimonies are not visible on web, because they never reach the server.
 - Web caching of synced testimonies for offline viewing is optional. If added later, read-only caching is enough.
 - Web needs the same auth as mobile (a real account) to see the owner's testimonies. Confirm whether web sign-in works the same way as native.
+- **Search on web is out of scope for now.** The web list has no search field, year chips, jump, or result count. Options were reviewed (no search, in-memory filtering of the loaded list, server-side Postgres search, a custom SQLite build with FTS5), and none is planned. Revisit when the wider web work is scheduled.
 
 ### Earlier web notes (for when web editing is considered)
 

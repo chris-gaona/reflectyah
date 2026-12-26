@@ -69,6 +69,8 @@ export function TestimonyScrubber({
   const [height, setHeight] = useState(0)
   // The section under the finger while dragging, or null when not dragging.
   const [dragIndex, setDragIndex] = useState<number | null>(null)
+  // Where the strip's top is on screen, worked out when the drag starts. Null when not dragging.
+  const [stripTop, setStripTop] = useState<number | null>(null)
 
   const count = sections.length
   const lastIndex = Math.max(count - 1, 0)
@@ -91,6 +93,7 @@ export function TestimonyScrubber({
 
   function endDrag() {
     setDragIndex(null)
+    setStripTop(null)
   }
 
   const panResponder = PanResponder.create({
@@ -99,10 +102,15 @@ export function TestimonyScrubber({
     // The strip keeps the gesture, so the list underneath doesn't also scroll.
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: event => {
-      handleTouch(event.nativeEvent.locationY)
+      const { locationY, pageY } = event.nativeEvent
+      setStripTop(pageY - locationY)
+      handleTouch(locationY)
     },
+    // Uses the screen position from here on. On Android, locationY is wrong once the finger leaves the strip.
     onPanResponderMove: event => {
-      handleTouch(event.nativeEvent.locationY)
+      if (stripTop !== null) {
+        handleTouch(event.nativeEvent.pageY - stripTop)
+      }
     },
     onPanResponderRelease: endDrag,
     onPanResponderTerminate: endDrag,
@@ -150,7 +158,14 @@ export function TestimonyScrubber({
         style={styles.target}
         {...panResponder.panHandlers}
       >
-        <View style={[styles.track, { backgroundColor: colors.textMuted }]} />
+        {/* Doesn't take touches. Android reports touch positions relative to the view that was touched, so
+            the strip has to be the only touch target for the position to be measured from its top. */}
+        <View
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={[styles.track, { backgroundColor: colors.textMuted }]}
+        />
 
         {/* Always visible, so the control can be found. It sits at the last month reached. */}
         {canScrub ? (

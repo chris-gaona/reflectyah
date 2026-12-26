@@ -32,6 +32,7 @@ import {
   subscribeToTestimonySync,
   syncTestimoniesNow,
 } from '../../hooks/use-testimony-sync'
+import { createLatestOnly } from '../../lib/latest-only'
 import { listRemoteTestimonies } from '../../lib/testimony-remote-read'
 import {
   buildTestimonyListLayout,
@@ -390,6 +391,10 @@ function TestimonyList({ userId }: { userId: string }) {
   // FlashList's props type leaves out stickyHeaderIndices, but its sticky headers read it at runtime.
   const stickyProps = { stickyHeaderIndices: listLayout.stickyHeaderIndices }
 
+  // FlashList's scrollToIndex works in several async steps and can't be cancelled. A drag asks for many in a row,
+  // and an older one could finish last and leave the list on an earlier month. So they run one at a time.
+  const [scheduleScroll] = useState(createLatestOnly)
+
   // Scrolls so the month's header sits at the top. Does nothing if that month isn't in the list.
   const jumpTo = useCallback(
     (sectionKey: string, animated = true) => {
@@ -407,14 +412,16 @@ function TestimonyList({ userId }: { userId: string }) {
           setTopSection(sectionIndex)
         }
 
-        void listRef.current?.scrollToIndex({
-          index,
-          animated: animated && !reduceMotion,
-          viewPosition: 0,
+        scheduleScroll(async () => {
+          await listRef.current?.scrollToIndex({
+            index,
+            animated: animated && !reduceMotion,
+            viewPosition: 0,
+          })
         })
       }
     },
-    [listLayout, scrubberSections, reduceMotion],
+    [listLayout, scrubberSections, reduceMotion, scheduleScroll],
   )
 
   const failed = dbError || loadError
