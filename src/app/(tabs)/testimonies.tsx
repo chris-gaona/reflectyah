@@ -545,7 +545,11 @@ function TestimonyList({ userId }: { userId: string }) {
           search={search}
           onSearchChange={setSearch}
           dateCounts={dateCounts}
-          onJumpPress={() => setJumpOpen(true)}
+          onJumpPress={() => {
+            // The jump list shows every month, so a selected year would hide the target. Clear it first.
+            setYear(undefined)
+            setJumpOpen(true)
+          }}
           resultCount={testimonies?.length}
         />
       ) : null}

@@ -41,8 +41,8 @@ export function TestimonyListFilters({
 }: TestimonyListFiltersProps) {
   const colors = useThemeColors()
   // The jump sheet lists every month, but the list can only scroll to months that are showing.
-  // So it's available only with no search or year filter.
-  const jumpBlocked = year !== undefined || search.trim() !== ''
+  // So it's blocked only by a search. A selected year is cleared when the jump is opened.
+  const jumpBlocked = search.trim() !== ''
 
   // One chip per year that has testimonies, newest first, then "No date" if any are undated.
   const { yearTotals, undatedCount } = useMemo(() => {
@@ -163,7 +163,7 @@ export function TestimonyListFilters({
             accessibilityLabel="Jump to date"
             accessibilityHint={
               jumpBlocked
-                ? 'Clear the search and year filter to jump to a date'
+                ? 'Clear the search to jump to a date'
                 : 'Opens a list of months'
             }
             accessibilityState={{ disabled: jumpBlocked }}
