@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FontAwesome6 } from '@expo/vector-icons'
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -196,13 +197,20 @@ export default function AccountScreen() {
 
   // Starts sign-out. If synced testimonies have changes the server doesn't have yet, asks what to do first.
   async function requestSignOut(kind: SignOutKind) {
-    if (isBusy || userId === null || db === null) {
-      if (db === null) {
-        showAppToast(
-          'Your testimonies are still loading. Try again in a moment.',
-          'danger',
-        )
-      }
+    if (isBusy || userId === null) {
+      return
+    }
+    // Web keeps no local copy of testimonies, so its database never opens and nothing can be unsynced.
+    // Sign out straight away there. Native waits for its database before it checks.
+    if (db === null && Platform.OS === 'web') {
+      await performSignOut(kind)
+      return
+    }
+    if (db === null) {
+      showAppToast(
+        'Your testimonies are still loading. Try again in a moment.',
+        'danger',
+      )
       return
     }
     setPending(kind === 'device' ? 'signOut' : 'signOutAll')

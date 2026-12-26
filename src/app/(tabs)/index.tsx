@@ -61,6 +61,7 @@ import {
   WebSearchDetails,
   WebSearchFooter,
   WebSearchHeading,
+  WebSignInCard,
   WebSiteFooter,
   WebSuggestionsLabel,
 } from '../../components/web-search-intro'
@@ -313,6 +314,12 @@ export default function SearchScreen() {
   function openTestimonies() {
     router.push('/testimonies')
   }
+
+  // Web only: the sign-in card. Shown to visitors without a real account.
+  function openSignIn() {
+    router.push('/sign-in')
+  }
+  const showSignInCard = IS_WEB && isAuthReady && (user === null || isAnonymous)
 
   // The account screen handles both signed-in and signed-out users.
   function handleAccountPress() {
@@ -567,6 +574,7 @@ export default function SearchScreen() {
             ) : null}
             {IS_WEB ? (
               <>
+                {showSignInCard ? <WebSignInCard onPress={openSignIn} /> : null}
                 <WebSearchDetails
                   onAskPress={scrollToSearch}
                   onTestimoniesPress={openTestimonies}

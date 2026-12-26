@@ -35,6 +35,54 @@ export function WebSearchHeading() {
   )
 }
 
+type WebSignInCardProps = {
+  onPress: () => void
+}
+
+// For visitors without an account. Explains what signing in adds, without pushing it.
+export function WebSignInCard({ onPress }: WebSignInCardProps) {
+  const colors = useThemeColors()
+
+  return (
+    <View
+      style={[
+        styles.signInCard,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      <Text
+        accessibilityRole="header"
+        style={[styles.signInTitle, { color: colors.text }]}
+      >
+        Keep your testimonies
+      </Text>
+      <Text style={[styles.signInBody, { color: colors.textMuted }]}>
+        Sign in to save testimonies to your account. They sync to your phone and
+        show up here on the web.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Sign in"
+        accessibilityHint="Opens the sign-in screen"
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.signInButton,
+          { backgroundColor: colors.accent, opacity: pressed ? 0.7 : 1 },
+        ]}
+      >
+        <Text
+          style={[
+            styles.signInButtonText,
+            { color: colors.onAccent, fontFamily: fontFamily.title },
+          ]}
+        >
+          Sign in
+        </Text>
+      </Pressable>
+    </View>
+  )
+}
+
 // Sits above the suggestion chips, so people know they can tap one.
 export function WebSuggestionsLabel() {
   const colors = useThemeColors()
@@ -344,6 +392,36 @@ const styles = StyleSheet.create({
   heading: {
     alignItems: 'center',
     gap: 8,
+  },
+  signInCard: {
+    width: '100%',
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 20,
+    gap: 10,
+    marginTop: 24,
+  },
+  signInTitle: {
+    fontFamily: fontFamily.title,
+    fontSize: 18,
+  },
+  signInBody: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  // 48 pt tall, so it's easy to hit.
+  signInButton: {
+    alignSelf: 'flex-start',
+    minHeight: 48,
+    paddingHorizontal: 24,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  signInButtonText: {
+    fontSize: 16,
   },
   title: {
     fontFamily: fontFamily.title,
