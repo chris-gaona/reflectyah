@@ -9,6 +9,8 @@ import {
   storyExcerpt,
   syncStatusLabel,
 } from '../lib/testimony-format'
+import type { HighlightSegment } from '../lib/testimony-highlight'
+import type { TestimonyHighlights } from '../lib/testimony-repository'
 import type { Testimony } from '../lib/testimony-types'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
@@ -17,14 +19,23 @@ import { TestimonyPhotoImage } from './testimony-image'
 type TestimonyCardProps = {
   testimony: Testimony
   onPress: (id: string) => void
+  // The matched parts of the title and body while a search is on. Shows the match instead of the first lines.
+  highlights?: TestimonyHighlights
 }
 
 // One testimony in the list. The photo (if any) sits on top in a 16:9 frame, cropped to fill, so the row height is the same
 // before the image loads. Then the date as a small label, the title (or the story's first lines), and a storage chip.
-export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
+export function TestimonyCard({
+  testimony,
+  onPress,
+  highlights,
+}: TestimonyCardProps) {
   const colors = useThemeColors()
   const hasTitle = testimony.title !== null
   const heading = testimony.title ?? storyExcerpt(testimony.body)
+  // With a title, the heading is the title and the excerpt is the story. Without one, the story gives the heading.
+  const headingMatch = hasTitle ? highlights?.title : highlights?.body
+  const excerptMatch = highlights?.body
   const occurred = formatOccurred(
     testimony.occurredYear,
     testimony.occurredMonth,
@@ -35,6 +46,22 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
       : `Written ${formatWrittenDate(testimony.createdAt)}`
   const syncStatus = syncStatusLabel(testimony)
   const isSynced = testimony.storage === 'synced'
+
+  // Matched parts get the accent colours, the same as a selected filter chip.
+  function renderSegments(segments: HighlightSegment[]) {
+    return segments.map((segment, index) => (
+      <Text
+        key={index}
+        style={
+          segment.match
+            ? { backgroundColor: colors.accent, color: colors.onAccent }
+            : undefined
+        }
+      >
+        {segment.text}
+      </Text>
+    ))
+  }
 
   return (
     <Pressable
@@ -70,14 +97,16 @@ export function TestimonyCard({ testimony, onPress }: TestimonyCardProps) {
           numberOfLines={2}
           style={[styles.heading, { color: colors.text }]}
         >
-          {heading}
+          {headingMatch ? renderSegments(headingMatch) : heading}
         </Text>
         {hasTitle ? (
           <Text
             numberOfLines={2}
             style={[styles.excerpt, { color: colors.textMuted }]}
           >
-            {storyExcerpt(testimony.body)}
+            {excerptMatch
+              ? renderSegments(excerptMatch)
+              : storyExcerpt(testimony.body)}
           </Text>
         ) : null}
         <View style={styles.chipRow}>

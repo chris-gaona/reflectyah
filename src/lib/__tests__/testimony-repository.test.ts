@@ -20,6 +20,7 @@ import {
   NEW_DRAFT_KEY,
   removeTestimonyPhoto,
   saveTestimonyDraft,
+  searchHighlights,
   setLastNewStorage,
   setTestimonyPhoto,
   setTestimonyPhotoFocus,
@@ -1407,6 +1408,81 @@ describe('testimony repository', () => {
       expect(deletedFiles).not.toContain(
         'file:///docs/testimony-media/other.jpg',
       )
+    })
+  })
+
+  describe('searchHighlights', () => {
+    const OTHER = 'user-2'
+
+    async function seed(
+      id: string,
+      userId: string,
+      input: { title: string | null; body: string },
+    ) {
+      await createTestimony(db, {
+        id,
+        userId,
+        input: { ...input, occurredYear: null, occurredMonth: null },
+        storage: 'synced',
+        now: T1,
+      })
+    }
+
+    it('marks the matched words in the title and body, and leaves a field null when it did not match', async () => {
+      await seed('title-match', USER, {
+        title: 'Answered prayer',
+        body: 'We prayed together.',
+      })
+      await seed('body-match', USER, {
+        title: null,
+        body: 'Prayer changed things.',
+      })
+
+      const highlights = await searchHighlights(db, USER, 'prayer')
+
+      const titleMatch = highlights.get('title-match')
+      expect(titleMatch?.title?.filter(s => s.match).map(s => s.text)).toEqual([
+        'prayer',
+      ])
+      expect(titleMatch?.body).toBeNull()
+
+      const bodyMatch = highlights.get('body-match')
+      expect(bodyMatch?.title).toBeNull()
+      expect(bodyMatch?.body?.filter(s => s.match).map(s => s.text)).toEqual([
+        'Prayer',
+      ])
+    })
+
+    it('only returns this user’s live testimonies', async () => {
+      await seed('mine', USER, { title: null, body: 'Prayer answered.' })
+      await seed('theirs', OTHER, { title: null, body: 'Prayer answered.' })
+      await seed('deleted', USER, { title: null, body: 'Prayer answered.' })
+      await softDeleteTestimony(db, { id: 'deleted', userId: USER, now: T3 })
+
+      const ids = [...(await searchHighlights(db, USER, 'prayer')).keys()]
+
+      expect(ids).toEqual(['mine'])
+    })
+
+    it('returns no highlights for a blank search', async () => {
+      await seed('one', USER, { title: null, body: 'Prayer answered.' })
+
+      expect((await searchHighlights(db, USER, '   ')).size).toBe(0)
+    })
+
+    it('has an entry for every testimony the list returns for the same search', async () => {
+      await seed('one', USER, { title: 'Prayer', body: 'x' })
+      await seed('two', USER, { title: null, body: 'Prayers answered.' })
+      await seed('three', USER, { title: null, body: 'Nothing here.' })
+
+      const listed = (
+        await listTestimonies(db, USER, { search: 'prayer' })
+      ).map(t => t.id)
+      const highlighted = [
+        ...(await searchHighlights(db, USER, 'prayer')).keys(),
+      ].sort()
+
+      expect(highlighted).toEqual([...listed].sort())
     })
   })
 })

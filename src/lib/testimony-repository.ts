@@ -19,6 +19,12 @@ import type {
   TestimonySyncError,
 } from './testimony-types'
 import { CENTERED as CENTERED_FOCUS } from './photo-focus'
+import {
+  HIGHLIGHT_END,
+  HIGHLIGHT_START,
+  parseHighlight,
+  type HighlightSegment,
+} from './testimony-highlight'
 
 // Local CRUD for testimonies. Every write sets dirty = 1 so the sync engine pushes it later.
 // Nothing here talks to the network.
@@ -681,6 +687,58 @@ export async function listTestimonies(
   )
 
   return rows.map(rowToTestimony)
+}
+
+export type TestimonyHighlights = {
+  // Null when the search didn't match in that field.
+  title: HighlightSegment[] | null
+  body: HighlightSegment[] | null
+}
+
+// The matched parts of each testimony's title and body, for the search results. Uses the same query as listTestimonies,
+// so every id here is also in the list. Blank search returns an empty map.
+export async function searchHighlights(
+  db: TestimonyDb,
+  userId: string,
+  search: string,
+): Promise<Map<string, TestimonyHighlights>> {
+  const ftsQuery = buildSearchQuery(search)
+  const highlights = new Map<string, TestimonyHighlights>()
+
+  if (ftsQuery === null) {
+    return highlights
+  }
+
+  // Column 1 is the title and column 2 the body. Title snippets are long enough to show the whole title.
+  const rows = await db.getAllAsync<{
+    id: string
+    title_snippet: string | null
+    body_snippet: string | null
+  }>(
+    `SELECT testimonies_fts.id AS id,
+            snippet(testimonies_fts, 1, ?, ?, '…', 64) AS title_snippet,
+            snippet(testimonies_fts, 2, ?, ?, '…', 16) AS body_snippet
+       FROM testimonies_fts
+       JOIN testimonies t ON t.id = testimonies_fts.id
+      WHERE testimonies_fts MATCH ? AND t.user_id = ? AND t.deleted_at IS NULL`,
+    [
+      HIGHLIGHT_START,
+      HIGHLIGHT_END,
+      HIGHLIGHT_START,
+      HIGHLIGHT_END,
+      ftsQuery,
+      userId,
+    ],
+  )
+
+  for (const row of rows) {
+    highlights.set(row.id, {
+      title: parseHighlight(row.title_snippet),
+      body: parseHighlight(row.body_snippet),
+    })
+  }
+
+  return highlights
 }
 
 export type TestimonyDateCount = {

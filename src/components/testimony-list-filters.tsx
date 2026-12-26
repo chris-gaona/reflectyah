@@ -24,6 +24,8 @@ type TestimonyListFiltersProps = {
   // Live counts per month, from countTestimoniesByDate. Used for the year chips.
   dateCounts: TestimonyDateCount[]
   onJumpPress: () => void
+  // Testimonies that match the current search and year. Undefined while loading. Shown inside the search field.
+  resultCount?: number
 }
 
 // The search field, with the jump button and year chips in a row under it.
@@ -35,6 +37,7 @@ export function TestimonyListFilters({
   onSearchChange,
   dateCounts,
   onJumpPress,
+  resultCount,
 }: TestimonyListFiltersProps) {
   const colors = useThemeColors()
   // The jump sheet lists every month, but the list can only scroll to months that are showing.
@@ -59,6 +62,15 @@ export function TestimonyListFilters({
   }, [dateCounts])
 
   const hasText = search.length > 0
+  // The count shows only for a search, and only once it has loaded.
+  const countText =
+    search.trim() !== '' && resultCount !== undefined
+      ? resultCount === 0
+        ? 'No results'
+        : resultCount === 1
+          ? '1 result'
+          : `${resultCount} results`
+      : null
 
   // If the selected year has no testimonies left, its chip is gone. Clear the filter so the list doesn't stay empty with no chip to undo it.
   const selectedYearExists =
@@ -81,6 +93,10 @@ export function TestimonyListFilters({
           accessibilityHint="Matches words in the title and body"
           value={search}
           onChangeText={onSearchChange}
+          // The result count is read with the field's value, so a screen reader announces it on focus.
+          accessibilityValue={
+            countText !== null ? { text: countText } : undefined
+          }
           placeholder="Search your testimonies"
           placeholderTextColor={colors.textMuted}
           returnKeyType="search"
@@ -89,8 +105,8 @@ export function TestimonyListFilters({
           clearButtonMode="never"
           style={[
             styles.input,
-            // Leaves room on the right for the clear button when there is text.
-            { paddingRight: hasText ? 56 : 16 },
+            // Leaves room on the right for the count and the clear button when there is text.
+            { paddingRight: countText !== null ? 136 : hasText ? 56 : 16 },
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
@@ -99,6 +115,21 @@ export function TestimonyListFilters({
             },
           ]}
         />
+        {countText !== null ? (
+          <View
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={styles.count}
+          >
+            <Text
+              maxFontSizeMultiplier={1.5}
+              style={[styles.countText, { color: colors.textMuted }]}
+            >
+              {countText}
+            </Text>
+          </View>
+        ) : null}
         {hasText ? (
           <Pressable
             accessibilityRole="button"
@@ -245,6 +276,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     fontSize: 16,
+  },
+  // Sits left of the clear button, centred on the field. Doesn't take taps.
+  count: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 52,
+    justifyContent: 'center',
+  },
+  countText: {
+    fontFamily: fontFamily.body,
+    fontSize: 13,
   },
   // 48 pt touch target, at the right edge of the field.
   clear: {

@@ -43,7 +43,9 @@ import {
 import {
   countTestimoniesByDate,
   listTestimonies,
+  searchHighlights,
   type TestimonyDateCount,
+  type TestimonyHighlights,
 } from '../../lib/testimony-repository'
 import type { Testimony } from '../../lib/testimony-types'
 import { fontFamily } from '../../theme/typography'
@@ -265,6 +267,10 @@ function TestimonyList({ userId }: { userId: string }) {
   const [search, setSearch] = useState('')
   // Counts ignore the filters above, so the year chips always show the full picture.
   const [dateCounts, setDateCounts] = useState<TestimonyDateCount[]>([])
+  // The matched parts of each result's title and body, shown on the cards while a search is on.
+  const [highlights, setHighlights] = useState<
+    Map<string, TestimonyHighlights>
+  >(() => new Map())
   // Search runs on every keystroke, so a slow earlier query must not overwrite a newer result.
   const latestLoad = useRef(0)
   const listRef = useRef<FlashListRef<TestimonyListRow>>(null)
@@ -282,14 +288,16 @@ function TestimonyList({ userId }: { userId: string }) {
     Promise.all([
       listTestimonies(db, userId, { year, search }),
       countTestimoniesByDate(db, userId),
+      searchHighlights(db, userId, search),
     ])
-      .then(([rows, counts]) => {
+      .then(([rows, counts, matches]) => {
         if (thisLoad !== latestLoad.current) {
           return
         }
 
         setTestimonies(rows)
         setDateCounts(counts)
+        setHighlights(matches)
         setLoadError(false)
       })
       .catch((error: unknown) => {
@@ -468,6 +476,7 @@ function TestimonyList({ userId }: { userId: string }) {
         showsVerticalScrollIndicator={false}
         onViewableItemsChanged={onViewableItemsChanged}
         data={listLayout.rows}
+        extraData={highlights}
         keyExtractor={row => row.key}
         getItemType={row => row.kind}
         renderItem={({ item }) =>
@@ -489,6 +498,7 @@ function TestimonyList({ userId }: { userId: string }) {
             <View style={styles.cardRow}>
               <TestimonyCard
                 testimony={item.testimony}
+                highlights={highlights.get(item.testimony.id)}
                 onPress={id => {
                   router.push({ pathname: '/testimony/[id]', params: { id } })
                 }}
@@ -524,6 +534,7 @@ function TestimonyList({ userId }: { userId: string }) {
           onSearchChange={setSearch}
           dateCounts={dateCounts}
           onJumpPress={() => setJumpOpen(true)}
+          resultCount={testimonies?.length}
         />
       ) : null}
       <View style={styles.listArea}>
