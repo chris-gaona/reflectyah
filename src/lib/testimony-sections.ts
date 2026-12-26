@@ -1,0 +1,118 @@
+import { MONTH_NAMES } from './testimony-format'
+import type { Testimony } from './testimony-types'
+
+export type TestimonySection = {
+  // Stable across reloads, and unique within one list. Used as the section's key.
+  key: string
+  // "March 2024", "2024" when only the year is known, or "No date".
+  title: string
+  testimonies: Testimony[]
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+// Groups a list into month and year sections, keeping the order the list already has.
+// The input must already be in the order the screen shows, as listTestimonies returns it.
+//
+// 'happened': sections follow the happened date. A year-only testimony gets a year section after that year's months.
+// Testimonies with no year go in one "No date" section at the end, wherever they fall in the input.
+// 'created': sections follow the local month the testimony was written. Every testimony has one, so there is no "No date" section.
+export function groupTestimoniesIntoSections(
+  testimonies: Testimony[],
+  sort: 'happened' | 'created',
+): TestimonySection[] {
+  const sections: TestimonySection[] = []
+  const byKey = new Map<string, TestimonySection>()
+  const undated: TestimonySection = {
+    key: 'undated',
+    title: 'No date',
+    testimonies: [],
+  }
+
+  function add(key: string, title: string, testimony: Testimony) {
+    const existing = byKey.get(key)
+
+    if (existing !== undefined) {
+      existing.testimonies.push(testimony)
+      return
+    }
+
+    const section: TestimonySection = { key, title, testimonies: [testimony] }
+    byKey.set(key, section)
+    sections.push(section)
+  }
+
+  for (const testimony of testimonies) {
+    if (sort === 'created') {
+      const written = new Date(testimony.createdAt)
+      const year = written.getFullYear()
+      const month = written.getMonth() + 1
+
+      add(
+        `${year}-${pad2(month)}`,
+        `${MONTH_NAMES[month - 1]} ${year}`,
+        testimony,
+      )
+      continue
+    }
+
+    const { occurredYear: year, occurredMonth: month } = testimony
+
+    if (year === null) {
+      undated.testimonies.push(testimony)
+    } else if (month === null) {
+      add(`${year}`, `${year}`, testimony)
+    } else {
+      add(
+        `${year}-${pad2(month)}`,
+        `${MONTH_NAMES[month - 1]} ${year}`,
+        testimony,
+      )
+    }
+  }
+
+  if (undated.testimonies.length > 0) {
+    sections.push(undated)
+  }
+
+  return sections
+}
+
+export type TestimonyListRow =
+  | { kind: 'header'; key: string; title: string }
+  | { kind: 'testimony'; key: string; testimony: Testimony }
+
+export type TestimonyListLayout = {
+  rows: TestimonyListRow[]
+  // Row indices of the section headers, for FlashList's sticky headers.
+  stickyHeaderIndices: number[]
+}
+
+// Flattens sections into the rows FlashList renders: a header row, then one row per testimony.
+export function buildTestimonyListLayout(
+  sections: TestimonySection[],
+): TestimonyListLayout {
+  const rows: TestimonyListRow[] = []
+  const stickyHeaderIndices: number[] = []
+
+  for (const section of sections) {
+    stickyHeaderIndices.push(rows.length)
+    rows.push({
+      kind: 'header',
+      key: `header-${section.key}`,
+      title: section.title,
+    })
+
+    for (const testimony of section.testimonies) {
+      rows.push({
+        kind: 'testimony',
+        key: `testimony-${testimony.id}`,
+        testimony,
+      })
+    }
+  }
+
+  return { rows, stickyHeaderIndices }
+}

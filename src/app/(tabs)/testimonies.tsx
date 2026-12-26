@@ -2,7 +2,7 @@ import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { FlashList } from '@shopify/flash-list'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Platform,
@@ -31,6 +31,10 @@ import {
   syncTestimoniesNow,
 } from '../../hooks/use-testimony-sync'
 import { listRemoteTestimonies } from '../../lib/testimony-remote-read'
+import {
+  buildTestimonyListLayout,
+  groupTestimoniesIntoSections,
+} from '../../lib/testimony-sections'
 import {
   countTestimoniesByDate,
   listTestimonies,
@@ -288,6 +292,18 @@ function TestimonyList({ userId }: { userId: string }) {
     }
   }, [load])
 
+  // Month and year headers, built from the loaded list in the order it arrived.
+  const listLayout = useMemo(
+    () =>
+      buildTestimonyListLayout(
+        groupTestimoniesIntoSections(testimonies ?? [], sort),
+      ),
+    [testimonies, sort],
+  )
+
+  // FlashList's props type leaves out stickyHeaderIndices, but its sticky headers read it at runtime.
+  const stickyProps = { stickyHeaderIndices: listLayout.stickyHeaderIndices }
+
   const failed = dbError || loadError
   const filtersActive = search.trim() !== '' || year !== undefined
   // The filters show once the user has any testimonies, or while a filter is on, so they can always clear it.
@@ -353,17 +369,36 @@ function TestimonyList({ userId }: { userId: string }) {
   } else {
     content = (
       <FlashList
-        data={testimonies}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => (
-          <TestimonyCard
-            testimony={item}
-            onPress={id => {
-              router.push({ pathname: '/testimony/[id]', params: { id } })
-            }}
-          />
-        )}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        {...stickyProps}
+        data={listLayout.rows}
+        keyExtractor={row => row.key}
+        getItemType={row => row.kind}
+        renderItem={({ item }) =>
+          item.kind === 'header' ? (
+            <View
+              style={[
+                styles.sectionHeader,
+                { backgroundColor: colors.background },
+              ]}
+            >
+              <Text
+                accessibilityRole="header"
+                style={[styles.sectionTitle, { color: colors.text }]}
+              >
+                {item.title}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.cardRow}>
+              <TestimonyCard
+                testimony={item.testimony}
+                onPress={id => {
+                  router.push({ pathname: '/testimony/[id]', params: { id } })
+                }}
+              />
+            </View>
+          )
+        }
         contentContainerStyle={[
           styles.listContent,
           { paddingBottom: 40 + insets.bottom },
@@ -479,11 +514,22 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   listContent: {
-    paddingHorizontal: 20,
+    // The horizontal inset lives on each row, not here. FlashList's pinned section headers sit outside this padding.
     // Leaves room so the last card can scroll past the floating button.
     paddingBottom: 96,
   },
-  separator: {
-    height: 12,
+  // Opaque background (set inline) so cards scroll under the pinned header without showing through.
+  sectionHeader: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  sectionTitle: {
+    fontFamily: fontFamily.title,
+    fontSize: 18,
+  },
+  cardRow: {
+    paddingHorizontal: 20,
+    paddingBottom: 12,
   },
 })
