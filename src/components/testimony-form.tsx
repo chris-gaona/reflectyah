@@ -1,10 +1,12 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
-import { router, usePreventRemove } from 'expo-router'
+import { router, Stack, usePreventRemove } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Alert,
+  Animated,
+  Easing,
   Pressable,
   StyleSheet,
   Text,
@@ -57,7 +59,6 @@ import { useThemeColors } from '../theme/use-theme-colors'
 import { AuthButton, AuthField } from './auth-form'
 import { OptionPicker, type PickerOption } from './option-picker'
 
-import { Callout } from './callout'
 import { SettingsGroup, SettingsRow } from './settings-group'
 import { PhotoFocusPicker } from './photo-focus-picker'
 
@@ -66,6 +67,9 @@ const COUNT_WARNING_WITHIN = 500
 
 // How long the saved confirmation stays on screen before the form closes.
 const SAVED_PAUSE_MS = 700
+
+// The draft spinner stays up at least this long, so a quick local write still shows it.
+const DRAFT_SPINNER_MIN_MS = 400
 
 // Calendar text for the saved date, such as "March 2025". Used under the date choices.
 function describeWhen(month: number, year: number): string {
@@ -89,6 +93,103 @@ function draftNoteText(isEdit: boolean, savedAt: Date | null): string {
   }
 
   return `${lead} saved on this device at ${formatSavedTime(savedAt)}. It stays until you save.`
+}
+
+// The short label shown in the header while there are unsaved changes. The full note is read by screen readers.
+function draftStatusLabel(isEdit: boolean): string {
+  return isEdit ? 'Unsaved changes' : 'Draft'
+}
+
+// A spinning glyph the same size as the check icon, shown while a draft write is in flight.
+// It stays still when reduce motion is on.
+function DraftSpinner({ color }: { color: string }) {
+  const [spin] = useState(() => new Animated.Value(0))
+
+  useEffect(() => {
+    let active = true
+    let loop: Animated.CompositeAnimation | null = null
+
+    AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
+      if (!active || reduce) {
+        return
+      }
+
+      loop = Animated.loop(
+        Animated.timing(spin, {
+          toValue: 1,
+          duration: 900,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        }),
+      )
+      loop.start()
+    })
+
+    return () => {
+      active = false
+      loop?.stop()
+    }
+  }, [spin])
+
+  return (
+    <Animated.View
+      style={{
+        transform: [
+          {
+            rotate: spin.interpolate({
+              inputRange: [0, 1],
+              outputRange: ['0deg', '360deg'],
+            }),
+          },
+        ],
+      }}
+    >
+      <FontAwesome6
+        name="spinner"
+        size={14}
+        color={color}
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+      />
+    </Animated.View>
+  )
+}
+
+// Header status for unsaved text. It is plain text, not a button. The header's shared glass background is hidden for it on iOS 26.
+function DraftStatus({
+  isEdit,
+  savedAt,
+  isSaving,
+}: {
+  isEdit: boolean
+  savedAt: Date | null
+  isSaving: boolean
+}) {
+  const colors = useThemeColors()
+
+  return (
+    <View
+      accessibilityRole="text"
+      accessibilityLabel={draftNoteText(isEdit, savedAt)}
+      accessibilityLiveRegion="polite"
+      style={styles.draftStatus}
+    >
+      {isSaving ? (
+        <DraftSpinner color={colors.textMuted} />
+      ) : savedAt !== null ? (
+        <FontAwesome6
+          name="circle-check"
+          size={14}
+          color={colors.textMuted}
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+        />
+      ) : null}
+      <Text style={[styles.draftStatusLabel, { color: colors.textMuted }]}>
+        {draftStatusLabel(isEdit)}
+      </Text>
+    </View>
+  )
 }
 
 // Month choices, January first. Values are 1 to 12 to match the database.
@@ -283,6 +384,8 @@ export function TestimonyForm({
   )
   // When the draft was last written on this device. Null until the first write.
   const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null)
+  // True while a draft write runs, so the header shows a spinner instead of the check.
+  const [draftSaving, setDraftSaving] = useState(false)
   // Set once the testimony is saved, while the confirmation shows before the form closes.
   const [saved, setSaved] = useState(false)
 
@@ -357,8 +460,24 @@ export function TestimonyForm({
   const trackedDraftStore = useMemo<TestimonyDraftStore>(
     () => ({
       save: async nextDraft => {
-        await draftStore.save(nextDraft)
-        setDraftSavedAt(new Date())
+        const startedAt = Date.now()
+
+        setDraftSaving(true)
+
+        try {
+          await draftStore.save(nextDraft)
+          setDraftSavedAt(new Date())
+        } finally {
+          // The timer keeps the save from waiting on the spinner, so closing the form is never held up.
+          const remaining = DRAFT_SPINNER_MIN_MS - (Date.now() - startedAt)
+
+          setTimeout(
+            () => {
+              setDraftSaving(false)
+            },
+            Math.max(0, remaining),
+          )
+        }
       },
       clear: draftStore.clear,
     }),
@@ -559,17 +678,42 @@ export function TestimonyForm({
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      {/* Android uses headerRight. iOS uses the custom item, which hides the shared glass background so the status doesn't look like a button. */}
+      <Stack.Screen
+        options={{
+          headerRight:
+            draftNow !== null
+              ? () => (
+                  <DraftStatus
+                    isEdit={initial !== null}
+                    savedAt={draftSavedAt}
+                    isSaving={draftSaving}
+                  />
+                )
+              : undefined,
+          unstable_headerRightItems:
+            draftNow !== null
+              ? () => [
+                  {
+                    type: 'custom',
+                    element: (
+                      <DraftStatus
+                        isEdit={initial !== null}
+                        savedAt={draftSavedAt}
+                        isSaving={draftSaving}
+                      />
+                    ),
+                    hidesSharedBackground: true,
+                  },
+                ]
+              : undefined,
+        }}
+      />
       <KeyboardAwareScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        {draftNow !== null ? (
-          <Callout
-            icon={draftSavedAt !== null ? 'circle-check' : undefined}
-            text={draftNoteText(initial !== null, draftSavedAt)}
-          />
-        ) : null}
         <View style={styles.section}>
           {/* The photo leads the testimony, so the story is written around it. */}
           <View style={styles.field}>
@@ -1134,5 +1278,15 @@ const styles = StyleSheet.create({
   cancelLabel: {
     fontFamily: fontFamily.body,
     fontSize: 16,
+  },
+  draftStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+  },
+  draftStatusLabel: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
   },
 })
