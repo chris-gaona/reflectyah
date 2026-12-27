@@ -14,6 +14,7 @@ module.exports = defineConfig([
       '.expo/*',
       '.handoffs/**',
       '.claude-tmp/**',
+      'migration/**',
     ],
   },
   {
