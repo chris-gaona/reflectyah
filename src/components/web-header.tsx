@@ -63,11 +63,19 @@ export function WebHeader({ needsAccount }: WebHeaderProps) {
       <View style={styles.inner}>
         {/* Both side slots take equal space, so the nav sits on the page's center line. */}
         <View style={styles.side}>
-          <View style={styles.brand}>
+          {/* The logo and name link to the home screen. Web only, since this header is web only. */}
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="ReflectYah, go to Home"
+            onPress={() => openSection('/')}
+            style={({ pressed }) => [
+              styles.brand,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
             <Image
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel="ReflectYah"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
               source={iconSource}
               style={styles.logo}
               resizeMode="contain"
@@ -75,7 +83,7 @@ export function WebHeader({ needsAccount }: WebHeaderProps) {
             <Text style={[styles.brandName, { color: colors.text }]}>
               ReflectYah
             </Text>
-          </View>
+          </Pressable>
         </View>
 
         <View accessibilityRole="menubar" style={styles.nav}>

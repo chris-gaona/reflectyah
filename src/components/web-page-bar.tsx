@@ -47,11 +47,19 @@ export function WebPageBar({
         ]}
       >
         <View style={styles.inner}>
-          <View style={styles.brand}>
+          {/* The logo and name link to the home screen, the same as "Back to Home". */}
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="ReflectYah, go to Home"
+            onPress={returnToSearch}
+            style={({ pressed }) => [
+              styles.brand,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
             <Image
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel="ReflectYah"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
               source={iconSource}
               style={styles.logo}
               resizeMode="contain"
@@ -59,7 +67,7 @@ export function WebPageBar({
             <Text style={[styles.brandName, { color: colors.text }]}>
               ReflectYah
             </Text>
-          </View>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={backLabel}
