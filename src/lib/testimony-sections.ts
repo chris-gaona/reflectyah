@@ -1,6 +1,9 @@
 import { MONTH_NAMES } from './testimony-format'
 import type { Testimony } from './testimony-types'
 
+// The title of the section for testimonies with no happened date.
+export const NO_DATE_TITLE = 'No date'
+
 export type TestimonySection = {
   // Stable across reloads, and unique within one list. Used as the section's key.
   key: string
@@ -39,7 +42,7 @@ export function groupTestimoniesIntoSections(
   const byKey = new Map<string, TestimonySection>()
   const undated: TestimonySection = {
     key: 'undated',
-    title: 'No date',
+    title: NO_DATE_TITLE,
     testimonies: [],
   }
 
@@ -128,6 +131,21 @@ export function buildTestimonyListLayout(
   }
 
   return { rows, stickyHeaderIndices }
+}
+
+// The index of the nearest header at or above a row. A row before any header (there are none in practice) returns its own index.
+// Scrolling to this header keeps the month title pinned at the top, with the row just below it.
+export function sectionHeaderIndexFor(
+  rows: TestimonyListRow[],
+  index: number,
+): number {
+  for (let current = index; current >= 0; current -= 1) {
+    if (rows[current].kind === 'header') {
+      return current
+    }
+  }
+
+  return index
 }
 
 // The month each row belongs to, by section index. A header row belongs to the month it starts.

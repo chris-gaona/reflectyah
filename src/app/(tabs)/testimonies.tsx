@@ -15,6 +15,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { useAppToast } from '../../components/app-toast-provider'
 import { AuthButton } from '../../components/auth-form'
 import { AvatarImage } from '../../components/avatar-image'
 import { Callout } from '../../components/callout'
@@ -36,10 +37,13 @@ import {
 } from '../../hooks/use-testimony-sync'
 import { createLatestOnly } from '../../lib/latest-only'
 import { listRemoteTestimonies } from '../../lib/testimony-remote-read'
+import { takeNewTestimonySaved } from '../../lib/testimony-saved-signal'
 import {
   buildTestimonyListLayout,
   groupTestimoniesIntoSections,
+  NO_DATE_TITLE,
   rowSectionIndices,
+  sectionHeaderIndexFor,
   topSectionIndex,
   type TestimonyListRow,
 } from '../../lib/testimony-sections'
@@ -289,11 +293,15 @@ function WebTestimonyList({ userId }: { userId: string }) {
   )
 }
 
+// After a save, a scroll further than this many month sections from the top of the list skips the animation.
+const LONG_JUMP_SECTIONS = 2
+
 // The list for a signed-in user. Reloads every time the tab comes back into focus, so edits show up.
 // Year and search are held here. The list is always sorted by date happened. A change to either reloads it.
 function TestimonyList({ userId }: { userId: string }) {
   const colors = useThemeColors()
   const { db, error: dbError, retry } = useTestimonyDb()
+  const showAppToast = useAppToast()
   const insets = useSafeAreaInsets()
   const [testimonies, setTestimonies] = useState<Testimony[] | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -348,8 +356,18 @@ function TestimonyList({ userId }: { userId: string }) {
       })
   }, [db, userId, year, search])
 
+  // The testimony a save just created, waiting to be scrolled to once the list has reloaded.
+  const revealIdRef = useRef<string | null>(null)
+
   useFocusEffect(
     useCallback(() => {
+      // Taken here, on focus, so a save made in the form shows up after the form closes.
+      const savedId = takeNewTestimonySaved()
+
+      if (savedId !== null) {
+        revealIdRef.current = savedId
+      }
+
       load()
     }, [load]),
   )
@@ -456,6 +474,63 @@ function TestimonyList({ userId }: { userId: string }) {
     },
     [listLayout, scrubberSections, reduceMotion, scheduleScroll],
   )
+
+  // After a save, brings the new testimony into view and confirms it with a toast. Runs only when a reload
+  // delivers rows, and only once per save.
+  useEffect(() => {
+    const savedId = revealIdRef.current
+
+    if (savedId === null || testimonies === null) {
+      return
+    }
+
+    revealIdRef.current = null
+
+    const index = listLayout.rows.findIndex(
+      row => row.kind === 'testimony' && row.testimony.id === savedId,
+    )
+
+    if (index < 0) {
+      // A filter or search is hiding it, so there is nothing to scroll to.
+      showAppToast('Testimony saved. Your filters hide it.', 'success')
+      return
+    }
+
+    // Scrolls to the month header above it, so the header stays pinned at the top with the card just below.
+    const headerIndex = sectionHeaderIndexFor(listLayout.rows, index)
+    const header = listLayout.rows[headerIndex]
+    const sectionTitle = header.kind === 'header' ? header.title : ''
+    const sectionIndex = scrubberSections.findIndex(
+      section => section.sectionKey === header.sectionKey,
+    )
+    // A long animated scroll flicks past many months, so a far target jumps straight there.
+    const longJump =
+      sectionIndex < 0 ||
+      Math.abs(sectionIndex - topSection) > LONG_JUMP_SECTIONS
+
+    scheduleScroll(async () => {
+      await listRef.current?.scrollToIndex({
+        index: headerIndex,
+        animated: !reduceMotion && !longJump,
+        viewPosition: 0,
+      })
+    })
+
+    showAppToast(
+      sectionTitle === NO_DATE_TITLE
+        ? 'Testimony saved with no date'
+        : `Testimony saved under ${sectionTitle}`,
+      'success',
+    )
+  }, [
+    testimonies,
+    listLayout,
+    scrubberSections,
+    topSection,
+    reduceMotion,
+    scheduleScroll,
+    showAppToast,
+  ])
 
   const failed = dbError || loadError
   const filtersActive = search.trim() !== '' || year !== undefined

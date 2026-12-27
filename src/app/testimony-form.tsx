@@ -25,6 +25,7 @@ import {
   setTestimonyStorage,
   updateTestimony,
 } from '../lib/testimony-repository'
+import { markNewTestimonySaved } from '../lib/testimony-saved-signal'
 import type { PhotoChange } from '../lib/testimony-photo'
 import type {
   Testimony,
@@ -270,8 +271,10 @@ function TestimonyFormContent({
     const now = new Date().toISOString()
 
     if (id === undefined) {
+      const newId = Crypto.randomUUID()
+
       await createTestimony(db, {
-        id: Crypto.randomUUID(),
+        id: newId,
         userId,
         input,
         storage,
@@ -289,6 +292,9 @@ function TestimonyFormContent({
               }
             : undefined,
       })
+
+      // The list scrolls to this testimony when the form closes and the list comes back into focus.
+      markNewTestimonySaved(newId)
 
       // Remembering the choice is a convenience. If it fails, the testimony is still saved.
       try {
