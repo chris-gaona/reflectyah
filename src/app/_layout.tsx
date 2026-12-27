@@ -167,15 +167,27 @@ function RootLayout() {
               {/* Placeholder pages linked from the web footer. */}
               <Stack.Screen
                 name="privacy"
-                options={{ title: 'Privacy', headerBackTitle: 'Back' }}
+                options={{
+                  title: 'Privacy',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
               />
               <Stack.Screen
                 name="terms"
-                options={{ title: 'Terms', headerBackTitle: 'Back' }}
+                options={{
+                  title: 'Terms',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
               />
               <Stack.Screen
                 name="support"
-                options={{ title: 'Support', headerBackTitle: 'Back' }}
+                options={{
+                  title: 'Support',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
               />
               {/* Full screen, with its own close control. Ends the session from any point. */}
               <Stack.Screen

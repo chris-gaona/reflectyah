@@ -22,6 +22,7 @@ import {
   SettingsSwitchRow,
 } from '../components/settings-group'
 import { SignOutSheet, type UnsyncedChoice } from '../components/sign-out-sheet'
+import { WebSiteFooter } from '../components/web-site-footer'
 import { useAuth } from '../hooks/use-auth'
 import { useAutoPlaySetting } from '../hooks/use-auto-play-setting'
 import { useIsOnline } from '../hooks/use-is-online'
@@ -581,21 +582,26 @@ export default function AccountScreen() {
 
         <SettingsGroup title="About">
           {/* Placeholders until the pages and support address exist. */}
-          <SettingsRow
-            title="Privacy policy"
-            icon="file-lines"
-            value="Coming soon"
-          />
-          <SettingsRow
-            title="Terms of use"
-            icon="file-lines"
-            value="Coming soon"
-          />
-          <SettingsRow
-            title="Contact support"
-            icon="comment-dots"
-            value="Coming soon"
-          />
+          {/* On web, the footer has these links. */}
+          {Platform.OS === 'web' ? null : (
+            <>
+              <SettingsRow
+                title="Privacy policy"
+                icon="file-lines"
+                value="Coming soon"
+              />
+              <SettingsRow
+                title="Terms of use"
+                icon="file-lines"
+                value="Coming soon"
+              />
+              <SettingsRow
+                title="Contact support"
+                icon="comment-dots"
+                value="Coming soon"
+              />
+            </>
+          )}
           <SettingsRow title="Version" icon="circle-info" value={version} />
         </SettingsGroup>
 
@@ -609,6 +615,7 @@ export default function AccountScreen() {
             />
           </SettingsGroup>
         ) : null}
+        {Platform.OS === 'web' ? <WebSiteFooter variant="compact" /> : null}
       </ScrollView>
       <AvatarOptionsSheet
         visible={photoOptionsOpen}

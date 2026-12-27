@@ -53,6 +53,7 @@ import type {
   TestimonyPhoto,
 } from '../../lib/testimony-types'
 import { fontFamily } from '../../theme/typography'
+import { WebSiteFooter } from '../../components/web-site-footer'
 import { useThemeColors } from '../../theme/use-theme-colors'
 
 type TestimonyDetailParams = { id: string }
@@ -204,6 +205,7 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
         <Text selectable style={[styles.story, { color: colors.text }]}>
           {testimony.body}
         </Text>
+        <WebSiteFooter variant="compact" />
       </ScrollView>
     </>
   )

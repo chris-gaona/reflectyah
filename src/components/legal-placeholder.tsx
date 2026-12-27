@@ -1,5 +1,6 @@
-import { ScrollView, StyleSheet, Text } from 'react-native'
+import { Platform, ScrollView, StyleSheet, Text } from 'react-native'
 
+import { WebSiteFooter } from './web-site-footer'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -12,6 +13,7 @@ export function LegalPlaceholder() {
       <Text style={[styles.body, { color: colors.textMuted }]}>
         This page is not written yet.
       </Text>
+      {Platform.OS === 'web' ? <WebSiteFooter variant="compact" /> : null}
     </ScrollView>
   )
 }

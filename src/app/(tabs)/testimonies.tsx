@@ -25,6 +25,7 @@ import {
 import { TestimonyCard } from '../../components/testimony-card'
 import { TestimonyJumpSheet } from '../../components/testimony-jump-sheet'
 import { TestimonyScrubber } from '../../components/testimony-scrubber'
+import { WebSiteFooter } from '../../components/web-site-footer'
 import { useAuth } from '../../hooks/use-auth'
 import { useAvatar } from '../../hooks/use-avatar'
 import { useReduceMotion } from '../../hooks/use-reduce-motion'
@@ -241,6 +242,7 @@ function WebTestimonyList({ userId }: { userId: string }) {
         key={`web-columns-${columns}`}
         data={testimonies}
         numColumns={columns}
+        ListFooterComponent={<WebSiteFooter variant="compact" />}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
           <View style={styles.gridCell}>

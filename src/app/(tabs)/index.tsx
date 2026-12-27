@@ -64,9 +64,9 @@ import {
   WebSearchFooter,
   WebSearchHeading,
   WebSignInCard,
-  WebSiteFooter,
   WebSuggestionsLabel,
 } from '../../components/web-search-intro'
+import { WebSiteFooter } from '../../components/web-site-footer'
 import { useIsOnline } from '../../hooks/use-is-online'
 import { joinVoiceText, useVoiceSearch } from '../../hooks/use-voice-search'
 import { useToast } from '../../hooks/use-toast'
@@ -587,11 +587,7 @@ export default function SearchScreen() {
                   onTestimoniesPress={openTestimonies}
                 />
                 <WebSearchFooter />
-                <WebSiteFooter
-                  onSearchPress={scrollToSearch}
-                  onTestimoniesPress={openTestimonies}
-                  onAccountPress={handleAccountPress}
-                />
+                <WebSiteFooter onSearchPress={scrollToSearch} />
               </>
             ) : null}
           </>
