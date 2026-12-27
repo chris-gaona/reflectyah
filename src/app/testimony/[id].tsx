@@ -168,10 +168,12 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
   return (
     <>
       {screenHeader}
+      {/* The scroll area spans the window, so the wheel works in the side margins. Only the content is capped to a reading column. */}
       <ScrollView
         style={[styles.screen, { backgroundColor: colors.background }]}
         contentContainerStyle={[
           styles.content,
+          styles.webColumn,
           { paddingBottom: 24 + insets.bottom },
         ]}
       >
@@ -637,6 +639,12 @@ const styles = StyleSheet.create({
   content: {
     padding: 24,
     gap: 20,
+  },
+  // Web reading column: 720px, the same width as the account settings. Centered in the window.
+  webColumn: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   centered: {
     flex: 1,

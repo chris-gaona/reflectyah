@@ -17,6 +17,12 @@ export function closeAuthScreen() {
   router.replace('/')
 }
 
+// Leaves a testimony for the testimonies list. Navigate, not back, so it lands on the list
+// even when the testimony was opened from somewhere else or the page was reloaded.
+export function returnToTestimonies() {
+  router.navigate('/testimonies')
+}
+
 // Closes any auth modals and lands on the search screen. Used after sign-in, sign-up, and
 // password reset, so they end on search even when they were opened from the account screen.
 // dismissAll throws "POP_TO_TOP was not handled" when there is no modal to close, such as a

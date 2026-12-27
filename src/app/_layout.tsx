@@ -14,6 +14,7 @@ import { AppToastProvider } from '../components/app-toast-provider'
 import { DoneButton } from '../components/done-button'
 import { TestimonyCancelButton } from '../components/testimony-form'
 import { WebPageBar } from '../components/web-page-bar'
+import { returnToTestimonies } from '../lib/navigation'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import { useTestimonySync } from '../hooks/use-testimony-sync'
 import '../lib/sentry'
@@ -62,6 +63,19 @@ function RootLayout() {
       ? {
           header: ({ options }: { options: { title?: string } }) => (
             <WebPageBar title={options.title} />
+          ),
+        }
+      : {}
+
+  // The testimony page has its own title, so the bar gets no title here. It links back to the list.
+  const webTestimonyHeader =
+    Platform.OS === 'web'
+      ? {
+          header: () => (
+            <WebPageBar
+              backLabel="Back to Testimonies"
+              onBackPress={returnToTestimonies}
+            />
           ),
         }
       : {}
@@ -190,7 +204,11 @@ function RootLayout() {
               />
               <Stack.Screen
                 name="testimony/[id]"
-                options={{ title: 'Testimony', headerBackTitle: 'Back' }}
+                options={{
+                  title: 'Testimony',
+                  headerBackTitle: 'Back',
+                  ...webTestimonyHeader,
+                }}
               />
               {__DEV__ ? (
                 <Stack.Screen

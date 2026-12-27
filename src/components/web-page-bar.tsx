@@ -21,9 +21,16 @@ const FORM_MAX_WIDTH = 440
 
 type WebPageBarProps = {
   title?: string
+  // Defaults to "Back to Home" and the search page.
+  backLabel?: string
+  onBackPress?: () => void
 }
 
-export function WebPageBar({ title }: WebPageBarProps) {
+export function WebPageBar({
+  title,
+  backLabel = 'Back to Home',
+  onBackPress = returnToSearch,
+}: WebPageBarProps) {
   const colors = useThemeColors()
   const isDark = useColorScheme() === 'dark'
 
@@ -55,9 +62,9 @@ export function WebPageBar({ title }: WebPageBarProps) {
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back to Home"
-            accessibilityHint="Goes to the search page"
-            onPress={returnToSearch}
+            accessibilityLabel={backLabel}
+            accessibilityHint={`Goes to ${backLabel.replace('Back to ', '').toLowerCase()}`}
+            onPress={onBackPress}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={({ pressed }) => [
               styles.homeButton,
@@ -65,7 +72,7 @@ export function WebPageBar({ title }: WebPageBarProps) {
             ]}
           >
             <Text style={[styles.homeText, { color: colors.text }]}>
-              Back to Home
+              {backLabel}
             </Text>
           </Pressable>
         </View>
