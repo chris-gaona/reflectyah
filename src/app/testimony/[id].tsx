@@ -1,12 +1,13 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
+import { BlurTargetView, BlurView } from 'expo-blur'
 import {
   router,
   Stack,
   useFocusEffect,
   useLocalSearchParams,
 } from 'expo-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -353,8 +354,9 @@ function DetailPhoto({
   title: string | null
 }) {
   const colors = useThemeColors()
-  const { height: screenHeight } = useWindowDimensions()
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions()
   const [viewing, setViewing] = useState(false)
+  const blurTargetRef = useRef<View>(null)
   const aspectRatio =
     photo.width !== null && photo.height !== null
       ? photo.width / photo.height
@@ -364,20 +366,47 @@ function DetailPhoto({
   const label =
     title !== null ? `Photo for “${title}”` : 'Photo for this testimony'
 
-  const image = (
+  // A tall photo stops at this height, so the story still starts on the first screen. Its width shrinks to match, so it stays centered.
+  const fullHeight = screenWidth / aspectRatio
+  const stageHeight = Math.min(
+    fullHeight,
+    screenHeight * PHOTO_MAX_SCREEN_SHARE,
+  )
+  const photoWidth = stageHeight * aspectRatio
+
+  const sharpPhoto = (
     <TestimonyPhotoImage
       photo={photo}
       contentFit="contain"
-      style={[
-        styles.photo,
-        {
-          aspectRatio,
-          // A tall photo stops at this height, so the story still starts on the first screen. Tapping opens all of it.
-          maxHeight: screenHeight * PHOTO_MAX_SCREEN_SHARE,
-          backgroundColor: isWeb ? colors.background : colors.surface,
-        },
-      ]}
+      style={[styles.photo, { width: photoWidth, height: stageHeight }]}
     />
+  )
+
+  // A blurred copy of the same photo fills the frame behind the sharp one. Tapping opens all of it (native only).
+  const image = (
+    <View
+      style={[
+        styles.photoStage,
+        { height: stageHeight, backgroundColor: colors.surface },
+      ]}
+    >
+      <BlurTargetView ref={blurTargetRef} style={StyleSheet.absoluteFill}>
+        <TestimonyPhotoImage
+          photo={photo}
+          contentFit="cover"
+          style={StyleSheet.absoluteFill}
+        />
+      </BlurTargetView>
+      <BlurView
+        blurTarget={blurTargetRef}
+        blurMethod={
+          Platform.OS === 'android' ? 'dimezisBlurViewSdk31Plus' : undefined
+        }
+        intensity={60}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={styles.photoCenter}>{sharpPhoto}</View>
+    </View>
   )
 
   // Web uses a plain View: react-native-web gives every Pressable a pointer cursor, even with no onPress.
@@ -694,8 +723,17 @@ const styles = StyleSheet.create({
   },
   photo: {
     width: '100%',
-    // Rounded corners on web only. Native keeps square edges.
+  },
+  photoStage: {
+    width: '100%',
+    overflow: 'hidden',
+    // The blurred background has rounded corners on web. The photo itself stays square. Native keeps square edges.
     ...Platform.select({ web: { borderRadius: 16 } }),
+  },
+  photoCenter: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     fontFamily: fontFamily.title,
