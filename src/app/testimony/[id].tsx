@@ -179,7 +179,7 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
         ]}
       >
         {testimony.photo !== null ? (
-          <DetailPhoto photo={testimony.photo} />
+          <DetailPhoto photo={testimony.photo} title={testimony.title} />
         ) : null}
 
         {testimony.title !== null ? (
@@ -345,7 +345,13 @@ const PHOTO_MAX_SCREEN_SHARE = 0.6
 
 // The whole photo, uncropped, edge to edge at the top of the testimony. Uses its real shape when the size is known.
 // While the file isn't on this device yet, the blurhash shows instead. Tapping it opens the photo full screen.
-function DetailPhoto({ photo }: { photo: TestimonyPhoto }) {
+function DetailPhoto({
+  photo,
+  title,
+}: {
+  photo: TestimonyPhoto
+  title: string | null
+}) {
   const colors = useThemeColors()
   const { height: screenHeight } = useWindowDimensions()
   const [viewing, setViewing] = useState(false)
@@ -353,12 +359,45 @@ function DetailPhoto({ photo }: { photo: TestimonyPhoto }) {
     photo.width !== null && photo.height !== null
       ? photo.width / photo.height
       : 4 / 3
+  // Web has no full-screen viewer. The photo is shown inline, with bars in the page color.
+  const isWeb = Platform.OS === 'web'
+  const label =
+    title !== null ? `Photo for “${title}”` : 'Photo for this testimony'
+
+  const image = (
+    <TestimonyPhotoImage
+      photo={photo}
+      contentFit="contain"
+      style={[
+        styles.photo,
+        {
+          aspectRatio,
+          // A tall photo stops at this height, so the story still starts on the first screen. Tapping opens all of it.
+          maxHeight: screenHeight * PHOTO_MAX_SCREEN_SHARE,
+          backgroundColor: isWeb ? colors.background : colors.surface,
+        },
+      ]}
+    />
+  )
+
+  // Web uses a plain View: react-native-web gives every Pressable a pointer cursor, even with no onPress.
+  if (isWeb) {
+    return (
+      <View
+        accessibilityRole="image"
+        accessibilityLabel={label}
+        style={styles.photoFrame}
+      >
+        {image}
+      </View>
+    )
+  }
 
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Photo for this testimony"
+        accessibilityLabel={label}
         accessibilityHint="Opens the photo full screen"
         onPress={() => {
           setViewing(true)
@@ -368,19 +407,7 @@ function DetailPhoto({ photo }: { photo: TestimonyPhoto }) {
           { opacity: pressed ? 0.8 : 1 },
         ]}
       >
-        <TestimonyPhotoImage
-          photo={photo}
-          contentFit="contain"
-          style={[
-            styles.photo,
-            {
-              aspectRatio,
-              // A tall photo stops at this height, so the story still starts on the first screen. Tapping opens all of it.
-              maxHeight: screenHeight * PHOTO_MAX_SCREEN_SHARE,
-              backgroundColor: colors.surface,
-            },
-          ]}
-        />
+        {image}
       </Pressable>
       <PhotoViewer
         photo={viewing ? photo : null}
@@ -498,7 +525,7 @@ function TestimonyBody({
       ]}
     >
       {testimony.photo !== null ? (
-        <DetailPhoto photo={testimony.photo} />
+        <DetailPhoto photo={testimony.photo} title={testimony.title} />
       ) : null}
 
       {testimony.title !== null ? (
@@ -667,6 +694,8 @@ const styles = StyleSheet.create({
   },
   photo: {
     width: '100%',
+    // Rounded corners on web only. Native keeps square edges.
+    ...Platform.select({ web: { borderRadius: 16 } }),
   },
   title: {
     fontFamily: fontFamily.title,

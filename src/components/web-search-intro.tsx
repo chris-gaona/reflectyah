@@ -23,7 +23,8 @@ export function WebSearchHeading() {
       </Text>
       <Text style={[styles.lead, { color: colors.textMuted }]}>
         Ask what is on your heart, or pick a suggestion below, and read the
-        passages that speak to it.
+        passages that speak to it. Take your time. The right verse often finds
+        you when you least expect it.
       </Text>
     </View>
   )
