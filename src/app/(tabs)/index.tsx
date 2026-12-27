@@ -73,7 +73,8 @@ import { useToast } from '../../hooks/use-toast'
 import { fontFamily } from '../../theme/typography'
 import { useThemeColors } from '../../theme/use-theme-colors'
 
-const HERO_LOGO_SIZE = 280
+// Web shows the logo 25% larger, so it's the focal point of the search screen. Native keeps 280.
+const HERO_LOGO_SIZE = Platform.OS === 'web' ? 350 : 280
 // How long each suggestion stays in the empty field before the next one appears.
 const PLACEHOLDER_ROTATE_MS = 3500
 // Suggestion chips fade in one after another. Capped so the last chip isn't kept waiting.
