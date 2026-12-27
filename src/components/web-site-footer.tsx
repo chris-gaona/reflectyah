@@ -43,7 +43,7 @@ export function WebSiteFooter({
 
   const links = [
     {
-      label: 'Search',
+      label: 'Home',
       onPress: onSearchPress ?? (() => router.navigate('/')),
     },
     { label: 'Testimonies', onPress: openTestimonies },

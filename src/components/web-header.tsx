@@ -20,7 +20,7 @@ import { AvatarImage } from './avatar-image'
 // Keep the links in step with the tabs in (tabs)/_layout.tsx.
 
 const NAV_ITEMS = [
-  { label: 'Search', path: '/' },
+  { label: 'Home', path: '/' },
   { label: 'Testimonies', path: '/testimonies' },
 ] as const
 
