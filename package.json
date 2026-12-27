@@ -5,8 +5,10 @@
   "private": true,
   "scripts": {
     "start": "expo start --dev-client",
-    "android": "expo run:android",
-    "ios": "expo run:ios",
+    "android": "expo run:android --variant prodDebug",
+    "android:dev": "expo run:android --variant devDebug",
+    "ios": "expo run:ios --scheme reflectyah --configuration Debug",
+    "ios:dev": "expo run:ios --scheme reflectyah-dev --configuration DebugDev",
     "web": "expo start --web",
     "scheme:android": "npx uri-scheme open reflectyah://test --android",
     "scheme:ios": "npx uri-scheme open reflectyah://test --ios",

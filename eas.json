@@ -9,24 +9,44 @@
       "env": {
         "EXPO_PUBLIC_APP_ENV": "development"
       },
-      "channel": "development"
+      "channel": "development",
+      "ios": {
+        "scheme": "reflectyah-dev",
+        "buildConfiguration": "DebugDev"
+      },
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDevDebug"
+      }
     },
     "preview": {
       "distribution": "internal",
-      "android": {
-        "buildType": "apk"
-      },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "preview"
       },
-      "channel": "preview"
+      "channel": "preview",
+      "ios": {
+        "scheme": "reflectyah",
+        "buildConfiguration": "Release"
+      },
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleProdRelease"
+      }
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_APP_ENV": "production"
       },
-      "channel": "production"
+      "channel": "production",
+      "ios": {
+        "scheme": "reflectyah",
+        "buildConfiguration": "Release"
+      },
+      "android": {
+        "gradleCommand": ":app:bundleProdRelease"
+      }
     }
   }
 }

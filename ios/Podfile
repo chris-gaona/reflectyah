@@ -24,6 +24,8 @@ platform :ios, podfile_properties['ios.deploymentTarget'] || '16.4'
 
 prepare_react_native_project!
 
+project 'reflectyah.xcodeproj', { 'Debug' => :debug, 'Release' => :release, 'DebugDev' => :debug }
+
 target 'reflectyah' do
   use_expo_modules!
 

@@ -32,7 +32,7 @@ react {
     //   The list of variants to that are debuggable. For those we're going to
     //   skip the bundling of the JS bundle and the assets. By default is just 'debug'.
     //   If you add flavors like lite, prod, etc. you'll have to list your debuggableVariants.
-    // debuggableVariants = ["liteDebug", "prodDebug"]
+    debuggableVariants = ["devDebug", "prodDebug"]
 
     /* Bundling */
     //   A list containing the node command and its flags. Default is just 'node'.
@@ -89,13 +89,28 @@ android {
 
     namespace "com.reflectyah"
     defaultConfig {
-        applicationId "com.reflectyah"
+        // Expo CLI and EAS read the first applicationId in this file, so the default matches the dev install.
+        // The prod flavor below overrides it to com.reflectyah.
+        applicationId "com.reflectyah.dev"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
+    }
+    // prod: com.reflectyah, used by preview (ad-hoc) and production. dev: com.reflectyah.dev, dev backend, installs beside prod.
+    flavorDimensions "app"
+    productFlavors {
+        prod {
+            dimension "app"
+            applicationId "com.reflectyah"
+        }
+        dev {
+            dimension "app"
+            applicationId "com.reflectyah.dev"
+            resValue "string", "app_name", "ReflectYah Dev"
+        }
     }
     signingConfigs {
         debug {
