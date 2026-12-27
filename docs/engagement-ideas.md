@@ -19,7 +19,7 @@ These ideas are meant to bring people back and grow the app without breaking the
 - **Milestone rewards.** Examples: "100 minutes total" or "7 days of practice." Prefer a badge or short message over points or currency, since points invite gaming.
 - **Minimum session length.** A session must reach a minimum length to count, so starting and leaving it running can't inflate the total.
 - **Avoid streak-loss pressure.** Same reasoning as the quiet-counts idea above.
-- **Open: background timing.** Check how the countdown behaves when the app is backgrounded or the phone locks, before trusting any total. The current 1-second interval runs in the foreground.
+- **Decided: no pause; leaving the app ends the session.** A phone call, the lock screen, or switching apps ends it at once. A brief inactive moment gets a 10-second grace period. The logged time should be the time spent before ending. Implemented in `src/app/meditation.tsx` (AppState listener). Still to check on device: the time spent is recorded only once the session log exists.
 - **Open: store rules.** If rewards ever gate content or turn into a purchasable currency, check the store rules first.
 
 ## Growth through sharing (fits the decided link design)

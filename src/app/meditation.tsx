@@ -5,6 +5,7 @@ import { useKeepAwake } from 'expo-keep-awake'
 import { useEffect, useState } from 'react'
 import {
   AccessibilityInfo,
+  AppState,
   Platform,
   Pressable,
   ScrollView,
@@ -55,8 +56,8 @@ export default function MeditationScreen() {
   // Live Activities may replace this later.
   useKeepAwake('meditation')
 
-  // Read once on mount. The clock counts from here, so the session stays right when the app
-  // goes to the background and comes back.
+  // Read once on mount. The clock counts from here. Leaving the app ends the session, so the clock
+  // never has to catch up after a background (see the AppState effect below).
   const [startedAt] = useState(() => Date.now())
   const [now, setNow] = useState(() => Date.now())
   const elapsed = Math.min(Math.max(now - startedAt, 0), totalMs)
@@ -108,6 +109,37 @@ export default function MeditationScreen() {
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => {
       clearInterval(id)
+    }
+  }, [finished])
+
+  // Leaving the app ends the session. There is no pause. A phone call, the lock screen, or switching
+  // apps ends it on the spot. A brief inactive moment (a notification shade or Control Center) gets a
+  // short grace period first, so a swipe doesn't end the session. Once the timer has finished, there
+  // is nothing to end, so this stops listening.
+  useEffect(() => {
+    if (finished || Platform.OS === 'web') {
+      return
+    }
+    let graceId: ReturnType<typeof setTimeout> | undefined
+    const clearGrace = () => {
+      if (graceId !== undefined) {
+        clearTimeout(graceId)
+        graceId = undefined
+      }
+    }
+    const subscription = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active') {
+        clearGrace()
+      } else if (nextState === 'background') {
+        clearGrace()
+        router.back()
+      } else if (nextState === 'inactive' && graceId === undefined) {
+        graceId = setTimeout(() => router.back(), INACTIVE_GRACE_MS)
+      }
+    })
+    return () => {
+      clearGrace()
+      subscription.remove()
     }
   }, [finished])
 
@@ -536,6 +568,8 @@ const SCREEN_PADDING = 20
 const PROMPT_FADE_MS = 350
 // The passage appears this long after a prompt, so the prompt can settle first. A tap shows it sooner.
 const PASSAGE_REVEAL_DELAY_MS = 5000
+// How long the app can sit inactive (not yet in the background) before the session ends.
+const INACTIVE_GRACE_MS = 10_000
 // The passage fades in over this long, and fades out over the shorter exit time on a swipe.
 const PASSAGE_FADE_MS = 500
 const PASSAGE_EXIT_MS = 300
