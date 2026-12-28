@@ -46,6 +46,7 @@ import {
   subscribeToFullNameChanges,
 } from '../lib/profile'
 import { unpinPassage } from '../lib/pinned-passage'
+import { forgetRecentSearches } from '../lib/recent-searches'
 import {
   deleteAllLocalTestimonyData,
   deleteUnsyncedTestimonies,
@@ -307,6 +308,7 @@ export default function AccountScreen() {
         forgetAvatar(user.id)
         forgetFullName(user.id)
         forgetAutoPlay(user.id)
+        forgetRecentSearches(user.id)
       }
       showAppToast(
         kind === 'device'
@@ -337,6 +339,7 @@ export default function AccountScreen() {
         forgetAvatar(user.id)
         forgetFullName(user.id)
         forgetAutoPlay(user.id)
+        forgetRecentSearches(user.id)
       }
       // The server has deleted the testimonies, so the device copies go too. Their rows are keyed by
       // this user, so a failure here leaves nothing another account can see. The delete still counts.
