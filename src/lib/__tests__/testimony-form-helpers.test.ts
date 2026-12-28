@@ -42,13 +42,6 @@ describe('resolveWhenPreset', () => {
       year: 2025,
     })
   })
-
-  it('resolves three years ago to the same month three years earlier', () => {
-    expect(resolveWhenPreset(presetById('three-years-ago'), NOW)).toEqual({
-      month: 6,
-      year: 2023,
-    })
-  })
 })
 
 describe('matchWhenPreset', () => {

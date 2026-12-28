@@ -6,8 +6,7 @@ const SUGGESTED_TITLE_MAX = 48
 // How much of the story the field's spoken label reads before it stops.
 const STORY_LABEL_MAX = 160
 
-export type WhenPresetId =
-  'this-month' | 'last-month' | 'last-year' | 'three-years-ago'
+export type WhenPresetId = 'this-month' | 'last-month' | 'last-year'
 
 export type WhenPreset = {
   id: WhenPresetId
@@ -21,7 +20,6 @@ export const WHEN_PRESETS: WhenPreset[] = [
   { id: 'this-month', label: 'This month', monthsBack: 0 },
   { id: 'last-month', label: 'Last month', monthsBack: 1 },
   { id: 'last-year', label: 'Last year', monthsBack: 12 },
-  { id: 'three-years-ago', label: 'Three years ago', monthsBack: 36 },
 ]
 
 // Returns the month (1 to 12) and year a preset points to, counted back from `now`.
