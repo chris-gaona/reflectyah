@@ -146,45 +146,6 @@ describe('buildSpeechUtterances', () => {
   })
 })
 
-describe('pickSpeechVoice', () => {
-  const voice = (
-    identifier: string,
-    language: string,
-    quality = 'Default',
-  ) => ({
-    identifier,
-    language,
-    quality,
-  })
-
-  it('prefers an Enhanced US English voice', () => {
-    expect(
-      pickSpeechVoice([
-        voice('uk-enh', 'en-GB', 'Enhanced'),
-        voice('us-default', 'en-US'),
-        voice('us-enh', 'en-US', 'Enhanced'),
-      ]),
-    ).toBe('us-enh')
-  })
-
-  it('does not pin a default US English voice', () => {
-    expect(
-      pickSpeechVoice([voice('fr', 'fr-FR'), voice('us', 'en_US')]),
-    ).toBeUndefined()
-  })
-
-  it('does not pin an Enhanced voice that is not US English', () => {
-    expect(
-      pickSpeechVoice([voice('gb-enh', 'en-GB', 'Enhanced')]),
-    ).toBeUndefined()
-  })
-
-  it('returns undefined when there are no voices', () => {
-    expect(pickSpeechVoice([voice('fr', 'fr-FR')])).toBeUndefined()
-    expect(pickSpeechVoice([])).toBeUndefined()
-  })
-})
-
 describe('hasEnhancedUsEnglishVoice', () => {
   const voice = (
     identifier: string,
@@ -223,5 +184,35 @@ describe('hasEnhancedUsEnglishVoice', () => {
 
   it('is false when there are no voices', () => {
     expect(hasEnhancedUsEnglishVoice([])).toBe(false)
+  })
+})
+
+describe('pickSpeechVoice', () => {
+  const voice = (identifier: string, quality = 'Default') => ({
+    identifier,
+    language: 'en-US',
+    quality,
+  })
+  const premium = voice('com.apple.voice.premium.en-US.Ava')
+
+  it('prefers Premium over Enhanced', () => {
+    expect(pickSpeechVoice([voice('enh', 'Enhanced'), premium])).toBe(
+      premium.identifier,
+    )
+  })
+
+  it('picks an Enhanced voice over a basic one', () => {
+    expect(pickSpeechVoice([voice('basic'), voice('enh', 'Enhanced')])).toBe(
+      'enh',
+    )
+  })
+
+  it('leaves the choice to the system when there is only a basic voice', () => {
+    expect(pickSpeechVoice([voice('basic')])).toBeUndefined()
+    expect(pickSpeechVoice([])).toBeUndefined()
+  })
+
+  it('counts a Premium voice as a good voice', () => {
+    expect(hasEnhancedUsEnglishVoice([premium])).toBe(true)
   })
 })

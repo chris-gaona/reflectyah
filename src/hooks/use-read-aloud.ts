@@ -6,16 +6,11 @@ import { AccessibilityInfo, AppState, Platform } from 'react-native'
 
 import {
   buildSpeechUtterances,
-  hasEnhancedUsEnglishVoice,
-  pickSpeechVoice,
+  SPEECH_LANGUAGE,
   type SpeechSegment,
-  type SpeechVoiceOption,
 } from '../lib/read-aloud'
 
-// Matches the voice search language, so reading and voice search expect the same kind of speech.
-const SPEECH_LANGUAGE = 'en-US'
-// Slightly slower than the default 1.0. Reads more clearly at this pace.
-const SPEECH_RATE = 0.85
+import { useSpeechVoice } from './use-speech-voice'
 
 export type ReadAloud = {
   isSpeaking: boolean
@@ -28,7 +23,8 @@ export type ReadAloud = {
   // Whether the device has an Enhanced US English voice. Null until the voice list has loaded.
   hasEnhancedVoice: boolean | null
   // Reads the voice list again, so a voice installed in system settings is picked up.
-  refreshVoices: () => Promise<void>
+  // Resolves to whether an Enhanced voice is now installed, or null if the list couldn't be read.
+  refreshVoices: () => Promise<boolean | null>
   play: () => void
   stop: () => void
 }
@@ -52,79 +48,53 @@ type Playing = {
 export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
   const [playing, setPlaying] = useState<Playing | null>(null)
   const [screenReaderOn, setScreenReaderOn] = useState(false)
-  const [hasEnhancedVoice, setHasEnhancedVoice] = useState<boolean | null>(null)
   const sessionRef = useRef(0)
-  // An Enhanced US English voice, or undefined to use the system voice choice.
-  const voiceRef = useRef<string | undefined>(undefined)
-  // Counts voice-list requests, so an older response that arrives late is ignored.
-  const voiceRequestRef = useRef(0)
+  const { hasEnhancedVoice, refreshVoices, voiceRef } = useSpeechVoice()
 
   // Read by the autoplay effect when content arrives, so it never sees stale settings.
   const autoPlayRef = useRef(autoPlay)
   const screenReaderRef = useRef(screenReaderOn)
 
-  // Voice identifiers are per device and can change when the user installs a voice, so the
-  // list is read again on mount, on each return to the app, and when the player asks.
-  const applyVoices = useCallback((voices: SpeechVoiceOption[]) => {
-    voiceRef.current = pickSpeechVoice(voices)
-    setHasEnhancedVoice(hasEnhancedUsEnglishVoice(voices))
-  }, [])
-
-  const refreshVoices = useCallback((): Promise<void> => {
-    voiceRequestRef.current += 1
-    const request = voiceRequestRef.current
-    return Speech.getAvailableVoicesAsync()
-      .then(voices => {
-        if (request === voiceRequestRef.current) {
-          applyVoices(voices)
-        }
-      })
-      .catch(() => {
-        // Keeps the last known voice, or the system default if none was found yet.
-      })
-  }, [applyVoices])
-
-  useEffect(() => {
-    refreshVoices()
-  }, [refreshVoices])
-
   // Speaks every segment in the list. Only calls the speech engine; the state changes
   // come from its callbacks, so this is safe to call from an effect.
-  const speakSegments = useCallback((list: SpeechSegment[]) => {
-    sessionRef.current += 1
-    const session = sessionRef.current
-    Speech.stop()
+  const speakSegments = useCallback(
+    (list: SpeechSegment[]) => {
+      sessionRef.current += 1
+      const session = sessionRef.current
+      Speech.stop()
 
-    const utterances = buildSpeechUtterances(list)
-    const lastIndex = utterances.length - 1
+      const utterances = buildSpeechUtterances(list)
+      const lastIndex = utterances.length - 1
 
-    utterances.forEach((utterance, index) => {
-      Speech.speak(utterance.text, {
-        language: SPEECH_LANGUAGE,
-        rate: SPEECH_RATE,
-        voice: voiceRef.current,
-        onStart: () => {
-          if (session === sessionRef.current) {
-            setPlaying({
-              segments: list,
-              segmentIndex: utterance.segmentIndex,
-            })
-          }
-        },
-        onDone: () => {
-          if (session === sessionRef.current && index === lastIndex) {
-            setPlaying(null)
-          }
-        },
-        onError: error => {
-          if (session === sessionRef.current) {
-            setPlaying(null)
-          }
-          Sentry.captureException(error, { tags: { feature: 'read-aloud' } })
-        },
+      utterances.forEach((utterance, index) => {
+        // No rate is set, so reading plays at the same speed as the preview in system settings.
+        Speech.speak(utterance.text, {
+          language: SPEECH_LANGUAGE,
+          voice: voiceRef.current,
+          onStart: () => {
+            if (session === sessionRef.current) {
+              setPlaying({
+                segments: list,
+                segmentIndex: utterance.segmentIndex,
+              })
+            }
+          },
+          onDone: () => {
+            if (session === sessionRef.current && index === lastIndex) {
+              setPlaying(null)
+            }
+          },
+          onError: error => {
+            if (session === sessionRef.current) {
+              setPlaying(null)
+            }
+            Sentry.captureException(error, { tags: { feature: 'read-aloud' } })
+          },
+        })
       })
-    })
-  }, [])
+    },
+    [voiceRef],
+  )
 
   // Ends any reading now. Event handlers and the app or screen lifecycle call this.
   const stopSpeech = useCallback(() => {
@@ -175,13 +145,10 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
   }, [segments, speakSegments])
 
   // Stops when the app leaves the foreground, so speech never continues in the background.
-  // Coming back to the app re-reads the voices, in case one was installed in system settings.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') {
         stopSpeech()
-      } else {
-        refreshVoices()
       }
     })
 
@@ -189,7 +156,7 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
       subscription.remove()
       stopSpeech()
     }
-  }, [stopSpeech, refreshVoices])
+  }, [stopSpeech])
 
   // Stops when the screen loses focus, such as when another tab or screen opens.
   useFocusEffect(

@@ -6,6 +6,12 @@ import {
 } from '../search-results'
 import { remainingSearchesMessage } from '../remaining-searches-pill'
 
+// The voice setup sheet is built on @gorhom/bottom-sheet, which needs gesture handler and
+// Reanimated to load. These text-only tests don't open the sheet, so it is stubbed out.
+jest.mock('../voice-setup-sheet', () => ({
+  VoiceSetupSheet: () => null,
+}))
+
 // Reanimated's native worklets don't start under Jest. This stub covers only what
 // the components use, so these text-only tests can load them.
 jest.mock('react-native-reanimated', () => {

@@ -22,13 +22,17 @@ import {
   SettingsSwitchRow,
 } from '../components/settings-group'
 import { SignOutSheet, type UnsyncedChoice } from '../components/sign-out-sheet'
+import { VoiceSetupSheet } from '../components/voice-setup-sheet'
 import { WebSiteFooter } from '../components/web-site-footer'
 import { useAuth } from '../hooks/use-auth'
 import { useAutoPlaySetting } from '../hooks/use-auto-play-setting'
 import { useIsOnline } from '../hooks/use-is-online'
 import { forgetAvatar, useAvatar, type AvatarState } from '../hooks/use-avatar'
+import { useSpeechVoice } from '../hooks/use-speech-voice'
 import { useTestimonyDb } from '../hooks/use-testimony-db'
+import { useVoicePromptDismissed } from '../hooks/use-voice-prompt-dismissed'
 import { removeAvatar } from '../lib/avatar'
+import { SPEECH_LANGUAGE } from '../lib/read-aloud'
 import {
   chooseAvatarPhoto,
   takeAvatarPhoto,
@@ -81,6 +85,11 @@ export default function AccountScreen() {
   // Shown at sign-out when synced testimonies have changes the server doesn't have yet.
   const [unsyncedPromptOpen, setUnsyncedPromptOpen] = useState(false)
   const [unsyncedCount, setUnsyncedCount] = useState(0)
+  // Shown from the read-aloud voice row when the device has no Enhanced voice.
+  const [voiceSheetOpen, setVoiceSheetOpen] = useState(false)
+  const speechVoice = useSpeechVoice()
+  // Shared with the search player's hint, so "Not now" in either sheet hides the hint on both.
+  const voicePrompt = useVoicePromptDismissed(SPEECH_LANGUAGE)
   // Read when the user picks an option, so it can't be stale by then.
   const signOutKind = useRef<SignOutKind>('device')
   const { db } = useTestimonyDb()
@@ -521,6 +530,27 @@ export default function AccountScreen() {
                 onValueChange={next => void handleAutoPlayChange(next)}
                 accessibilityHint="Starts reading each search result aloud when it arrives"
               />
+              <SettingsRow
+                title="Read-aloud voice"
+                icon="volume-low"
+                value={
+                  speechVoice.hasEnhancedVoice === null
+                    ? undefined
+                    : speechVoice.hasEnhancedVoice
+                      ? 'Enhanced'
+                      : 'Standard'
+                }
+                onPress={
+                  speechVoice.hasEnhancedVoice === false
+                    ? () => setVoiceSheetOpen(true)
+                    : undefined
+                }
+                accessibilityHint={
+                  speechVoice.hasEnhancedVoice === false
+                    ? 'Shows how to download a more natural voice on this phone'
+                    : undefined
+                }
+              />
             </SettingsGroup>
           </>
         ) : (
@@ -640,6 +670,12 @@ export default function AccountScreen() {
         count={unsyncedCount}
         onClose={() => setUnsyncedPromptOpen(false)}
         onChoose={choice => void chooseUnsynced(choice)}
+      />
+      <VoiceSetupSheet
+        visible={voiceSheetOpen}
+        onClose={() => setVoiceSheetOpen(false)}
+        onRecheck={speechVoice.refreshVoices}
+        onNotNow={voicePrompt.dismiss}
       />
     </>
   )

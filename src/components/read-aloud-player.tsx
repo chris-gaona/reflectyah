@@ -1,24 +1,48 @@
 import { FontAwesome6 } from '@expo/vector-icons'
+import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { ReadAloud } from '../hooks/use-read-aloud'
+import { useVoicePromptDismissed } from '../hooks/use-voice-prompt-dismissed'
 import { lightTap } from '../lib/haptics'
+import { SPEECH_LANGUAGE } from '../lib/read-aloud'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
+
+import { VoiceSetupSheet } from './voice-setup-sheet'
 
 // Shown under the player on iPhone, since the silent switch silences speech.
 export const SILENT_SWITCH_HINT =
   'No sound? Turn off the silent switch on your iPhone.'
 
+// Shown while the device has no Enhanced voice. Goes away once one is installed, or once the
+// user says "Not now" in the setup sheet.
+export const VOICE_HINT = 'Voice sounds robotic?'
+
+// Extra tap area around the hint link. With the visible link (about 28 pt tall), this gives at least 44 pt.
+const HINT_ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 }
+
 type ReadAloudPlayerProps = {
   readAloud: ReadAloud
 }
 
-// Read-aloud control. One button: it reads, or stops when it is reading.
+// Read-aloud control. One button: it reads, or stops when it is reading. When the device has no
+// Enhanced voice, a small hint offers to set one up. It never shows on its own, and never blocks reading.
 export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
   const colors = useThemeColors()
-  const { isSpeaking, statusLabel, canPlay, showSilentHint, play, stop } =
-    readAloud
+  const {
+    isSpeaking,
+    statusLabel,
+    canPlay,
+    showSilentHint,
+    hasEnhancedVoice,
+    refreshVoices,
+    play,
+    stop,
+  } = readAloud
+  const { dismissed, dismiss } = useVoicePromptDismissed(SPEECH_LANGUAGE)
+  const [voiceSheetOpen, setVoiceSheetOpen] = useState(false)
+  const showVoiceHint = hasEnhancedVoice === false && !dismissed
 
   return (
     <View style={styles.player}>
@@ -60,11 +84,38 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
           {isSpeaking ? statusLabel : 'Read aloud'}
         </Text>
       </Pressable>
+      {showVoiceHint ? (
+        <View style={styles.voiceHint}>
+          <Text style={[styles.hint, { color: colors.textMuted }]}>
+            {VOICE_HINT}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Shows how to download a more natural voice on this phone"
+            hitSlop={HINT_ACTION_HIT_SLOP}
+            onPress={() => setVoiceSheetOpen(true)}
+            style={({ pressed }) => [
+              styles.hintAction,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Text style={[styles.hintActionText, { color: colors.text }]}>
+              Get a more natural voice
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
       {showSilentHint ? (
         <Text style={[styles.hint, { color: colors.textMuted }]}>
           {SILENT_SWITCH_HINT}
         </Text>
       ) : null}
+      <VoiceSetupSheet
+        visible={voiceSheetOpen}
+        onClose={() => setVoiceSheetOpen(false)}
+        onRecheck={refreshVoices}
+        onNotNow={dismiss}
+      />
     </View>
   )
 }
@@ -88,6 +139,22 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontFamily: fontFamily.title,
     fontSize: 16,
+  },
+  voiceHint: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+  },
+  // Kept compact so the silent-switch hint sits close below. The tap area is widened with hitSlop.
+  hintAction: {
+    paddingVertical: 4,
+    justifyContent: 'center',
+  },
+  hintActionText: {
+    fontFamily: fontFamily.title,
+    fontSize: 14,
+    textDecorationLine: 'underline',
   },
   hint: {
     fontFamily: fontFamily.body,

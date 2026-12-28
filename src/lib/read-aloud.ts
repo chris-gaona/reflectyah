@@ -4,6 +4,10 @@ import type { SearchResult } from './bible-search'
 // so longer text is split. Kept well under the limit.
 export const SPEECH_CHUNK_MAX_CHARS = 3000
 
+// Matches the voice search language, so reading and voice search expect the same kind of speech.
+// The better-voice prompt is remembered per language under this same code.
+export const SPEECH_LANGUAGE = 'en-US'
+
 // One thing read aloud on its own. statusLabel is what the player says while it reads it.
 export type SpeechSegment = {
   text: string
@@ -121,28 +125,34 @@ function splitAtSpaces(text: string, maxChars: number): string[] {
   return pieces
 }
 
-// An Enhanced US English voice: the only kind the app pins. Android can list the language as
-// en_US, so the separator is normalized first.
-function isEnhancedUsEnglish(voice: SpeechVoiceOption): boolean {
-  return (
-    voice.language.toLowerCase().replace('_', '-').startsWith('en-us') &&
-    voice.quality === 'Enhanced'
-  )
+// How natural a US English voice is: 2 for Premium, 1 for Enhanced, 0 for anything else.
+// expo-speech reports iOS Premium voices as "Default" quality, so they are recognized by their
+// identifier. Android can list the language as en_US, so the separator is normalized first.
+function usEnglishVoiceRank(voice: SpeechVoiceOption): number {
+  if (!voice.language.toLowerCase().replace('_', '-').startsWith('en-us')) {
+    return 0
+  }
+  if (voice.identifier.includes('.premium.')) {
+    return 2
+  }
+  return voice.quality === 'Enhanced' ? 1 : 0
 }
 
-// Picks an Enhanced US English voice when the device has one. Returns undefined otherwise, so
-// the app uses the system voice choice. A default voice is never pinned, because that would
-// override what the user picked in system settings.
+// The most natural US English voice on the device, or undefined when there is only a basic one.
 export function pickSpeechVoice(
   voices: SpeechVoiceOption[],
 ): string | undefined {
-  return voices.find(isEnhancedUsEnglish)?.identifier
+  const best = Math.max(0, ...voices.map(usEnglishVoiceRank))
+  if (best === 0) {
+    return undefined
+  }
+  return voices.find(voice => usEnglishVoiceRank(voice) === best)?.identifier
 }
 
-// True when the device has an Enhanced US English voice, the best voice the app reads with.
-// False means the user could get a more natural voice by downloading one in system settings.
+// True when the device has a Premium or Enhanced US English voice. False means the user could
+// get a more natural voice by downloading one in system settings.
 export function hasEnhancedUsEnglishVoice(
   voices: SpeechVoiceOption[],
 ): boolean {
-  return voices.some(isEnhancedUsEnglish)
+  return voices.some(voice => usEnglishVoiceRank(voice) > 0)
 }
