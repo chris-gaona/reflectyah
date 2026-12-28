@@ -504,6 +504,12 @@ export default function AccountScreen() {
                 onPress={() => router.push('/change-password')}
                 accessibilityHint="Sets a new password for this account"
               />
+            </SettingsGroup>
+
+            <SettingsGroup
+              title="Search"
+              footer="Reads each search's commentary and passages aloud as soon as the results arrive."
+            >
               <SettingsRow
                 title="Recent searches"
                 icon="clock-rotate-left"
@@ -511,12 +517,6 @@ export default function AccountScreen() {
                 onPress={() => router.push('/recent-searches')}
                 accessibilityHint="Shows searches you ran on this device"
               />
-            </SettingsGroup>
-
-            <SettingsGroup
-              title="Search"
-              footer="Reads each search's commentary and passages aloud as soon as the results arrive."
-            >
               <SettingsSwitchRow
                 title="Read results aloud"
                 icon="volume-high"
