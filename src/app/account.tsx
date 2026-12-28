@@ -515,7 +515,7 @@ export default function AccountScreen() {
 
             <SettingsGroup
               title="Search"
-              footer="Reads each search's commentary and passages aloud as soon as the results arrive. On iPhone, sound stays off while the silent switch is on."
+              footer="Reads each search's commentary and passages aloud as soon as the results arrive."
             >
               <SettingsSwitchRow
                 title="Read results aloud"

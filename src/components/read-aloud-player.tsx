@@ -11,10 +11,6 @@ import { useThemeColors } from '../theme/use-theme-colors'
 
 import { VoiceSetupSheet } from './voice-setup-sheet'
 
-// Shown under the player on iPhone, since the silent switch silences speech.
-export const SILENT_SWITCH_HINT =
-  'No sound? Turn off the silent switch on your iPhone.'
-
 // Shown while the device has no Enhanced voice. Goes away once one is installed, or once the
 // user says "Not now" in the setup sheet.
 export const VOICE_HINT = 'Voice sounds robotic?'
@@ -36,7 +32,6 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
     statusLabel,
     canPlay,
     screenReaderOn,
-    showSilentHint,
     hasEnhancedVoice,
     refreshVoices,
     play,
@@ -147,11 +142,6 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
           </Pressable>
         </View>
       ) : null}
-      {showSilentHint ? (
-        <Text style={[styles.hint, { color: colors.textMuted }]}>
-          {SILENT_SWITCH_HINT}
-        </Text>
-      ) : null}
       <VoiceSetupSheet
         visible={voiceSheetOpen}
         onClose={() => setVoiceSheetOpen(false)}
@@ -205,7 +195,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: 12,
   },
-  // Kept compact so the silent-switch hint sits close below. The tap area is widened with hitSlop.
+  // Kept compact. The tap area is widened with hitSlop.
   hintAction: {
     paddingVertical: 4,
     justifyContent: 'center',

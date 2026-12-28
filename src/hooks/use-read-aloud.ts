@@ -9,6 +9,7 @@ import {
   SPEECH_LANGUAGE,
   type SpeechSegment,
 } from '../lib/read-aloud'
+import { allowSpeechInSilentMode } from '../lib/speech-audio-mode'
 
 import { useScreenReaderOn } from './use-screen-reader-on'
 import { useSpeechVoice } from './use-speech-voice'
@@ -23,9 +24,6 @@ export type ReadAloud = {
   canPlay: boolean
   // VoiceOver or TalkBack is on. The screen reader reads the results, so playback is off.
   screenReaderOn: boolean
-  // iPhones keep the speaker silent while the silent switch is on, and the app cannot read
-  // that switch. So the player always shows a hint on iOS.
-  showSilentHint: boolean
   // Whether the device has an Enhanced US English voice. Null until the voice list has loaded.
   hasEnhancedVoice: boolean | null
   // The name of the voice that will be used, or "System default". Null until the voice list has loaded.
@@ -84,36 +82,47 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
       const utterances = buildSpeechUtterances(list)
       const lastIndex = utterances.length - 1
 
-      utterances.forEach((utterance, index) => {
-        if (index < fromUtterance) {
-          return
-        }
-        // No rate is set, so reading plays at the same speed as the preview in system settings.
-        Speech.speak(utterance.text, {
-          language: SPEECH_LANGUAGE,
-          voice: voiceRef.current,
-          onStart: () => {
-            if (session === sessionRef.current) {
-              setPlaying({
-                segments: list,
-                segmentIndex: utterance.segmentIndex,
-                utteranceIndex: index,
-                paused: false,
+      const speakFrom = () =>
+        utterances.forEach((utterance, index) => {
+          if (index < fromUtterance) {
+            return
+          }
+          // No rate is set, so reading plays at the same speed as the preview in system settings.
+          Speech.speak(utterance.text, {
+            language: SPEECH_LANGUAGE,
+            voice: voiceRef.current,
+            useApplicationAudioSession: true,
+            onStart: () => {
+              if (session === sessionRef.current) {
+                setPlaying({
+                  segments: list,
+                  segmentIndex: utterance.segmentIndex,
+                  utteranceIndex: index,
+                  paused: false,
+                })
+              }
+            },
+            onDone: () => {
+              if (session === sessionRef.current && index === lastIndex) {
+                setPlaying(null)
+              }
+            },
+            onError: error => {
+              if (session === sessionRef.current) {
+                setPlaying(null)
+              }
+              Sentry.captureException(error, {
+                tags: { feature: 'read-aloud' },
               })
-            }
-          },
-          onDone: () => {
-            if (session === sessionRef.current && index === lastIndex) {
-              setPlaying(null)
-            }
-          },
-          onError: error => {
-            if (session === sessionRef.current) {
-              setPlaying(null)
-            }
-            Sentry.captureException(error, { tags: { feature: 'read-aloud' } })
-          },
+            },
+          })
         })
+
+      // Read-aloud plays with the silent switch on. The audio mode has to be set before speech starts.
+      void allowSpeechInSilentMode().then(() => {
+        if (session === sessionRef.current) {
+          speakFrom()
+        }
       })
     },
     [voiceRef],
@@ -223,7 +232,6 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
       'Read aloud',
     canPlay: segments.length > 0 && !screenReaderOn,
     screenReaderOn,
-    showSilentHint: Platform.OS === 'ios',
     hasEnhancedVoice,
     voiceName,
     refreshVoices,

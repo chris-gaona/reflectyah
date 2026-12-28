@@ -30,6 +30,7 @@ import {
   getStoredVoiceIdentifier,
   setStoredVoiceIdentifier,
 } from '../lib/read-aloud-voice-choice'
+import { allowSpeechInSilentMode } from '../lib/speech-audio-mode'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -159,9 +160,13 @@ export default function ReadAloudVoiceScreen() {
       return
     }
     Speech.stop()
-    Speech.speak(PREVIEW_TEXT, {
-      language: SPEECH_LANGUAGE,
-      voice: resolveSpeechVoice(voices ?? [], identifier, isIos),
+    // Previews play with the silent switch on, the same as read-aloud.
+    void allowSpeechInSilentMode().then(() => {
+      Speech.speak(PREVIEW_TEXT, {
+        language: SPEECH_LANGUAGE,
+        voice: resolveSpeechVoice(voices ?? [], identifier, isIos),
+        useApplicationAudioSession: true,
+      })
     })
   }
 
