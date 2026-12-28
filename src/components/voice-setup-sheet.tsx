@@ -25,10 +25,11 @@ type VoiceSetupSheetProps = {
   onNotNow: () => void
 }
 
-// iOS can't open Spoken Content from an app, so the steps are the only guide there.
+// iOS can't open the speech settings from an app, so the steps are the only guide there.
+// The pane is "Read & Speak" on iOS 26; older iOS calls it "Spoken Content". Confirm on a device.
 const IOS_STEPS = [
   'Open Settings, then tap Accessibility.',
-  'Tap Spoken Content, then Voices.',
+  'Tap Read & Speak, then Voices.',
   'Choose English, then download a voice marked Premium or Enhanced.',
   'Come back here and tap I’ve installed one.',
 ]

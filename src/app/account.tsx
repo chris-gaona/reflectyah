@@ -22,6 +22,7 @@ import {
   SettingsSwitchRow,
 } from '../components/settings-group'
 import { SignOutSheet, type UnsyncedChoice } from '../components/sign-out-sheet'
+import { VoiceSetupSheet } from '../components/voice-setup-sheet'
 import { WebSiteFooter } from '../components/web-site-footer'
 import { useAuth } from '../hooks/use-auth'
 import { useAutoPlaySetting } from '../hooks/use-auto-play-setting'
@@ -79,6 +80,7 @@ export default function AccountScreen() {
   // so the live avatar would show the placeholder and the circle would jump.
   const [leavingAvatar, setLeavingAvatar] = useState<AvatarState>()
   const [photoOptionsOpen, setPhotoOptionsOpen] = useState(false)
+  const [voiceSetupOpen, setVoiceSetupOpen] = useState(false)
   // Shown at sign-out when synced testimonies have changes the server doesn't have yet.
   const [unsyncedPromptOpen, setUnsyncedPromptOpen] = useState(false)
   const [unsyncedCount, setUnsyncedCount] = useState(0)
@@ -513,7 +515,7 @@ export default function AccountScreen() {
 
             <SettingsGroup
               title="Search"
-              footer="Reads each search's commentary and passages aloud as soon as the results arrive. The AI disclaimer and passage credits are not read. On iPhone, sound stays off while the silent switch is on."
+              footer="Reads each search's commentary and passages aloud as soon as the results arrive. On iPhone, sound stays off while the silent switch is on."
             >
               <SettingsSwitchRow
                 title="Read results aloud"
@@ -529,6 +531,12 @@ export default function AccountScreen() {
                 value={speechVoice.voiceName ?? undefined}
                 onPress={() => router.push('/read-aloud-voice')}
                 accessibilityHint="Choose the voice that reads search results aloud"
+              />
+              <SettingsRow
+                title="Get more natural voices"
+                icon="download"
+                onPress={() => setVoiceSetupOpen(true)}
+                accessibilityHint="Shows how to download a more natural read-aloud voice on this phone"
               />
             </SettingsGroup>
           </>
@@ -636,6 +644,13 @@ export default function AccountScreen() {
         ) : null}
         {Platform.OS === 'web' ? <WebSiteFooter variant="compact" /> : null}
       </ScrollView>
+      <VoiceSetupSheet
+        visible={voiceSetupOpen}
+        onClose={() => setVoiceSetupOpen(false)}
+        onRecheck={speechVoice.refreshVoices}
+        // "Not now" only closes this sheet. The search player's hint keeps its own setting.
+        onNotNow={() => {}}
+      />
       <AvatarOptionsSheet
         visible={photoOptionsOpen}
         hasPhoto={avatar.url !== null}
