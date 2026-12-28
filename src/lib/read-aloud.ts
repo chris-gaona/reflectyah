@@ -136,3 +136,15 @@ export function pickSpeechVoice(
   const best = pool.find(voice => voice.quality === 'Enhanced') ?? pool[0]
   return best?.identifier
 }
+
+// True when the device has an Enhanced US English voice, the best voice the app reads with.
+// False means the user could get a more natural voice by downloading one in system settings.
+export function hasEnhancedUsEnglishVoice(
+  voices: SpeechVoiceOption[],
+): boolean {
+  return voices.some(
+    voice =>
+      voice.language.toLowerCase().replace('_', '-').startsWith('en-us') &&
+      voice.quality === 'Enhanced',
+  )
+}

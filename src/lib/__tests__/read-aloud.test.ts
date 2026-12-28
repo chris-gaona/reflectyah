@@ -2,6 +2,7 @@ import type { SearchResult } from '../bible-search'
 import {
   buildSearchSegments,
   buildSpeechUtterances,
+  hasEnhancedUsEnglishVoice,
   pickSpeechVoice,
   spokenReference,
   splitForSpeech,
@@ -181,5 +182,46 @@ describe('pickSpeechVoice', () => {
   it('returns undefined when there is no English voice', () => {
     expect(pickSpeechVoice([voice('fr', 'fr-FR')])).toBeUndefined()
     expect(pickSpeechVoice([])).toBeUndefined()
+  })
+})
+
+describe('hasEnhancedUsEnglishVoice', () => {
+  const voice = (
+    identifier: string,
+    language: string,
+    quality = 'Default',
+  ) => ({
+    identifier,
+    language,
+    quality,
+  })
+
+  it('is true for an Enhanced US English voice', () => {
+    expect(
+      hasEnhancedUsEnglishVoice([
+        voice('us-default', 'en-US'),
+        voice('us-enh', 'en-US', 'Enhanced'),
+      ]),
+    ).toBe(true)
+  })
+
+  it('accepts the underscore language format Android can return', () => {
+    expect(
+      hasEnhancedUsEnglishVoice([voice('us-enh', 'en_US', 'Enhanced')]),
+    ).toBe(true)
+  })
+
+  it('is false when only default US English voices are installed', () => {
+    expect(hasEnhancedUsEnglishVoice([voice('us', 'en-US')])).toBe(false)
+  })
+
+  it('is false when only a non-US Enhanced English voice is installed', () => {
+    expect(
+      hasEnhancedUsEnglishVoice([voice('gb-enh', 'en-GB', 'Enhanced')]),
+    ).toBe(false)
+  })
+
+  it('is false when there are no voices', () => {
+    expect(hasEnhancedUsEnglishVoice([])).toBe(false)
   })
 })
