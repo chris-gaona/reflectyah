@@ -6,8 +6,10 @@ import { AccessibilityInfo, AppState, Platform } from 'react-native'
 
 import {
   buildSpeechUtterances,
+  hasEnhancedUsEnglishVoice,
   pickSpeechVoice,
   type SpeechSegment,
+  type SpeechVoiceOption,
 } from '../lib/read-aloud'
 
 // Matches the voice search language, so reading and voice search expect the same kind of speech.
@@ -23,6 +25,10 @@ export type ReadAloud = {
   // iPhones keep the speaker silent while the silent switch is on, and the app cannot read
   // that switch. So the player always shows a hint on iOS.
   showSilentHint: boolean
+  // Whether the device has an Enhanced US English voice. Null until the voice list has loaded.
+  hasEnhancedVoice: boolean | null
+  // Reads the voice list again, so a voice installed in system settings is picked up.
+  refreshVoices: () => Promise<void>
   play: () => void
   stop: () => void
 }
@@ -46,31 +52,41 @@ type Playing = {
 export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
   const [playing, setPlaying] = useState<Playing | null>(null)
   const [screenReaderOn, setScreenReaderOn] = useState(false)
+  const [hasEnhancedVoice, setHasEnhancedVoice] = useState<boolean | null>(null)
   const sessionRef = useRef(0)
-  // The device's best English voice. Set once the voice list loads; undefined uses the system default.
+  // An Enhanced US English voice, or undefined to use the system voice choice.
   const voiceRef = useRef<string | undefined>(undefined)
+  // Counts voice-list requests, so an older response that arrives late is ignored.
+  const voiceRequestRef = useRef(0)
 
   // Read by the autoplay effect when content arrives, so it never sees stale settings.
   const autoPlayRef = useRef(autoPlay)
   const screenReaderRef = useRef(screenReaderOn)
 
-  // Voice identifiers are per device, so the choice is made each launch, not saved.
-  useEffect(() => {
-    let active = true
-    Speech.getAvailableVoicesAsync()
+  // Voice identifiers are per device and can change when the user installs a voice, so the
+  // list is read again on mount, on each return to the app, and when the player asks.
+  const applyVoices = useCallback((voices: SpeechVoiceOption[]) => {
+    voiceRef.current = pickSpeechVoice(voices)
+    setHasEnhancedVoice(hasEnhancedUsEnglishVoice(voices))
+  }, [])
+
+  const refreshVoices = useCallback((): Promise<void> => {
+    voiceRequestRef.current += 1
+    const request = voiceRequestRef.current
+    return Speech.getAvailableVoicesAsync()
       .then(voices => {
-        if (active) {
-          voiceRef.current = pickSpeechVoice(voices)
+        if (request === voiceRequestRef.current) {
+          applyVoices(voices)
         }
       })
       .catch(() => {
-        // Keeps the system default voice.
+        // Keeps the last known voice, or the system default if none was found yet.
       })
+  }, [applyVoices])
 
-    return () => {
-      active = false
-    }
-  }, [])
+  useEffect(() => {
+    refreshVoices()
+  }, [refreshVoices])
 
   // Speaks every segment in the list. Only calls the speech engine; the state changes
   // come from its callbacks, so this is safe to call from an effect.
@@ -159,10 +175,13 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
   }, [segments, speakSegments])
 
   // Stops when the app leaves the foreground, so speech never continues in the background.
+  // Coming back to the app re-reads the voices, in case one was installed in system settings.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') {
         stopSpeech()
+      } else {
+        refreshVoices()
       }
     })
 
@@ -170,7 +189,7 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
       subscription.remove()
       stopSpeech()
     }
-  }, [stopSpeech])
+  }, [stopSpeech, refreshVoices])
 
   // Stops when the screen loses focus, such as when another tab or screen opens.
   useFocusEffect(
@@ -188,6 +207,8 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
       'Read aloud',
     canPlay: segments.length > 0,
     showSilentHint: Platform.OS === 'ios',
+    hasEnhancedVoice,
+    refreshVoices,
     play: () => {
       if (segments.length === 0) {
         return

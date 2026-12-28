@@ -121,20 +121,22 @@ function splitAtSpaces(text: string, maxChars: number): string[] {
   return pieces
 }
 
-// Picks the most natural English voice on the device: a US English voice, preferring
-// Enhanced quality. Returns undefined when there is no English voice, so the system default is used.
+// An Enhanced US English voice: the only kind the app pins. Android can list the language as
+// en_US, so the separator is normalized first.
+function isEnhancedUsEnglish(voice: SpeechVoiceOption): boolean {
+  return (
+    voice.language.toLowerCase().replace('_', '-').startsWith('en-us') &&
+    voice.quality === 'Enhanced'
+  )
+}
+
+// Picks an Enhanced US English voice when the device has one. Returns undefined otherwise, so
+// the app uses the system voice choice. A default voice is never pinned, because that would
+// override what the user picked in system settings.
 export function pickSpeechVoice(
   voices: SpeechVoiceOption[],
 ): string | undefined {
-  const english = voices.filter(voice =>
-    voice.language.toLowerCase().startsWith('en'),
-  )
-  const usEnglish = english.filter(voice =>
-    voice.language.toLowerCase().replace('_', '-').startsWith('en-us'),
-  )
-  const pool = usEnglish.length > 0 ? usEnglish : english
-  const best = pool.find(voice => voice.quality === 'Enhanced') ?? pool[0]
-  return best?.identifier
+  return voices.find(isEnhancedUsEnglish)?.identifier
 }
 
 // True when the device has an Enhanced US English voice, the best voice the app reads with.
@@ -142,9 +144,5 @@ export function pickSpeechVoice(
 export function hasEnhancedUsEnglishVoice(
   voices: SpeechVoiceOption[],
 ): boolean {
-  return voices.some(
-    voice =>
-      voice.language.toLowerCase().replace('_', '-').startsWith('en-us') &&
-      voice.quality === 'Enhanced',
-  )
+  return voices.some(isEnhancedUsEnglish)
 }

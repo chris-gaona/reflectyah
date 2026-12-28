@@ -167,19 +167,19 @@ describe('pickSpeechVoice', () => {
     ).toBe('us-enh')
   })
 
-  it('falls back to the default US English voice', () => {
-    expect(pickSpeechVoice([voice('fr', 'fr-FR'), voice('us', 'en_US')])).toBe(
-      'us',
-    )
+  it('does not pin a default US English voice', () => {
+    expect(
+      pickSpeechVoice([voice('fr', 'fr-FR'), voice('us', 'en_US')]),
+    ).toBeUndefined()
   })
 
-  it('uses another English voice when there is no US English voice', () => {
-    expect(pickSpeechVoice([voice('fr', 'fr-FR'), voice('gb', 'en-GB')])).toBe(
-      'gb',
-    )
+  it('does not pin an Enhanced voice that is not US English', () => {
+    expect(
+      pickSpeechVoice([voice('gb-enh', 'en-GB', 'Enhanced')]),
+    ).toBeUndefined()
   })
 
-  it('returns undefined when there is no English voice', () => {
+  it('returns undefined when there are no voices', () => {
     expect(pickSpeechVoice([voice('fr', 'fr-FR')])).toBeUndefined()
     expect(pickSpeechVoice([])).toBeUndefined()
   })
