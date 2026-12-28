@@ -14,6 +14,7 @@ import {
 
 import { SettingsGroup } from '../components/settings-group'
 import { VoiceSetupSheet } from '../components/voice-setup-sheet'
+import { useScreenReaderOn } from '../hooks/use-screen-reader-on'
 import { useVoicePromptDismissed } from '../hooks/use-voice-prompt-dismissed'
 import {
   hasEnhancedUsEnglishVoice,
@@ -42,6 +43,8 @@ type VoiceRowProps = {
   checked: boolean
   onSelect: () => void
   onPreview: () => void
+  // Off while VoiceOver or TalkBack is on, so a preview does not talk over the screen reader.
+  showPreview: boolean
 }
 
 // One voice to choose from. Selecting it is a radio button. The preview is a separate button,
@@ -52,6 +55,7 @@ function VoiceRow({
   checked,
   onSelect,
   onPreview,
+  showPreview,
 }: VoiceRowProps) {
   const colors = useThemeColors()
 
@@ -81,17 +85,19 @@ function VoiceRow({
           </Text>
         </View>
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Preview ${title}`}
-        onPress={onPreview}
-        style={({ pressed }) => [
-          styles.previewButton,
-          { opacity: pressed ? 0.6 : 1 },
-        ]}
-      >
-        <FontAwesome6 name="volume-high" size={18} color={colors.text} />
-      </Pressable>
+      {showPreview ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Preview ${title}`}
+          onPress={onPreview}
+          style={({ pressed }) => [
+            styles.previewButton,
+            { opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <FontAwesome6 name="volume-high" size={18} color={colors.text} />
+        </Pressable>
+      ) : null}
     </View>
   )
 }
@@ -107,6 +113,7 @@ export default function ReadAloudVoiceScreen() {
   )
   const [sheetOpen, setSheetOpen] = useState(false)
   const voicePrompt = useVoicePromptDismissed(SPEECH_LANGUAGE)
+  const screenReaderOn = useScreenReaderOn()
   const isIos = Platform.OS === 'ios'
 
   // Reads the voice list. Resolves to whether an Enhanced US English voice is installed, or null.
@@ -148,6 +155,9 @@ export default function ReadAloudVoiceScreen() {
   }
 
   const preview = (identifier: string | null) => {
+    if (screenReaderOn) {
+      return
+    }
     Speech.stop()
     Speech.speak(PREVIEW_TEXT, {
       language: SPEECH_LANGUAGE,
@@ -155,8 +165,9 @@ export default function ReadAloudVoiceScreen() {
     })
   }
 
-  const footer =
-    hasEnhanced === false
+  const footer = screenReaderOn
+    ? 'Previews are off while VoiceOver or TalkBack is on, so they do not talk over it. You can still choose a voice.'
+    : hasEnhanced === false
       ? 'Only a basic voice is installed on this phone. A more natural voice can be downloaded in system settings.'
       : 'Choose a voice, or preview each one first. Read-aloud uses your choice.'
 
@@ -197,6 +208,7 @@ export default function ReadAloudVoiceScreen() {
               checked={selected === null}
               onSelect={() => choose(null)}
               onPreview={() => preview(null)}
+              showPreview={!screenReaderOn}
             />
             {usVoices.map((voice, index) => {
               const availability = voiceAvailabilityLabel(voice)
@@ -210,6 +222,7 @@ export default function ReadAloudVoiceScreen() {
                   checked={selected === voice.identifier}
                   onSelect={() => choose(voice.identifier)}
                   onPreview={() => preview(voice.identifier)}
+                  showPreview={!screenReaderOn}
                 />
               )
             })}

@@ -34,6 +34,7 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
     isSpeaking,
     statusLabel,
     canPlay,
+    screenReaderOn,
     showSilentHint,
     hasEnhancedVoice,
     refreshVoices,
@@ -43,6 +44,12 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
   const { dismissed, dismiss } = useVoicePromptDismissed(SPEECH_LANGUAGE)
   const [voiceSheetOpen, setVoiceSheetOpen] = useState(false)
   const showVoiceHint = hasEnhancedVoice === false && !dismissed
+
+  // With VoiceOver or TalkBack on, the screen reader reads the results. Our player would only
+  // talk over it, so it is hidden.
+  if (screenReaderOn) {
+    return null
+  }
 
   return (
     <View style={styles.player}>

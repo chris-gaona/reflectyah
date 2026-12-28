@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/react-native'
 import { useFocusEffect } from 'expo-router'
 import * as Speech from 'expo-speech'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, AppState, Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
 
 import {
   buildSpeechUtterances,
@@ -10,6 +10,7 @@ import {
   type SpeechSegment,
 } from '../lib/read-aloud'
 
+import { useScreenReaderOn } from './use-screen-reader-on'
 import { useSpeechVoice } from './use-speech-voice'
 
 export type ReadAloud = {
@@ -17,6 +18,8 @@ export type ReadAloud = {
   // What the player says while it is speaking, such as "Reading passage 2 of 5".
   statusLabel: string
   canPlay: boolean
+  // VoiceOver or TalkBack is on. The screen reader reads the results, so playback is off.
+  screenReaderOn: boolean
   // iPhones keep the speaker silent while the silent switch is on, and the app cannot read
   // that switch. So the player always shows a hint on iOS.
   showSilentHint: boolean
@@ -47,7 +50,7 @@ type Playing = {
 // new content ends the old one, and its late callbacks are ignored.
 export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
   const [playing, setPlaying] = useState<Playing | null>(null)
-  const [screenReaderOn, setScreenReaderOn] = useState(false)
+  const screenReaderOn = useScreenReaderOn()
   const sessionRef = useRef(0)
   const { hasEnhancedVoice, refreshVoices, voiceRef } = useSpeechVoice()
 
@@ -108,28 +111,14 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
     screenReaderRef.current = screenReaderOn
   })
 
-  // Tracks VoiceOver and TalkBack. Their own voice would overlap with ours, so autoplay stays off then.
+  // VoiceOver or TalkBack is reading the screen. Its own voice would overlap with ours, so any
+  // reading in progress stops as soon as one is turned on.
   useEffect(() => {
-    let active = true
-    AccessibilityInfo.isScreenReaderEnabled()
-      .then(enabled => {
-        if (active) {
-          setScreenReaderOn(enabled)
-        }
-      })
-      .catch(() => {
-        // Assume no screen reader if the check fails.
-      })
-    const subscription = AccessibilityInfo.addEventListener(
-      'screenReaderChanged',
-      enabled => setScreenReaderOn(enabled),
-    )
-
-    return () => {
-      active = false
-      subscription.remove()
+    if (screenReaderOn) {
+      sessionRef.current += 1
+      Speech.stop()
     }
-  }, [])
+  }, [screenReaderOn])
 
   // New content ends the old reading. With autoplay on, the new content starts reading.
   useEffect(() => {
@@ -165,19 +154,22 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
     }, [stopSpeech]),
   )
 
-  const current = playing?.segments === segments ? playing : null
+  // With a screen reader on, nothing counts as reading, even if a stopped session left its state set.
+  const current =
+    !screenReaderOn && playing?.segments === segments ? playing : null
 
   return {
     isSpeaking: current !== null,
     statusLabel:
       (current && current.segments[current.segmentIndex]?.statusLabel) ||
       'Read aloud',
-    canPlay: segments.length > 0,
+    canPlay: segments.length > 0 && !screenReaderOn,
+    screenReaderOn,
     showSilentHint: Platform.OS === 'ios',
     hasEnhancedVoice,
     refreshVoices,
     play: () => {
-      if (segments.length === 0) {
+      if (segments.length === 0 || screenReaderOn) {
         return
       }
       speakSegments(segments)
