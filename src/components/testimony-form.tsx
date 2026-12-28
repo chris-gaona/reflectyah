@@ -7,6 +7,7 @@ import {
   Alert,
   Animated,
   Easing,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -64,6 +65,12 @@ import { PhotoFocusPicker } from './photo-focus-picker'
 
 // Show the character count once the story is within this many characters of the limit.
 const COUNT_WARNING_WITHIN = 500
+
+// Room the Done bar takes above the keyboard: 42 pt, plus the 11 pt it floats on iOS 26.
+const DONE_BAR_SPACE = Platform.select({ ios: 53, android: 42, default: 0 })
+
+// Margin kept between the focused title and whatever sits above the keyboard.
+const FIELD_CLEARANCE = 24
 
 // How long the saved confirmation stays on screen before the form closes.
 const SAVED_PAUSE_MS = 700
@@ -388,6 +395,8 @@ export function TestimonyForm({
   const [draftSaving, setDraftSaving] = useState(false)
   // Set once the testimony is saved, while the confirmation shows before the form closes.
   const [saved, setSaved] = useState(false)
+  // The pinned footer sits outside the scroll view, so the keyboard-aware scroll has to leave room for it.
+  const [footerHeight, setFooterHeight] = useState(0)
 
   // A staged photo that is never saved is deleted when the form closes. A saved one is kept.
   const photoRef = useRef<StagedPhoto | null>(values.photo)
@@ -713,6 +722,9 @@ export function TestimonyForm({
         style={styles.scroll}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        // The focused field is kept above the Save footer and the Done bar, not just above the keyboard.
+        bottomOffset={footerHeight + DONE_BAR_SPACE + FIELD_CLEARANCE}
+        extraKeyboardSpace={DONE_BAR_SPACE}
       >
         <View style={styles.section}>
           {/* The photo leads the testimony, so the story is written around it. */}
@@ -1010,6 +1022,9 @@ export function TestimonyForm({
       </KeyboardAwareScrollView>
       {/* Save stays pinned at the bottom, outside the scroll, so it shows however long the form is. */}
       <View
+        onLayout={event => {
+          setFooterHeight(event.nativeEvent.layout.height)
+        }}
         style={[
           styles.footer,
           {
