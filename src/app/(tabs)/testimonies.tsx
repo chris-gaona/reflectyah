@@ -13,9 +13,11 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
+import { KeyboardToolbar } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useAppToast } from '../../components/app-toast-provider'
+import { tabBarHeight } from '../../theme/tab-bar'
 import { AuthButton } from '../../components/auth-form'
 import { AvatarImage } from '../../components/avatar-image'
 import { Callout } from '../../components/callout'
@@ -691,6 +693,10 @@ function TestimonyList({ userId }: { userId: string }) {
         dateCounts={dateCounts}
         onJump={jumpTo}
       />
+      {/* Done bar above the keyboard for the search field, which has no key that closes it. It is anchored to this view's bottom edge, which sits above the tab bar, so the offset drops it by the tab bar's height to land on the keyboard. */}
+      <KeyboardToolbar offset={{ opened: tabBarHeight(insets.bottom) }}>
+        <KeyboardToolbar.Done text="Done" />
+      </KeyboardToolbar>
     </View>
   )
 }
