@@ -1,7 +1,13 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import { router, Stack } from 'expo-router'
-import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { authContentWidth } from '../components/auth-form'
@@ -26,8 +32,22 @@ export default function RecentSearchesScreen() {
   const { isReady, user, isAnonymous } = useAuth()
   const userId = isReady && !isAnonymous ? (user?.id ?? null) : null
   const { searches, removeSearch, clearAll } = useRecentSearches(userId)
-  // "Clear all" asks first. The question is shown on the screen, so it works on web too.
-  const [confirmingClear, setConfirmingClear] = useState(false)
+
+  // Same confirmation as deleting a testimony. Cancel is the default choice, and Clear is destructive.
+  function confirmClearAll() {
+    Alert.alert(
+      'Clear recent searches?',
+      'This removes every recent search from this device.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: () => clearAll(),
+        },
+      ],
+    )
+  }
 
   return (
     <>
@@ -99,67 +119,20 @@ export default function RecentSearchesScreen() {
               ))}
             </View>
 
-            {confirmingClear ? (
-              <View style={styles.confirm}>
-                <Text style={[styles.body, { color: colors.text }]}>
-                  Clear all recent searches on this device?
-                </Text>
-                <View style={styles.confirmActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Cancel clearing recent searches"
-                    onPress={() => setConfirmingClear(false)}
-                    style={({ pressed }) => [
-                      styles.secondaryButton,
-                      {
-                        borderColor: colors.border,
-                        opacity: pressed ? 0.6 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.buttonText, { color: colors.text }]}>
-                      Cancel
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Clear all recent searches"
-                    onPress={() => {
-                      setConfirmingClear(false)
-                      clearAll()
-                    }}
-                    style={({ pressed }) => [
-                      styles.dangerButton,
-                      {
-                        backgroundColor: colors.danger,
-                        opacity: pressed ? 0.6 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[styles.buttonText, { color: colors.onAccent }]}
-                    >
-                      Clear
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear all recent searches"
-                accessibilityHint="Asks you to confirm before removing them"
-                onPress={() => setConfirmingClear(true)}
-                style={({ pressed }) => [
-                  styles.secondaryButton,
-                  { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
-                ]}
-              >
-                <Text style={[styles.buttonText, { color: colors.text }]}>
-                  Clear all
-                </Text>
-              </Pressable>
-            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear all recent searches"
+              accessibilityHint="Asks you to confirm before removing them"
+              onPress={confirmClearAll}
+              style={({ pressed }) => [
+                styles.clearButton,
+                { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.buttonText, { color: colors.text }]}>
+                Clear all
+              </Text>
+            </Pressable>
           </>
         )}
       </ScrollView>
@@ -212,27 +185,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  confirm: {
-    gap: 12,
-  },
-  confirmActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  secondaryButton: {
+  clearButton: {
     minHeight: 48,
     borderWidth: 1,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
-  },
-  dangerButton: {
-    minHeight: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
   },
   buttonText: {
     fontFamily: fontFamily.title,
