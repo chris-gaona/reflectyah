@@ -25,6 +25,7 @@ export type SpeechVoiceOption = {
   identifier: string
   language: string
   quality: string
+  name?: string
 }
 
 // Turns "John 14:27" into "John 14, verse 27" and "1 Corinthians 13:4-7" into
@@ -125,11 +126,16 @@ function splitAtSpaces(text: string, maxChars: number): string[] {
   return pieces
 }
 
+// Android can list the language as en_US, so the separator is normalized first.
+function isUsEnglish(voice: SpeechVoiceOption): boolean {
+  return voice.language.toLowerCase().replace('_', '-').startsWith('en-us')
+}
+
 // How natural a US English voice is: 2 for Premium, 1 for Enhanced, 0 for anything else.
 // expo-speech reports iOS Premium voices as "Default" quality, so they are recognized by their
-// identifier. Android can list the language as en_US, so the separator is normalized first.
+// identifier.
 function usEnglishVoiceRank(voice: SpeechVoiceOption): number {
-  if (!voice.language.toLowerCase().replace('_', '-').startsWith('en-us')) {
+  if (!isUsEnglish(voice)) {
     return 0
   }
   if (voice.identifier.includes('.premium.')) {
@@ -155,4 +161,61 @@ export function hasEnhancedUsEnglishVoice(
   voices: SpeechVoiceOption[],
 ): boolean {
   return voices.some(voice => usEnglishVoiceRank(voice) > 0)
+}
+
+// The voice to speak with. The user's pick is used while it is still installed. Otherwise iOS
+// uses its best voice, and Android returns undefined so the system settings decide.
+export function resolveSpeechVoice(
+  voices: SpeechVoiceOption[],
+  chosen: string | null,
+  isIos: boolean,
+): string | undefined {
+  if (chosen !== null && voices.some(voice => voice.identifier === chosen)) {
+    return chosen
+  }
+  return isIos ? pickSpeechVoice(voices) : undefined
+}
+
+// The quality label shown beside a voice in the picker.
+export function voiceQualityLabel(voice: SpeechVoiceOption): string {
+  const rank = usEnglishVoiceRank(voice)
+  if (rank === 2) {
+    return 'Premium'
+  }
+  return rank === 1 ? 'Enhanced' : 'Standard'
+}
+
+// Whether an Android voice needs the internet. Android names local voices with a "-local"
+// suffix and network voices with "-network", but the rest of the name varies, so a voice
+// without either suffix gets no label rather than a guess.
+export function voiceAvailabilityLabel(
+  voice: SpeechVoiceOption,
+): string | null {
+  const identifier = voice.identifier.toLowerCase()
+  if (identifier.endsWith('-network')) {
+    return 'Needs internet'
+  }
+  if (identifier.endsWith('-local')) {
+    return 'Works offline'
+  }
+  return null
+}
+
+// The name a voice is known by. iOS names are human readable. Android reports the identifier.
+export function voiceDisplayName(voice: SpeechVoiceOption): string {
+  return voice.name || voice.identifier
+}
+
+// The US English voices for the picker: the most natural first, then by name, so the order
+// stays the same between opens.
+export function listUsEnglishVoices(
+  voices: SpeechVoiceOption[],
+): SpeechVoiceOption[] {
+  return voices
+    .filter(isUsEnglish)
+    .sort(
+      (a, b) =>
+        usEnglishVoiceRank(b) - usEnglishVoiceRank(a) ||
+        voiceDisplayName(a).localeCompare(voiceDisplayName(b)),
+    )
 }

@@ -137,6 +137,14 @@ function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="read-aloud-voice"
+                options={{
+                  title: 'Read-aloud voice',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
+              />
+              <Stack.Screen
                 name="recent-searches"
                 options={{
                   title: 'Recent searches',
