@@ -137,6 +137,14 @@ function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="recent-searches"
+                options={{
+                  title: 'Recent searches',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
+              />
+              <Stack.Screen
                 name="change-email"
                 options={{
                   title: 'Change email',

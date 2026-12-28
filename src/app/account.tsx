@@ -500,6 +500,13 @@ export default function AccountScreen() {
                 onPress={() => router.push('/change-password')}
                 accessibilityHint="Sets a new password for this account"
               />
+              <SettingsRow
+                title="Recent searches"
+                icon="clock-rotate-left"
+                disabled={isBusy}
+                onPress={() => router.push('/recent-searches')}
+                accessibilityHint="Shows searches you ran on this device"
+              />
             </SettingsGroup>
 
             <SettingsGroup

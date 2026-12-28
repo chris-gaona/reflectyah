@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/react-native'
 import { FontAwesome6 } from '@expo/vector-icons'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -38,6 +38,7 @@ import { useAutoPlaySetting } from '../../hooks/use-auto-play-setting'
 import { useAvatar } from '../../hooks/use-avatar'
 import { usePinnedPassage } from '../../hooks/use-pinned-passage'
 import { useReadAloud } from '../../hooks/use-read-aloud'
+import { useRecentSearches } from '../../hooks/use-recent-searches'
 import { ensureSession } from '../../lib/auth'
 import { searchBible, type SearchOutcome } from '../../lib/bible-search'
 import { successHaptic } from '../../lib/haptics'
@@ -170,6 +171,12 @@ export default function SearchScreen() {
   // The verse pinned on this device. The header button opens it in a sheet.
   const pinnedPassage = usePinnedPassage()
   const [pinSheetOpen, setPinSheetOpen] = useState(false)
+  // Recent searches are for signed-in accounts only. Anonymous and signed-out users get no history.
+  const recentUserId = isAuthReady && !isAnonymous ? (user?.id ?? null) : null
+  const recent = useRecentSearches(recentUserId)
+  // Set when the account screen's recent searches open a query here. Handled once per open.
+  const openedSearch = useLocalSearchParams<{ q?: string; sent?: string }>()
+  const handledOpenRef = useRef<string | null>(null)
   const { cancel: cancelVoice } = voice
 
   // Going offline mid-listen ends the session without submitting what was said.
@@ -267,6 +274,7 @@ export default function SearchScreen() {
     }
     const searchId = ++searchIdRef.current
     setSubmittedQuery(trimmed)
+    recent.addSearch(trimmed)
     setQuery('')
     if (hasSearched) {
       setComposerKey(key => key + 1)
@@ -292,6 +300,28 @@ export default function SearchScreen() {
       setRemainingCount(0)
     }
   }
+
+  // The latest runSearch, so the effect below doesn't need it as a dependency.
+  const runSearchRef = useRef(runSearch)
+
+  useEffect(() => {
+    runSearchRef.current = runSearch
+  })
+
+  // A query opened from the account screen's recent searches. The timestamp makes each open count once.
+  const openedQuery = openedSearch.q
+  const openedAt = openedSearch.sent
+
+  useEffect(() => {
+    if (typeof openedQuery !== 'string' || typeof openedAt !== 'string') {
+      return
+    }
+    if (handledOpenRef.current === openedAt) {
+      return
+    }
+    handledOpenRef.current = openedAt
+    runSearchRef.current(openedQuery)
+  }, [openedQuery, openedAt])
 
   function handleVoicePress() {
     if (voice.isListening) {
