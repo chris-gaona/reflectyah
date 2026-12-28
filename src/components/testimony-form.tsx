@@ -395,8 +395,6 @@ export function TestimonyForm({
   const [draftSaving, setDraftSaving] = useState(false)
   // Set once the testimony is saved, while the confirmation shows before the form closes.
   const [saved, setSaved] = useState(false)
-  // The pinned footer sits outside the scroll view, so the keyboard-aware scroll has to leave room for it.
-  const [footerHeight, setFooterHeight] = useState(0)
 
   // A staged photo that is never saved is deleted when the form closes. A saved one is kept.
   const photoRef = useRef<StagedPhoto | null>(values.photo)
@@ -723,8 +721,10 @@ export function TestimonyForm({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         // The focused field is kept above the Save footer and the Done bar, not just above the keyboard.
-        bottomOffset={footerHeight + DONE_BAR_SPACE + FIELD_CLEARANCE}
-        extraKeyboardSpace={DONE_BAR_SPACE}
+        bottomOffset={DONE_BAR_SPACE + FIELD_CLEARANCE}
+        // Android's default mode leaves padding behind after the keyboard closes, and the window already shrinks for the keyboard there.
+        // Layout mode uses a spacer that shrinks with the keyboard. iOS keeps the default.
+        mode={Platform.OS === 'android' ? 'layout' : 'insets'}
       >
         <View style={styles.section}>
           {/* The photo leads the testimony, so the story is written around it. */}
@@ -1022,9 +1022,6 @@ export function TestimonyForm({
       </KeyboardAwareScrollView>
       {/* Save stays pinned at the bottom, outside the scroll, so it shows however long the form is. */}
       <View
-        onLayout={event => {
-          setFooterHeight(event.nativeEvent.layout.height)
-        }}
         style={[
           styles.footer,
           {
