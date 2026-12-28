@@ -500,8 +500,10 @@ function TestimonyList({ userId }: { userId: string }) {
     const headerIndex = sectionHeaderIndexFor(listLayout.rows, index)
     const header = listLayout.rows[headerIndex]
     const sectionTitle = header.kind === 'header' ? header.title : ''
+    // Only a header row has a section key. A card row matches no section.
+    const headerSectionKey = header.kind === 'header' ? header.sectionKey : null
     const sectionIndex = scrubberSections.findIndex(
-      section => section.sectionKey === header.sectionKey,
+      section => section.sectionKey === headerSectionKey,
     )
     // A long animated scroll flicks past many months, so a far target jumps straight there.
     const longJump =

@@ -7,7 +7,13 @@ import {
   useFocusEffect,
   useLocalSearchParams,
 } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -356,7 +362,7 @@ function DetailPhoto({
   const colors = useThemeColors()
   const { width: screenWidth, height: screenHeight } = useWindowDimensions()
   const [viewing, setViewing] = useState(false)
-  const blurTargetRef = useRef<View>(null)
+  const blurTargetRef = useRef<ComponentRef<typeof View>>(null)
   const aspectRatio =
     photo.width !== null && photo.height !== null
       ? photo.width / photo.height
@@ -731,7 +737,11 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { borderRadius: 16 } }),
   },
   photoCenter: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },

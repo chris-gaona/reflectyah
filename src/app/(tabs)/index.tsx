@@ -8,7 +8,6 @@ import {
   Image,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -16,6 +15,7 @@ import {
 } from 'react-native'
 import {
   KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
   KeyboardStickyView,
   useKeyboardState,
 } from 'react-native-keyboard-controller'
@@ -135,7 +135,7 @@ export default function SearchScreen() {
   // Each search gets an id. A reply for an older search (or after "new search") is ignored.
   const searchIdRef = useRef(0)
   // Web's "Ask a question" step scrolls back up to the search field.
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null)
 
   // Speech is appended after whatever was typed when the voice session started.
   const voiceBaseRef = useRef('')
