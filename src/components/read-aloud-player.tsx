@@ -32,6 +32,7 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
   const colors = useThemeColors()
   const {
     isSpeaking,
+    isPaused,
     statusLabel,
     canPlay,
     screenReaderOn,
@@ -39,6 +40,8 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
     hasEnhancedVoice,
     refreshVoices,
     play,
+    pause,
+    resume,
     stop,
   } = readAloud
   const { dismissed, dismiss } = useVoicePromptDismissed(SPEECH_LANGUAGE)
@@ -51,46 +54,78 @@ export function ReadAloudPlayer({ readAloud }: ReadAloudPlayerProps) {
     return null
   }
 
+  // The label says what the button does next, and stays short so the button keeps its size.
+  const mainLabel = !isSpeaking ? 'Read aloud' : isPaused ? 'Resume' : 'Pause'
+
   return (
     <View style={styles.player}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          isSpeaking ? `Stop reading. ${statusLabel}` : 'Read aloud'
-        }
-        accessibilityHint={
-          isSpeaking ? 'Stops reading aloud' : 'Reads this text aloud'
-        }
-        accessibilityState={{ disabled: !canPlay }}
-        disabled={!canPlay}
-        onPress={() => {
-          lightTap()
-          if (isSpeaking) {
-            stop()
-          } else {
-            play()
+      <View style={styles.controls}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            !isSpeaking
+              ? 'Read aloud'
+              : isPaused
+                ? `Resume reading. ${statusLabel}`
+                : `Pause reading. ${statusLabel}`
           }
-        }}
-        style={({ pressed }) => [
-          styles.button,
-          {
-            backgroundColor: colors.accent,
-            opacity: !canPlay ? 0.4 : pressed ? 0.7 : 1,
-          },
-        ]}
-      >
-        <FontAwesome6
-          name={isSpeaking ? 'stop' : 'play'}
-          size={22}
-          color={colors.onAccent}
-        />
-        <Text
-          style={[styles.label, { color: colors.onAccent }]}
-          numberOfLines={2}
+          accessibilityHint={
+            !isSpeaking
+              ? 'Reads this text aloud'
+              : isPaused
+                ? 'Continues reading aloud'
+                : 'Pauses reading aloud'
+          }
+          accessibilityState={{ disabled: !canPlay }}
+          disabled={!canPlay}
+          onPress={() => {
+            lightTap()
+            if (!isSpeaking) {
+              play()
+            } else if (isPaused) {
+              resume()
+            } else {
+              pause()
+            }
+          }}
+          style={({ pressed }) => [
+            styles.button,
+            {
+              backgroundColor: colors.accent,
+              opacity: !canPlay ? 0.4 : pressed ? 0.7 : 1,
+            },
+          ]}
         >
-          {isSpeaking ? statusLabel : 'Read aloud'}
-        </Text>
-      </Pressable>
+          <FontAwesome6
+            name={!isSpeaking || isPaused ? 'play' : 'pause'}
+            size={22}
+            color={colors.onAccent}
+          />
+          <Text style={[styles.label, { color: colors.onAccent }]}>
+            {mainLabel}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Stop reading"
+          accessibilityHint="Stops reading aloud. Starting again begins from the top."
+          accessibilityState={{ disabled: !isSpeaking }}
+          disabled={!isSpeaking}
+          onPress={() => {
+            lightTap()
+            stop()
+          }}
+          style={({ pressed }) => [
+            styles.stopButton,
+            {
+              borderColor: colors.accent,
+              opacity: !isSpeaking ? 0.4 : pressed ? 0.6 : 1,
+            },
+          ]}
+        >
+          <FontAwesome6 name="stop" size={18} color={colors.accent} />
+        </Pressable>
+      </View>
       {showVoiceHint ? (
         <View style={styles.voiceHint}>
           <Text style={[styles.hint, { color: colors.textMuted }]}>
@@ -131,12 +166,29 @@ const styles = StyleSheet.create({
   player: {
     gap: 8,
   },
+  // One row that never wraps. The main button gives up width and grows taller instead, so the
+  // stop button stays beside it at every text size.
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  // 48 dp square, so it meets the touch target size. Sits beside the main button.
+  stopButton: {
+    flexShrink: 0,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   // At least 48 dp tall. Grows with the text, so text scaling never clips the label.
   button: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
+    flexShrink: 1,
     gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 10,

@@ -526,13 +526,7 @@ export default function AccountScreen() {
               <SettingsRow
                 title="Read-aloud voice"
                 icon="volume-low"
-                value={
-                  speechVoice.hasEnhancedVoice === null
-                    ? undefined
-                    : speechVoice.hasEnhancedVoice
-                      ? 'Enhanced'
-                      : 'Standard'
-                }
+                value={speechVoice.voiceName ?? undefined}
                 onPress={() => router.push('/read-aloud-voice')}
                 accessibilityHint="Choose the voice that reads search results aloud"
               />

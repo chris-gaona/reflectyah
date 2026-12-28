@@ -206,6 +206,25 @@ export function voiceDisplayName(voice: SpeechVoiceOption): string {
   return voice.name || voice.identifier
 }
 
+// The name shown for the voice that will be used: the chosen voice, or the one the system
+// speaks with. Matches the picker's names, so "Voice 2" means the same voice on both screens.
+export function speechVoiceName(
+  voices: SpeechVoiceOption[],
+  chosen: string | null,
+  isIos: boolean,
+): string {
+  const identifier = resolveSpeechVoice(voices, chosen, isIos)
+  if (identifier === undefined) {
+    return 'System default'
+  }
+  const usVoices = listUsEnglishVoices(voices)
+  const index = usVoices.findIndex(voice => voice.identifier === identifier)
+  if (index === -1) {
+    return 'System default'
+  }
+  return isIos ? voiceDisplayName(usVoices[index]) : `Voice ${index + 1}`
+}
+
 // The US English voices for the picker: the most natural first, then by name, so the order
 // stays the same between opens.
 export function listUsEnglishVoices(

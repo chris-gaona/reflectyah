@@ -14,7 +14,10 @@ import { useScreenReaderOn } from './use-screen-reader-on'
 import { useSpeechVoice } from './use-speech-voice'
 
 export type ReadAloud = {
+  // Playback is active, whether it is speaking or paused.
   isSpeaking: boolean
+  // Paused by the user. Only meaningful while isSpeaking is true.
+  isPaused: boolean
   // What the player says while it is speaking, such as "Reading passage 2 of 5".
   statusLabel: string
   canPlay: boolean
@@ -25,10 +28,14 @@ export type ReadAloud = {
   showSilentHint: boolean
   // Whether the device has an Enhanced US English voice. Null until the voice list has loaded.
   hasEnhancedVoice: boolean | null
+  // The name of the voice that will be used, or "System default". Null until the voice list has loaded.
+  voiceName: string | null
   // Reads the voice list again, so a voice installed in system settings is picked up.
   // Resolves to whether an Enhanced voice is now installed, or null if the list couldn't be read.
   refreshVoices: () => Promise<boolean | null>
   play: () => void
+  pause: () => void
+  resume: () => void
   stop: () => void
 }
 
@@ -44,7 +51,14 @@ type Options = {
 type Playing = {
   segments: SpeechSegment[]
   segmentIndex: number
+  // The utterance being spoken, or the one to speak again on resume.
+  utteranceIndex: number
+  paused: boolean
 }
+
+// Android's speech engine has no pause. Its pause stops speech, and resume starts again from the
+// utterance that was being spoken. iOS and web pause and resume where they stopped.
+const NATIVE_PAUSE = Platform.OS !== 'android'
 
 // Reads text aloud one segment at a time. One session at a time: a new session, a stop, or
 // new content ends the old one, and its late callbacks are ignored.
@@ -52,16 +66,17 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
   const [playing, setPlaying] = useState<Playing | null>(null)
   const screenReaderOn = useScreenReaderOn()
   const sessionRef = useRef(0)
-  const { hasEnhancedVoice, refreshVoices, voiceRef } = useSpeechVoice()
+  const { hasEnhancedVoice, voiceName, refreshVoices, voiceRef } =
+    useSpeechVoice()
 
   // Read by the autoplay effect when content arrives, so it never sees stale settings.
   const autoPlayRef = useRef(autoPlay)
   const screenReaderRef = useRef(screenReaderOn)
 
-  // Speaks every segment in the list. Only calls the speech engine; the state changes
-  // come from its callbacks, so this is safe to call from an effect.
+  // Speaks the utterances in the list, from the given utterance on. Only calls the speech engine;
+  // the state changes come from its callbacks, so this is safe to call from an effect.
   const speakSegments = useCallback(
-    (list: SpeechSegment[]) => {
+    (list: SpeechSegment[], fromUtterance = 0) => {
       sessionRef.current += 1
       const session = sessionRef.current
       Speech.stop()
@@ -70,6 +85,9 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
       const lastIndex = utterances.length - 1
 
       utterances.forEach((utterance, index) => {
+        if (index < fromUtterance) {
+          return
+        }
         // No rate is set, so reading plays at the same speed as the preview in system settings.
         Speech.speak(utterance.text, {
           language: SPEECH_LANGUAGE,
@@ -79,6 +97,8 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
               setPlaying({
                 segments: list,
                 segmentIndex: utterance.segmentIndex,
+                utteranceIndex: index,
+                paused: false,
               })
             }
           },
@@ -112,13 +132,19 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
   })
 
   // VoiceOver or TalkBack is reading the screen. Its own voice would overlap with ours, so any
-  // reading in progress stops as soon as one is turned on.
+  // reading in progress stops as soon as one is turned on, paused or not.
   useEffect(() => {
     if (screenReaderOn) {
       sessionRef.current += 1
       Speech.stop()
     }
   }, [screenReaderOn])
+
+  // Clears reading state while the screen reader is on, so a paused session can't resume after it.
+  // Done during render, which React allows for resetting state from a prop, not in an effect.
+  if (screenReaderOn && playing !== null) {
+    setPlaying(null)
+  }
 
   // New content ends the old reading. With autoplay on, the new content starts reading.
   useEffect(() => {
@@ -158,8 +184,40 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
   const current =
     !screenReaderOn && playing?.segments === segments ? playing : null
 
+  const reportSpeechError = (error: unknown) => {
+    Sentry.captureException(error, { tags: { feature: 'read-aloud' } })
+  }
+
+  const pause = () => {
+    if (!current || current.paused || screenReaderOn) {
+      return
+    }
+    if (NATIVE_PAUSE) {
+      Speech.pause().catch(reportSpeechError)
+    } else {
+      // Stops speech and ignores its late callbacks. The utterance that was speaking is kept.
+      sessionRef.current += 1
+      Speech.stop()
+    }
+    setPlaying({ ...current, paused: true })
+  }
+
+  const resume = () => {
+    if (!current || !current.paused || screenReaderOn) {
+      return
+    }
+    if (NATIVE_PAUSE) {
+      Speech.resume().catch(reportSpeechError)
+      setPlaying({ ...current, paused: false })
+    } else {
+      setPlaying({ ...current, paused: false })
+      speakSegments(current.segments, current.utteranceIndex)
+    }
+  }
+
   return {
     isSpeaking: current !== null,
+    isPaused: current?.paused ?? false,
     statusLabel:
       (current && current.segments[current.segmentIndex]?.statusLabel) ||
       'Read aloud',
@@ -167,14 +225,22 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
     screenReaderOn,
     showSilentHint: Platform.OS === 'ios',
     hasEnhancedVoice,
+    voiceName,
     refreshVoices,
     play: () => {
       if (segments.length === 0 || screenReaderOn) {
         return
       }
       speakSegments(segments)
-      setPlaying({ segments, segmentIndex: 0 })
+      setPlaying({
+        segments,
+        segmentIndex: 0,
+        utteranceIndex: 0,
+        paused: false,
+      })
     },
+    pause,
+    resume,
     stop: stopSpeech,
   }
 }

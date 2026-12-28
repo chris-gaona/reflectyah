@@ -6,6 +6,7 @@ import { AppState, Platform } from 'react-native'
 import {
   hasEnhancedUsEnglishVoice,
   resolveSpeechVoice,
+  speechVoiceName,
   type SpeechVoiceOption,
 } from '../lib/read-aloud'
 import { getStoredVoiceIdentifier } from '../lib/read-aloud-voice-choice'
@@ -13,6 +14,8 @@ import { getStoredVoiceIdentifier } from '../lib/read-aloud-voice-choice'
 export type SpeechVoice = {
   // Whether the device has an Enhanced US English voice. Null until the voice list has loaded.
   hasEnhancedVoice: boolean | null
+  // The name of the voice that will be used, or "System default". Null until the voice list has loaded.
+  voiceName: string | null
   // Reads the voice list again, so a voice installed in system settings is picked up.
   // Resolves to whether an Enhanced voice is now installed, or null if the list couldn't be read.
   refreshVoices: () => Promise<boolean | null>
@@ -25,17 +28,17 @@ export type SpeechVoice = {
 // installed. Otherwise iOS speaks with its best voice, and Android follows system settings.
 export function useSpeechVoice(): SpeechVoice {
   const [hasEnhancedVoice, setHasEnhancedVoice] = useState<boolean | null>(null)
+  const [voiceName, setVoiceName] = useState<string | null>(null)
   const voiceRef = useRef<string | undefined>(undefined)
   // Counts voice-list requests, so an older response that arrives late is ignored.
   const voiceRequestRef = useRef(0)
 
   const applyVoices = useCallback((voices: SpeechVoiceOption[]) => {
-    voiceRef.current = resolveSpeechVoice(
-      voices,
-      getStoredVoiceIdentifier(),
-      Platform.OS === 'ios',
-    )
+    const isIos = Platform.OS === 'ios'
+    const chosen = getStoredVoiceIdentifier()
+    voiceRef.current = resolveSpeechVoice(voices, chosen, isIos)
     setHasEnhancedVoice(hasEnhancedUsEnglishVoice(voices))
+    setVoiceName(speechVoiceName(voices, chosen, isIos))
   }, [])
 
   const refreshVoices = useCallback((): Promise<boolean | null> => {
@@ -78,5 +81,5 @@ export function useSpeechVoice(): SpeechVoice {
     }
   }, [refreshVoices])
 
-  return { hasEnhancedVoice, refreshVoices, voiceRef }
+  return { hasEnhancedVoice, voiceName, refreshVoices, voiceRef }
 }
