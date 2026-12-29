@@ -14,6 +14,7 @@ import {
   getLastNewStorage,
   keepStaleTestimony,
   getTestimony,
+  listAnniversaryRows,
   listTestimonies,
   listUnsyncedTestimonyIds,
   loadTestimonyDraft,
@@ -211,6 +212,33 @@ describe('testimony repository', () => {
       const ids = (await listTestimonies(db, USER)).map(t => t.id)
 
       expect(ids).toEqual(['second', 'first'])
+    })
+
+    it('lists only live, dated testimonies for the anniversary reminders', async () => {
+      await seed({ id: 'dated', body: 'x', year: 2019, month: 12, now: T1 })
+      await seed({ id: 'undated', body: 'x', year: null, month: null, now: T1 })
+      await seed({ id: 'gone', body: 'x', year: 2019, month: 12, now: T1 })
+      await seed({
+        id: 'theirs',
+        userId: OTHER_USER,
+        body: 'x',
+        year: 2019,
+        month: 12,
+        now: T1,
+      })
+      await softDeleteTestimony(db, { id: 'gone', userId: USER, now: T2 })
+
+      const rows = await listAnniversaryRows(db, USER)
+
+      expect(rows).toEqual([
+        {
+          id: 'dated',
+          occurredYear: 2019,
+          occurredMonth: 12,
+          createdAt: T1,
+          deletedAt: null,
+        },
+      ])
     })
 
     it('sorts by created date when asked, ignoring happened dates', async () => {

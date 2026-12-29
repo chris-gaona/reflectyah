@@ -50,6 +50,12 @@ export type Testimony = {
   photo: TestimonyPhoto | null
 }
 
+// The fields the anniversary matcher and reminders need. Reading only these keeps the foreground resync cheap.
+export type AnniversaryRow = Pick<
+  Testimony,
+  'id' | 'occurredYear' | 'occurredMonth' | 'createdAt' | 'deletedAt'
+>
+
 // Unsaved form text, kept on the device until the testimony is saved or discarded. Photos are not kept in drafts.
 export type TestimonyDraft = {
   title: string

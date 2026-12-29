@@ -15,6 +15,7 @@ import type {
   TestimonyDb,
   TestimonyDraft,
   TestimonyInput,
+  AnniversaryRow,
   TestimonyStorage,
   TestimonySyncError,
 } from './testimony-types'
@@ -758,6 +759,34 @@ export async function listTestimonies(
   )
 
   return rows.map(rowToTestimony)
+}
+
+// The rows that can match an anniversary: live, with a month and year. Reads only the fields the reminders need, so the
+// reminders can resync on every app open without loading every testimony's body.
+export async function listAnniversaryRows(
+  db: TestimonyDb,
+  userId: string,
+): Promise<AnniversaryRow[]> {
+  const rows = await db.getAllAsync<{
+    id: string
+    occurred_year: number
+    occurred_month: number
+    created_at: string
+  }>(
+    `SELECT id, occurred_year, occurred_month, created_at
+       FROM testimonies
+      WHERE user_id = ? AND deleted_at IS NULL
+        AND occurred_year IS NOT NULL AND occurred_month IS NOT NULL`,
+    [userId],
+  )
+
+  return rows.map(row => ({
+    id: row.id,
+    occurredYear: row.occurred_year,
+    occurredMonth: row.occurred_month,
+    createdAt: row.created_at,
+    deletedAt: null,
+  }))
 }
 
 export type TestimonyHighlights = {
