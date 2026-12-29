@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { PassageCredit } from './passage-credit'
 import { useReduceMotion } from '../hooks/use-reduce-motion'
+import { markPinTipDone } from '../lib/pin-tip'
 import { copyPassage, sharePassage } from '../lib/passage-share'
 import type { PinnedPassage } from '../lib/pinned-passage'
 import { fontFamily } from '../theme/typography'
@@ -96,6 +97,8 @@ export function PinnedVerseSheet({
   }
 
   function meditate() {
+    // Using Meditate is the first use the pin tip is waiting for, so it can go.
+    markPinTipDone()
     pendingMeditate.current = true
     sheetRef.current?.dismiss()
   }

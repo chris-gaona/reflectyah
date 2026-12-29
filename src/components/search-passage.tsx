@@ -17,6 +17,7 @@ import { useAppToast } from './app-toast-provider'
 import { usePinnedPassage } from '../hooks/use-pinned-passage'
 import type { SearchPassage } from '../lib/bible-search'
 import { lightTap } from '../lib/haptics'
+import { markPinTipDone } from '../lib/pin-tip'
 import {
   isPinnedPassage,
   pinPassage,
@@ -41,6 +42,8 @@ type SearchPassageProps = {
   index: number
   // Pinning is for signed-in accounts only. When false, the pin button is not shown.
   canPin: boolean
+  // Shows the one-time tip above this passage's pin button. Hidden once the verse is pinned.
+  showPinTip?: boolean
 }
 
 // One passage: its reference as a heading, then its text. Long text collapses.
@@ -48,6 +51,7 @@ export function SearchPassageItem({
   passage,
   index,
   canPin,
+  showPinTip = false,
 }: SearchPassageProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
@@ -62,9 +66,14 @@ export function SearchPassageItem({
     : FadeIn.delay(delay).duration(PASSAGE_FADE_IN_MS)
   // Animates this passage's height, and the position of passages below it, when Show more toggles.
   const layout = reduceMotion ? undefined : LinearTransition.duration(EXPAND_MS)
+  const tipVisible = showPinTip && !pinned && canPin
 
   return (
-    <Animated.View entering={entering} layout={layout} style={styles.passage}>
+    <Animated.View
+      entering={entering}
+      layout={layout}
+      style={[styles.passage, tipVisible ? styles.passageOpen : null]}
+    >
       <Text
         accessibilityRole="header"
         style={[styles.reference, { color: colors.text }]}
@@ -117,6 +126,8 @@ export function SearchPassageItem({
                   AccessibilityInfo.announceForAccessibility('Verse unpinned')
                   return
                 }
+                // Pinning is the thing the tip teaches, so the tip is done once it happens.
+                markPinTipDone()
                 // Only one verse is pinned, so the earlier one is named in the message.
                 const replaced = pin
                 pinPassage(passage)
@@ -190,7 +201,52 @@ export function SearchPassageItem({
           </Pressable>
         </View>
       </View>
+      {tipVisible ? <PinTipBubble /> : null}
     </Animated.View>
+  )
+}
+
+// Floating tip above the pin button, with a small arrow pointing down at it. It sits over the
+// verse text, so it's the one thing on the results screen that covers content until dismissed.
+function PinTipBubble() {
+  const colors = useThemeColors()
+  const reduceMotion = useReducedMotion()
+
+  return (
+    <>
+      <Animated.View
+        entering={reduceMotion ? undefined : FadeIn.duration(250)}
+        style={[styles.tip, { backgroundColor: colors.text }]}
+      >
+        <Text style={[styles.tipText, { color: colors.background }]}>
+          Pin this verse to keep it on the search screen. You can meditate on it
+          there.
+        </Text>
+        <View style={styles.tipActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Got it"
+            accessibilityHint="Hides this tip for good"
+            onPress={markPinTipDone}
+            // The visible pill is short, so the touch area reaches out to the 48 dp minimum.
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={({ pressed }) => [
+              styles.tipDismiss,
+              { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 },
+            ]}
+          >
+            <Text style={[styles.tipDismissText, { color: colors.onAccent }]}>
+              Got it
+            </Text>
+          </Pressable>
+        </View>
+      </Animated.View>
+      <View
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+        style={[styles.tipArrow, { backgroundColor: colors.text }]}
+      />
+    </>
   )
 }
 
@@ -199,6 +255,57 @@ const styles = StyleSheet.create({
     gap: 6,
     // Clips the full text while the height animates, so it doesn't overlap the passage below.
     overflow: 'hidden',
+  },
+  // Lets the pin tip extend above the passage. Only used while the tip is showing.
+  passageOpen: {
+    overflow: 'visible',
+  },
+  // Spans the passage's own width, so it never runs past the screen edge. Sits above the actions
+  // row (48 dp) and the gap; the arrow below points at the pin.
+  tip: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 56,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
+    gap: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  tipText: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  tipActions: {
+    alignItems: 'flex-end',
+  },
+  // Compact accent pill on the inverted tip. Its fill and text come from the theme, so it keeps contrast in both modes.
+  tipDismiss: {
+    alignSelf: 'flex-end',
+    height: 32,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 16,
+  },
+  tipDismissText: {
+    fontFamily: fontFamily.title,
+    fontSize: 14,
+  },
+  // A rotated square in the same fill, so it reads as the tip's pointer. It lines up with the pin's centre.
+  tipArrow: {
+    position: 'absolute',
+    right: 122,
+    bottom: 50,
+    width: 12,
+    height: 12,
+    transform: [{ rotate: '45deg' }],
   },
   reference: {
     fontFamily: fontFamily.title,

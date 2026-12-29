@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 
+import { usePinTipDone } from '../hooks/use-pin-tip'
 import type { ReadAloud } from '../hooks/use-read-aloud'
 import { AI_DISCLAIMER, formatAnswer, shareAnswer } from '../lib/answer-share'
 import type {
@@ -76,6 +77,7 @@ export function SearchResults({
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
   const showAppToast = useAppToast()
+  const pinTipDone = usePinTipDone()
   // Each state mounts a new root view, so the entering fade plays on every change.
   const entering = reduceMotion
     ? undefined
@@ -217,6 +219,8 @@ export function SearchResults({
                 passage={passage}
                 index={index}
                 canPin={canPin}
+                // The floating tip points at the first passage's pin, until the user pins something.
+                showPinTip={canPin && !pinTipDone && index === 0}
               />
             ))}
           </View>
