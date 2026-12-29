@@ -1,7 +1,7 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import * as Sentry from '@sentry/react-native'
 import { FlashList, type FlashListRef } from '@shopify/flash-list'
-import { router, useFocusEffect } from 'expo-router'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
@@ -20,6 +20,7 @@ import { useAppToast } from '../../components/app-toast-provider'
 import { tabBarHeight } from '../../theme/tab-bar'
 import { AuthButton } from '../../components/auth-form'
 import { AvatarImage } from '../../components/avatar-image'
+import { AnniversaryCard } from '../../components/anniversary-card'
 import { Callout } from '../../components/callout'
 import {
   TestimonyListFilters,
@@ -37,6 +38,16 @@ import {
   subscribeToTestimonySync,
   syncTestimoniesNow,
 } from '../../hooks/use-testimony-sync'
+import {
+  dismissAnniversaryCard,
+  findAnniversaryMatches,
+  isAnniversaryCardDismissed,
+} from '../../lib/anniversary-prompts'
+import {
+  enableAnniversaryNotifications,
+  getAnniversaryNotificationsEnabled,
+  syncAnniversaryNotifications,
+} from '../../lib/anniversary-notifications'
 import { createLatestOnly } from '../../lib/latest-only'
 import { listRemoteTestimonies } from '../../lib/testimony-remote-read'
 import { takeNewTestimonySaved } from '../../lib/testimony-saved-signal'
@@ -323,6 +334,17 @@ function TestimonyList({ userId }: { userId: string }) {
   const listRef = useRef<FlashListRef<TestimonyListRow>>(null)
   const reduceMotion = useReduceMotion()
   const [jumpOpen, setJumpOpen] = useState(false)
+  // This month in past years. Built from every testimony, so the filters above don't change it.
+  const [anniversary, setAnniversary] = useState<{
+    matches: Testimony[]
+    allRows: Testimony[]
+    now: Date
+    dismissed: boolean
+  }>(() => ({ matches: [], allRows: [], now: new Date(), dismissed: false }))
+  // This device's monthly reminder setting. Turned on from the card or the account screen.
+  const [remindersOn, setRemindersOn] = useState(() =>
+    getAnniversaryNotificationsEnabled(),
+  )
 
   const load = useCallback(() => {
     if (db === null) {
@@ -336,15 +358,31 @@ function TestimonyList({ userId }: { userId: string }) {
       listTestimonies(db, userId, { year, search }),
       countTestimoniesByDate(db, userId),
       searchHighlights(db, userId, search),
+      listTestimonies(db, userId),
     ])
-      .then(([rows, counts, matches]) => {
+      .then(([rows, counts, matches, allRows]) => {
         if (thisLoad !== latestLoad.current) {
           return
         }
 
+        const now = new Date()
+
         setTestimonies(rows)
         setDateCounts(counts)
         setHighlights(matches)
+        setAnniversary({
+          matches: findAnniversaryMatches(allRows, now),
+          allRows,
+          now,
+          dismissed: isAnniversaryCardDismissed(now),
+        })
+
+        // Keeps the scheduled monthly reminders in line with the testimonies. A save or a sync reloads this list.
+        syncAnniversaryNotifications(allRows, now).catch((error: unknown) => {
+          Sentry.captureException(error, {
+            tags: { feature: 'anniversary-notifications' },
+          })
+        })
         setResultsKey(JSON.stringify([year ?? null, search.trim()]))
         setLoadError(false)
       })
@@ -391,13 +429,50 @@ function TestimonyList({ userId }: { userId: string }) {
     }
   }, [load])
 
-  // Month and year headers, built from the loaded list in the order it arrived.
+  // A tapped monthly reminder opens this list with a new "anniversary" param. Clear the filters and the dismissal so the
+  // card shows, and start at the top, where the card is.
+  const { anniversary: openedFromReminder } = useLocalSearchParams<{
+    anniversary?: string
+  }>()
+  const [handledOpenToken, setHandledOpenToken] = useState<string | undefined>()
+
+  // Adjusts state while rendering when a new reminder tap arrives. React allows this for the component's own state,
+  // and it avoids setting state inside an effect.
+  if (openedFromReminder !== handledOpenToken) {
+    setHandledOpenToken(openedFromReminder)
+
+    if (openedFromReminder) {
+      setYear(undefined)
+      setSearch('')
+      setAnniversary(current => ({ ...current, dismissed: false }))
+    }
+  }
+
+  useEffect(() => {
+    if (openedFromReminder) {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false })
+    }
+  }, [openedFromReminder])
+
+  const failed = dbError || loadError
+  const filtersActive = search.trim() !== '' || year !== undefined
+
+  // Hidden while a search or year filter is on, so the list stays focused on what the user asked for.
+  // The card is the first row of the list, so it scrolls away and the scrubber's indices still match the rows.
+  const showAnniversary =
+    !failed &&
+    !filtersActive &&
+    !anniversary.dismissed &&
+    anniversary.matches.length > 0
+
+  // Month and year headers, built from the loaded list in the order it arrived. The card leads the list when it shows.
   const listLayout = useMemo(
     () =>
       buildTestimonyListLayout(
         groupTestimoniesIntoSections(testimonies ?? [], 'happened'),
+        { leadingCard: showAnniversary },
       ),
-    [testimonies],
+    [testimonies, showAnniversary],
   )
 
   // The month headers the list is showing, for the scrubber. Built from the same layout, so they always match.
@@ -536,10 +611,25 @@ function TestimonyList({ userId }: { userId: string }) {
     showAppToast,
   ])
 
-  const failed = dbError || loadError
-  const filtersActive = search.trim() !== '' || year !== undefined
   // The filters show once the user has any testimonies, or while a filter is on, so they can always clear it.
   const showFilters = dateCounts.length > 0 || filtersActive
+
+  // Asked from the card, with its reason in view. Refusal leaves the setting off and says how to turn it on later.
+  async function remindEachMonth() {
+    try {
+      const on = await enableAnniversaryNotifications(anniversary.allRows)
+      setRemindersOn(on)
+
+      if (!on) {
+        showAppToast(
+          'Notifications are off for ReflectYah. Turn them on in your phone settings to get reminders.',
+          'neutral',
+        )
+      }
+    } catch {
+      showAppToast("We couldn't turn on reminders. Try again.", 'danger')
+    }
+  }
 
   let content
   if (failed) {
@@ -610,22 +700,49 @@ function TestimonyList({ userId }: { userId: string }) {
         extraData={highlights}
         keyExtractor={row => row.key}
         getItemType={row => row.kind}
-        renderItem={({ item }) =>
-          item.kind === 'header' ? (
-            <View
-              style={[
-                styles.sectionHeader,
-                { backgroundColor: colors.background },
-              ]}
-            >
-              <Text
-                accessibilityRole="header"
-                style={[styles.sectionTitle, { color: colors.text }]}
+        renderItem={({ item }) => {
+          if (item.kind === 'anniversary') {
+            return (
+              <AnniversaryCard
+                matches={anniversary.matches}
+                now={anniversary.now}
+                onOpen={id => {
+                  router.push({ pathname: '/testimony/[id]', params: { id } })
+                }}
+                onDismiss={() => {
+                  dismissAnniversaryCard(new Date())
+                  setAnniversary(current => ({ ...current, dismissed: true }))
+                }}
+                onRemind={
+                  remindersOn
+                    ? undefined
+                    : () => {
+                        void remindEachMonth()
+                      }
+                }
+              />
+            )
+          }
+
+          if (item.kind === 'header') {
+            return (
+              <View
+                style={[
+                  styles.sectionHeader,
+                  { backgroundColor: colors.background },
+                ]}
               >
-                {item.title}
-              </Text>
-            </View>
-          ) : (
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.sectionTitle, { color: colors.text }]}
+                >
+                  {item.title}
+                </Text>
+              </View>
+            )
+          }
+
+          return (
             <View style={styles.cardRow}>
               <TestimonyCard
                 testimony={item.testimony}
@@ -636,7 +753,7 @@ function TestimonyList({ userId }: { userId: string }) {
               />
             </View>
           )
-        }
+        }}
         contentContainerStyle={[
           styles.listContent,
           { paddingBottom: 40 + insets.bottom },
