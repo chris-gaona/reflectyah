@@ -52,8 +52,15 @@ import { forgetRecentSearches } from '../lib/recent-searches'
 import {
   deleteAllLocalTestimonyData,
   deleteUnsyncedTestimonies,
+  listAnniversaryRows,
   listUnsyncedTestimonyIds,
 } from '../lib/testimony-repository'
+import {
+  disableAnniversaryNotifications,
+  enableAnniversaryNotifications,
+  getAnniversaryNotificationsEnabled,
+  reconcileAnniversaryNotifications,
+} from '../lib/anniversary-notifications'
 import { syncTestimonies } from '../lib/testimony-sync'
 import { createSupabaseTestimonyRemote } from '../lib/testimony-sync-remote'
 import { fontFamily } from '../theme/typography'
@@ -188,6 +195,46 @@ export default function AccountScreen() {
       )
     } finally {
       setPending(undefined)
+    }
+  }
+
+  // The monthly reminder is per device, so the saved value is this device's. Turning it on asks for notification permission.
+  const [remindersOn, setRemindersOn] = useState(() =>
+    getAnniversaryNotificationsEnabled(),
+  )
+
+  // If notifications were turned off in phone settings, the switch shows off rather than on with nothing firing.
+  useEffect(() => {
+    reconcileAnniversaryNotifications()
+      .then(setRemindersOn)
+      .catch(() => undefined)
+  }, [])
+
+  async function handleRemindersChange(next: boolean) {
+    if (!next) {
+      setRemindersOn(false)
+      await disableAnniversaryNotifications()
+      return
+    }
+
+    if (userId === null || db === null) {
+      showAppToast('Your testimonies are still loading. Try again.', 'neutral')
+      return
+    }
+
+    try {
+      const rows = await listAnniversaryRows(db, userId)
+      const on = await enableAnniversaryNotifications(rows)
+      setRemindersOn(on)
+
+      if (!on) {
+        showAppToast(
+          'Notifications are off for ReflectYah. Turn them on in your phone settings to get reminders.',
+          'neutral',
+        )
+      }
+    } catch {
+      showAppToast("We couldn't turn on reminders. Try again.", 'danger')
     }
   }
 
@@ -539,6 +586,22 @@ export default function AccountScreen() {
                 accessibilityHint="Shows how to download a more natural read-aloud voice on this phone"
               />
             </SettingsGroup>
+
+            {Platform.OS === 'web' ? null : (
+              <SettingsGroup
+                title="Reminders"
+                footer="On the 1st of the month at 9:00, if you have testimonies from that month in past years. The notification never shows their text. Set on this phone only."
+              >
+                <SettingsSwitchRow
+                  title="Monthly reminder"
+                  icon="bell"
+                  value={remindersOn}
+                  disabled={isBusy}
+                  onValueChange={next => void handleRemindersChange(next)}
+                  accessibilityHint="Sends a notification on the 1st of each month when you have testimonies from that month in past years"
+                />
+              </SettingsGroup>
+            )}
           </>
         ) : (
           <SettingsGroup
