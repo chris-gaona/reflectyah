@@ -98,8 +98,6 @@ export function groupTestimoniesIntoSections(
 export type TestimonyListRow =
   | { kind: 'header'; key: string; sectionKey: string; title: string }
   | { kind: 'testimony'; key: string; testimony: Testimony }
-  // The "This month in past years" card. It sits above the first month, so it scrolls with the list.
-  | { kind: 'anniversary'; key: string }
 
 export type TestimonyListLayout = {
   rows: TestimonyListRow[]
@@ -107,18 +105,12 @@ export type TestimonyListLayout = {
   stickyHeaderIndices: number[]
 }
 
-// Flattens sections into the rows FlashList renders: an optional leading card, then a header row and one row per testimony
-// for each section. The card is a data row so the scrubber, sticky headers and month jumps share one set of indices.
+// Flattens sections into the rows FlashList renders: a header row and one row per testimony for each section.
 export function buildTestimonyListLayout(
   sections: TestimonySection[],
-  { leadingCard = false }: { leadingCard?: boolean } = {},
 ): TestimonyListLayout {
   const rows: TestimonyListRow[] = []
   const stickyHeaderIndices: number[] = []
-
-  if (leadingCard) {
-    rows.push({ kind: 'anniversary', key: 'anniversary' })
-  }
 
   for (const section of sections) {
     stickyHeaderIndices.push(rows.length)

@@ -458,21 +458,19 @@ function TestimonyList({ userId }: { userId: string }) {
   const filtersActive = search.trim() !== '' || year !== undefined
 
   // Hidden while a search or year filter is on, so the list stays focused on what the user asked for.
-  // The card is the first row of the list, so it scrolls away and the scrubber's indices still match the rows.
   const showAnniversary =
     !failed &&
     !filtersActive &&
     !anniversary.dismissed &&
     anniversary.matches.length > 0
 
-  // Month and year headers, built from the loaded list in the order it arrived. The card leads the list when it shows.
+  // Month and year headers, built from the loaded list in the order it arrived.
   const listLayout = useMemo(
     () =>
       buildTestimonyListLayout(
         groupTestimoniesIntoSections(testimonies ?? [], 'happened'),
-        { leadingCard: showAnniversary },
       ),
-    [testimonies, showAnniversary],
+    [testimonies],
   )
 
   // The month headers the list is showing, for the scrubber. Built from the same layout, so they always match.
@@ -631,6 +629,28 @@ function TestimonyList({ userId }: { userId: string }) {
     }
   }
 
+  // The card is the list's header, so it scrolls away with the list and isn't part of the rows the scrubber uses.
+  const listHeader = showAnniversary ? (
+    <AnniversaryCard
+      matches={anniversary.matches}
+      now={anniversary.now}
+      onOpen={id => {
+        router.push({ pathname: '/testimony/[id]', params: { id } })
+      }}
+      onDismiss={() => {
+        dismissAnniversaryCard(new Date())
+        setAnniversary(current => ({ ...current, dismissed: true }))
+      }}
+      onRemind={
+        remindersOn
+          ? undefined
+          : () => {
+              void remindEachMonth()
+            }
+      }
+    />
+  ) : null
+
   let content
   if (failed) {
     content = (
@@ -700,30 +720,8 @@ function TestimonyList({ userId }: { userId: string }) {
         extraData={highlights}
         keyExtractor={row => row.key}
         getItemType={row => row.kind}
+        ListHeaderComponent={listHeader}
         renderItem={({ item }) => {
-          if (item.kind === 'anniversary') {
-            return (
-              <AnniversaryCard
-                matches={anniversary.matches}
-                now={anniversary.now}
-                onOpen={id => {
-                  router.push({ pathname: '/testimony/[id]', params: { id } })
-                }}
-                onDismiss={() => {
-                  dismissAnniversaryCard(new Date())
-                  setAnniversary(current => ({ ...current, dismissed: true }))
-                }}
-                onRemind={
-                  remindersOn
-                    ? undefined
-                    : () => {
-                        void remindEachMonth()
-                      }
-                }
-              />
-            )
-          }
-
           if (item.kind === 'header') {
             return (
               <View
