@@ -15,15 +15,22 @@ import { DoneButton } from '../components/done-button'
 import { TestimonyCancelButton } from '../components/testimony-form'
 import { WebPageBar } from '../components/web-page-bar'
 import { returnToTestimonies } from '../lib/navigation'
+import { showNotificationsWhileOpen } from '../lib/notification-behavior'
+import { useAnniversaryNotificationTap } from '../hooks/use-anniversary-notification-tap'
+import { useAnniversaryReminderSync } from '../hooks/use-anniversary-reminder-sync'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import { useTestimonySync } from '../hooks/use-testimony-sync'
 import '../lib/sentry'
 import { darkColors, lightColors } from '../theme/colors'
 import { appFonts, fontFamily } from '../theme/typography'
 
+showNotificationsWhileOpen()
+
 function RootLayout() {
   useSupabaseAutoRefresh()
   useTestimonySync()
+  useAnniversaryReminderSync()
+  useAnniversaryNotificationTap()
 
   // Portrait everywhere by default. Camera and video screens unlock landscape themselves and call unlockAsync on exit.
   useEffect(() => {
