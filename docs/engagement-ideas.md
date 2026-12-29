@@ -1,6 +1,6 @@
 # Engagement ideas for the first release
 
-Status: ideas only. Nothing here is built or decided yet. Last updated 2026-12-27.
+Status: ideas only. Nothing here is built or decided yet. Last updated 2026-12-29.
 
 These ideas are meant to bring people back and grow the app without breaking the product decisions in [testimonies-plan.md](testimonies-plan.md). In particular: offline first, privacy per testimony, sharing as a free read-only link, and no comments, likes, or in-app social features.
 
@@ -24,7 +24,7 @@ These ideas are meant to bring people back and grow the app without breaking the
 
 ## Bible reading plan (1 year first)
 
-- **Decided: start with a 1-year plan only.** A 1-month plan (about 40 chapters a day) is left for later.
+- **Decided: build the 1-year plan first.** The attributes plan (below) follows soon after. A 1-month plan (about 40 chapters a day) is left for later.
 - **Content is references only at first.** Each day lists the chapters to read. Our own schedule, built from the canon's book and chapter list, so there is no published plan to license.
 - **"Today's reading" card with a check-off.** Missed days roll forward without a penalty. No "behind schedule" messages.
 - **Progress is private.** Stored on the device and synced to the account, like the meditation log. No ranking or sharing.
@@ -34,6 +34,44 @@ These ideas are meant to bring people back and grow the app without breaking the
 - **Decided: show verse numbers.** Each verse shows its number, so Matthew 5:6-7 shows 6 beside its verse and 7 beside the next. Today's passages come back as plain text with no numbers (`include-verse-numbers` is `false` in the `bible-search` function), so this needs the structured content from API.Bible, which marks each verse. This also changes search results unless search keeps a plain option. Not started.
 - **Decided: show the verses each day, with the reference.** Use the same text source and display as the pinned verse and other passages, so no new translation license is needed.
 - **Open: how much text on the day's card.** Full chapters, or a short preview with a "read the rest" link. A day can be 3 to 4 chapters, so a full display needs a scrollable reader.
+
+### Attributes of God plan (6 months, next after the 1-year plan)
+
+- **Decided: a second plan of about 6 months.** It focuses on passages about the attributes of God, and it is built after the 1-year plan ships.
+- **Decided: start on any day,** the same as the 1-year plan. Missed days roll forward with no penalty.
+- **Decided: one attribute per week.** 26 attributes × 7 days = 182 days, about 6 months.
+- **Decided: one short passage a day** (about 3 to 8 verses), shown in full on the card. Verse ranges, not chapters, so no scrollable reader is needed for this plan.
+- **Decided: each week's shape.** Day 1 is a defining passage, days 2 to 6 are 2 Old Testament, 2 New Testament, and 1 Psalm, and day 7 is a praise passage.
+- **Decided: attributes, in this order** (anchor passage in brackets):
+  1. Holy (Isaiah 6:1-3)
+  2. Love (1 John 4:7-16)
+  3. Faithful (Lamentations 3:22-26)
+  4. Good (Psalm 145:8-13)
+  5. Merciful and gracious (Exodus 34:6-7)
+  6. Just and righteous (Deuteronomy 32:3-4)
+  7. Judge (Psalm 96:10-13)
+  8. Sovereign (Daniel 4:34-35)
+  9. Almighty (Jeremiah 32:17, 26-27)
+  10. All-knowing and wise (Psalm 139:1-6)
+  11. Present everywhere (Psalm 139:7-12)
+  12. Truthful (Numbers 23:19)
+  13. Patient (2 Peter 3:8-9)
+  14. Unchanging (Malachi 3:6, Hebrews 13:8)
+  15. Compassionate (Psalm 103:8-14)
+  16. Forgiving (Micah 7:18-19)
+  17. Light (1 John 1:5-7)
+  18. Provider (Genesis 22:13-14, Philippians 4:19)
+  19. Shepherd (Ezekiel 34:11-16)
+  20. Peace (Isaiah 26:3-4)
+  21. Refuge (Psalm 46:1-3)
+  22. Redeemer (Isaiah 43:1-3)
+  23. Healer (Exodus 15:26)
+  24. Father (Psalm 68:5-6)
+  25. I AM (Exodus 3:13-15)
+  26. Creator (Isaiah 40:26-28)
+- **Decided: progress and privacy** work like the 1-year plan: private, on the device and synced to the account, with no ranking or sharing.
+- **Decided: one active plan at a time.** The Today card shows only the active plan. Switching plans is a user choice, and the other plan's progress is kept.
+- **Open: whether the attribute order should change.** The list above is the proposed order.
 
 ## Growth through sharing (fits the decided link design)
 
