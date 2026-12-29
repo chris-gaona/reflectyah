@@ -1,6 +1,6 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import { router } from 'expo-router'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { SettingsChoiceRow } from '../components/settings-group'
 import { useMeditationSettings } from '../hooks/use-meditation-settings'
@@ -68,6 +68,14 @@ export default function MeditateStartScreen() {
           accessibilityHint="Sets how long this meditation lasts. Your choice is kept for next time."
         />
 
+        {/* Meditation runs on phones only, so the rule is shown there. Shown every time, not once. */}
+        {Platform.OS === 'web' ? null : (
+          <Text style={[styles.note, { color: colors.textMuted }]}>
+            Leaving the app, locking your phone or taking a call ends your
+            session.
+          </Text>
+        )}
+
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Start meditation"
@@ -134,5 +142,12 @@ const styles = StyleSheet.create({
   startText: {
     fontFamily: fontFamily.title,
     fontSize: 16,
+  },
+  // Same 16 dp inset as the rest of the card. Plain body text, so it grows with system text size.
+  note: {
+    marginHorizontal: 16,
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+    lineHeight: 20,
   },
 })
