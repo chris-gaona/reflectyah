@@ -58,16 +58,28 @@ export function buildSearchSegments(result: SearchResult): SpeechSegment[] {
   return segments
 }
 
+// Straight and curly double quotation marks. The speech engine reads these aloud when they sit
+// at the end of a sentence (for example after `."`), so they are removed before speaking.
+const DOUBLE_QUOTE_MARKS = /["\u201C\u201D\u201E\u00AB\u00BB]/g
+
+// Removes double quotation marks so the engine doesn't speak them. Single quotes and apostrophes
+// stay, since they sit inside words ("don't") and the engine doesn't read those aloud.
+export function removeDoubleQuoteMarks(text: string): string {
+  return text.replace(DOUBLE_QUOTE_MARKS, '')
+}
+
 // Splits each segment into utterances no longer than maxChars, keeping segment order.
 export function buildSpeechUtterances(
   segments: SpeechSegment[],
   maxChars = SPEECH_CHUNK_MAX_CHARS,
 ): SpeechUtterance[] {
   return segments.flatMap((segment, segmentIndex) =>
-    splitForSpeech(segment.text, maxChars).map(text => ({
-      text,
-      segmentIndex,
-    })),
+    splitForSpeech(removeDoubleQuoteMarks(segment.text), maxChars).map(
+      text => ({
+        text,
+        segmentIndex,
+      }),
+    ),
   )
 }
 
@@ -77,7 +89,8 @@ export function splitForSpeech(
   text: string,
   maxChars = SPEECH_CHUNK_MAX_CHARS,
 ): string[] {
-  const sentences = text.match(/[^.!?]+(?:[.!?]+|$)\s*/g) ?? []
+  // A closing quote after the end mark stays with its sentence, so it isn't cut off as its own piece.
+  const sentences = text.match(/[^.!?]+(?:[.!?]+['"\u2019\u201D]*|$)\s*/g) ?? []
   const pieces: string[] = []
   let current = ''
 

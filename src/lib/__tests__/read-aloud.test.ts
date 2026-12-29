@@ -144,6 +144,34 @@ describe('buildSpeechUtterances', () => {
       { text: 'Cccc.', segmentIndex: 0 },
     ])
   })
+
+  it('does not speak double quotation marks, including ones after a sentence end', () => {
+    const utterances = buildSpeechUtterances(
+      [
+        {
+          text: 'He said "Peace be with you." Then he left. She wrote “trust.”',
+          statusLabel: 'Reading story',
+        },
+      ],
+      1000,
+    )
+    expect(utterances).toEqual([
+      {
+        text: 'He said Peace be with you. Then he left. She wrote trust.',
+        segmentIndex: 0,
+      },
+    ])
+  })
+
+  it('keeps apostrophes and single quotes', () => {
+    const utterances = buildSpeechUtterances(
+      [{ text: "Don't stop. 'Hold on.'", statusLabel: 'Reading story' }],
+      1000,
+    )
+    expect(utterances).toEqual([
+      { text: "Don't stop. 'Hold on.'", segmentIndex: 0 },
+    ])
+  })
 })
 
 describe('hasEnhancedUsEnglishVoice', () => {
