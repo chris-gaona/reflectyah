@@ -589,11 +589,11 @@ export default function AccountScreen() {
 
             {Platform.OS === 'web' ? null : (
               <SettingsGroup
-                title="Reminders"
-                footer="On the 1st of the month at 9:00, if you have testimonies from that month in past years. The notification never shows their text. Set on this phone only."
+                title="Notifications"
+                footer="Sends a reminder on the 1st at 9:00am when you have testimonies from that month in past years. Set on this device only."
               >
                 <SettingsSwitchRow
-                  title="Monthly reminder"
+                  title="This month, past years"
                   icon="bell"
                   value={remindersOn}
                   disabled={isBusy}
