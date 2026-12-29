@@ -1,4 +1,4 @@
-import { Platform, Pressable, StyleSheet, Text } from 'react-native'
+import { Pressable, StyleSheet, Text } from 'react-native'
 
 import { closeAuthScreen } from '../lib/navigation'
 import { fontFamily } from '../theme/typography'
@@ -17,12 +17,7 @@ export function DoneButton() {
       accessibilityHint="Closes this screen"
       onPress={closeAuthScreen}
       hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-      style={({ pressed }) => [
-        styles.button,
-        // Android and web put the title right beside this button, so it needs more room.
-        Platform.OS !== 'ios' ? styles.buttonWide : null,
-        { opacity: pressed ? 0.6 : 1 },
-      ]}
+      style={({ pressed }) => [styles.button, { opacity: pressed ? 0.6 : 1 }]}
     >
       <Text style={[styles.label, { color: colors.text }]}>Done</Text>
     </Pressable>
@@ -32,9 +27,6 @@ export function DoneButton() {
 const styles = StyleSheet.create({
   button: {
     justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  buttonWide: {
     paddingHorizontal: 16,
   },
   label: {

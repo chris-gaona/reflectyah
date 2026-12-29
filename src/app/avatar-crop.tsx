@@ -4,7 +4,6 @@ import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -145,9 +144,6 @@ export default function AvatarCropScreen() {
               hitSlop={12}
               style={({ pressed }) => [
                 styles.saveButton,
-                // Same padding as DoneButton: the iOS header draws a capsule around the
-                // label, so the label needs room inside it. Android puts more space around it.
-                Platform.OS !== 'ios' ? styles.saveButtonWide : null,
                 { opacity: !canSave ? 0.4 : pressed ? 0.6 : 1 },
               ]}
             >
@@ -214,9 +210,6 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  saveButtonWide: {
     paddingHorizontal: 16,
   },
   saveLabel: {

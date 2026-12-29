@@ -1153,9 +1153,22 @@ export function TestimonyCancelButton() {
       accessibilityHint="Closes without saving"
       onPress={() => router.back()}
       hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-      style={({ pressed }) => [styles.cancel, { opacity: pressed ? 0.6 : 1 }]}
+      style={({ pressed }) => [
+        styles.cancel,
+        // Android only: the label gets the title type and a smaller inset.
+        Platform.OS === 'android' ? styles.cancelAndroid : null,
+        { opacity: pressed ? 0.6 : 1 },
+      ]}
     >
-      <Text style={[styles.cancelLabel, { color: colors.text }]}>Cancel</Text>
+      <Text
+        style={[
+          styles.cancelLabel,
+          Platform.OS === 'android' ? styles.cancelLabelAndroid : null,
+          { color: colors.text },
+        ]}
+      >
+        Cancel
+      </Text>
     </Pressable>
   )
 }
@@ -1287,9 +1300,18 @@ const styles = StyleSheet.create({
     // Native headers sit the label close to the edge, so it needs its own padding, most of all on iOS.
     paddingHorizontal: 16,
   },
+  // Android: a smaller inset than iOS.
+  cancelAndroid: {
+    paddingHorizontal: 8,
+  },
   cancelLabel: {
-    fontFamily: fontFamily.body,
+    fontFamily: fontFamily.title,
     fontSize: 16,
+  },
+  // Android: the title type and size, so the label reads as a header action.
+  cancelLabelAndroid: {
+    fontFamily: fontFamily.title,
+    fontSize: 17,
   },
   draftStatus: {
     flexDirection: 'row',

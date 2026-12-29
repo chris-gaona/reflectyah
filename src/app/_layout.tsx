@@ -74,6 +74,10 @@ function RootLayout() {
         }
       : {}
 
+  // iOS only: the auth screens keep a Done button top left, since they can open with no screen to go back to. Android uses the standard back control.
+  const iosDoneHeader =
+    Platform.OS === 'ios' ? { headerLeft: () => <DoneButton /> } : {}
+
   // The testimony page has its own title, so the bar gets no title here. It links back to the list.
   const webTestimonyHeader =
     Platform.OS === 'web'
@@ -103,7 +107,7 @@ function RootLayout() {
                 options={{
                   presentation: 'modal',
                   title: 'Sign in',
-                  headerLeft: () => <DoneButton />,
+                  ...iosDoneHeader,
                   ...webPageHeader,
                 }}
               />
@@ -112,7 +116,7 @@ function RootLayout() {
                 options={{
                   presentation: 'modal',
                   title: 'Sign in with a code',
-                  headerLeft: () => <DoneButton />,
+                  ...iosDoneHeader,
                   ...webPageHeader,
                 }}
               />
@@ -121,7 +125,7 @@ function RootLayout() {
                 options={{
                   presentation: 'modal',
                   title: 'Create account',
-                  headerLeft: () => <DoneButton />,
+                  ...iosDoneHeader,
                   ...webPageHeader,
                 }}
               />
@@ -130,7 +134,7 @@ function RootLayout() {
                 options={{
                   presentation: 'modal',
                   title: 'Reset password',
-                  headerLeft: () => <DoneButton />,
+                  ...iosDoneHeader,
                   ...webPageHeader,
                 }}
               />
