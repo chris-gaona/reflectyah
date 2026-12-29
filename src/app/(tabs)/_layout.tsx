@@ -3,7 +3,6 @@ import { Tabs } from 'expo-router/js-tabs'
 import { Platform, Text, View, type ColorValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { openAccountSheet } from '../../components/account-sheet'
 import { WebHeader } from '../../components/web-header'
 import { useAuth } from '../../hooks/use-auth'
 import { fontFamily } from '../../theme/typography'
@@ -83,15 +82,6 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="testimonies"
-        listeners={{
-          // Signed-out and anonymous users get the sign-in sheet instead of the tab. The tab doesn't change.
-          tabPress: event => {
-            if (needsAccount) {
-              event.preventDefault()
-              openAccountSheet()
-            }
-          },
-        }}
         options={{
           title: 'Testimonies',
           tabBarLabel: tabLabel('Testimonies'),

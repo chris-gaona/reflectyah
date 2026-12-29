@@ -15,7 +15,7 @@ export function TestimonySignedOut() {
         accessibilityRole="header"
         style={[styles.title, { color: colors.text }]}
       >
-        Sign in to write testimonies
+        Create an account to write testimonies
       </Text>
       <Text style={[styles.body, { color: colors.textMuted }]}>
         Create an account or sign in to keep your testimonies. Searching works

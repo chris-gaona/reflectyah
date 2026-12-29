@@ -182,11 +182,7 @@ export function PinnedVerseSheet({
                     },
                   ]}
                 >
-                  <FontAwesome6
-                    name="person-praying"
-                    size={20}
-                    color={colors.onAccent}
-                  />
+                  <FontAwesome6 name="sun" size={20} color={colors.onAccent} />
                   <Text
                     style={[styles.meditateText, { color: colors.onAccent }]}
                   >

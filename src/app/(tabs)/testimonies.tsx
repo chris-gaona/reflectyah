@@ -26,6 +26,7 @@ import {
   TestimonyListFilters,
   type TestimonyYearFilter,
 } from '../../components/testimony-list-filters'
+import { TestimonyBenefits } from '../../components/testimony-benefits'
 import { TestimonyCard } from '../../components/testimony-card'
 import { TestimonyScrubber } from '../../components/testimony-scrubber'
 import { WebSiteFooter } from '../../components/web-site-footer'
@@ -77,14 +78,6 @@ export default function TestimoniesScreen() {
   // Only signed-in accounts have a photo. Anonymous and signed-out users get the default icon.
   const avatar = useAvatar(isReady && !isAnonymous ? (user?.id ?? null) : null)
 
-  // Testimonies need a real account. Signed-out and anonymous visitors, including anyone who opens this URL directly, go to the search page.
-  // Replace rather than push, so Back doesn't return to this screen.
-  useEffect(() => {
-    if (isReady && (user === null || isAnonymous)) {
-      router.replace('/')
-    }
-  }, [isReady, user, isAnonymous])
-
   let body
   if (!isReady) {
     body = (
@@ -93,7 +86,6 @@ export default function TestimoniesScreen() {
       </View>
     )
   } else if (user !== null && !isAnonymous) {
-    // Signed-out users never reach this screen. The tab press opens the sign-in sheet instead (see the tab layout).
     // Web has no local database, so it reads the server copies and can't add or edit.
     body =
       Platform.OS === 'web' ? (
@@ -101,6 +93,9 @@ export default function TestimoniesScreen() {
       ) : (
         <TestimonyList userId={user.id} />
       )
+  } else {
+    // Signed-out and anonymous visitors see what an account adds, instead of the list.
+    body = <TestimonyBenefits />
   }
 
   // Only the device list can add testimonies. Web and signed-out users get no add button.
