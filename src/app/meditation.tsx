@@ -211,7 +211,7 @@ export default function MeditationScreen() {
         <CloseButton />
         <View style={styles.empty}>
           <Text style={[styles.emptyText, { color: colors.text }]}>
-            Meditation is available in the app.
+            Reflection is available in the app.
           </Text>
         </View>
       </View>
@@ -564,7 +564,7 @@ function CloseButton() {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Close meditation"
+      accessibilityLabel="Close reflection"
       accessibilityHint="Ends the session and returns to the pinned verse"
       onPress={() => router.back()}
       style={({ pressed }) => [styles.close, { opacity: pressed ? 0.6 : 1 }]}

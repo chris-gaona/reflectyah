@@ -219,7 +219,7 @@ function PinTipBubble() {
         style={[styles.tip, { backgroundColor: colors.text }]}
       >
         <Text style={[styles.tipText, { color: colors.background }]}>
-          Pin this verse to keep it on the search screen. You can meditate on it
+          Pin this verse to keep it on the search screen. You can reflect on it
           there.
         </Text>
         <View style={styles.tipActions}>

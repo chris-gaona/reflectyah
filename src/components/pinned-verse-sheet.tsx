@@ -171,8 +171,8 @@ export function PinnedVerseSheet({
               {Platform.OS !== 'web' ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Meditate on ${pin.reference}`}
-                  accessibilityHint="Opens a full-screen meditation on this verse"
+                  accessibilityLabel={`Reflect on ${pin.reference}`}
+                  accessibilityHint="Opens a full-screen reflection on this verse"
                   onPress={meditate}
                   style={({ pressed }) => [
                     styles.meditateButton,
@@ -190,7 +190,7 @@ export function PinnedVerseSheet({
                   <Text
                     style={[styles.meditateText, { color: colors.onAccent }]}
                   >
-                    Meditate
+                    Reflect
                   </Text>
                 </Pressable>
               ) : null}

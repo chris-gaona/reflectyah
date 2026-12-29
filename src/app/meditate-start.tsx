@@ -43,7 +43,7 @@ export default function MeditateStartScreen() {
             accessibilityRole="header"
             style={[styles.title, { color: colors.text }]}
           >
-            Meditate
+            Reflect
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -59,13 +59,17 @@ export default function MeditateStartScreen() {
           </Pressable>
         </View>
 
+        <Text style={[styles.intro, { color: colors.textMuted }]}>
+          Read your pinned verse slowly, with a few prompts to think it over.
+        </Text>
+
         <SettingsChoiceRow
           title="How long do you have today?"
           icon="clock"
           options={SESSION_OPTIONS}
           selected={meditation.sessionMinutes}
           onSelect={sessionMinutes => setMeditation({ sessionMinutes })}
-          accessibilityHint="Sets how long this meditation lasts. Your choice is kept for next time."
+          accessibilityHint="Sets how long this reflection lasts. Your choice is kept for next time."
         />
 
         {/* Meditation runs on phones only, so the rule is shown there. Shown every time, not once. */}
@@ -78,8 +82,8 @@ export default function MeditateStartScreen() {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Start meditation"
-          accessibilityHint="Opens a full-screen meditation on the pinned verse"
+          accessibilityLabel="Start reflection"
+          accessibilityHint="Opens a full-screen reflection on the pinned verse"
           onPress={() => router.replace('/meditation')}
           style={({ pressed }) => [
             styles.start,
@@ -142,6 +146,14 @@ const styles = StyleSheet.create({
   startText: {
     fontFamily: fontFamily.title,
     fontSize: 16,
+  },
+  // Says what a session is, under the title. Same 16 dp inset; plain body text that grows with system text size.
+  intro: {
+    marginHorizontal: 16,
+    marginTop: -8,
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    lineHeight: 21,
   },
   // Same 16 dp inset as the rest of the card. Plain body text, so it grows with system text size.
   note: {
