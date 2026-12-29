@@ -151,6 +151,22 @@ export default function SearchScreen() {
   const isOnline = useIsOnline()
   // Only signed-in accounts have a photo. Anonymous and signed-out users get the default icon.
   const { isReady: isAuthReady, user, isAnonymous } = useAuth()
+  // Anonymous and signed-out users can search, but pinning and the account features need an account.
+  const needsAccount = isAuthReady && (user === null || isAnonymous)
+  // Once the anonymous session becomes a signed-in account, the anonymous limit's error and count are stale.
+  // Clear them, so the screen doesn't show "limit reached" until the next search.
+  const wasNeedingAccountRef = useRef(needsAccount)
+  useEffect(() => {
+    if (wasNeedingAccountRef.current && isAuthReady && !needsAccount) {
+      setOutcome(current =>
+        current && !current.ok && current.code === 'quota_exceeded'
+          ? null
+          : current,
+      )
+      setRemainingCount(undefined)
+    }
+    wasNeedingAccountRef.current = needsAccount
+  }, [needsAccount, isAuthReady])
   const avatar = useAvatar(
     isAuthReady && !isAnonymous ? (user?.id ?? null) : null,
   )
@@ -547,6 +563,7 @@ export default function SearchScreen() {
             <RemainingSearchesPill
               placement="start"
               remaining={remainingCount}
+              signUp={needsAccount}
             />
 
             <SearchField
@@ -632,7 +649,7 @@ export default function SearchScreen() {
             isSearching={isSearching}
             readAloud={readAloud}
             onStartOver={startNewSearch}
-            canPin={isAuthReady && user !== null && !isAnonymous}
+            pinNeedsAccount={needsAccount}
           />
         ) : null}
       </KeyboardAwareScrollView>
@@ -676,6 +693,7 @@ export default function SearchScreen() {
           <RemainingSearchesPill
             placement="floating"
             remaining={remainingCount}
+            signUp={needsAccount}
           />
         </Animated.View>
       ) : null}

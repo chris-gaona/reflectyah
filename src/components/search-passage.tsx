@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated'
 
 import { useAppToast } from './app-toast-provider'
+import { openSignUpSheet } from './sign-up-sheet'
 import { usePinnedPassage } from '../hooks/use-pinned-passage'
 import type { SearchPassage } from '../lib/bible-search'
 import { lightTap } from '../lib/haptics'
@@ -40,8 +41,8 @@ const EXPAND_MS = 300
 type SearchPassageProps = {
   passage: SearchPassage
   index: number
-  // Pinning is for signed-in accounts only. When false, the pin button is not shown.
-  canPin: boolean
+  // Pinning needs an account. Anonymous users still see the pin, and tapping it explains how to sign up.
+  pinNeedsAccount: boolean
   // Shows the one-time tip above this passage's pin button. Hidden once the verse is pinned.
   showPinTip?: boolean
 }
@@ -50,7 +51,7 @@ type SearchPassageProps = {
 export function SearchPassageItem({
   passage,
   index,
-  canPin,
+  pinNeedsAccount,
   showPinTip = false,
 }: SearchPassageProps) {
   const colors = useThemeColors()
@@ -66,7 +67,7 @@ export function SearchPassageItem({
     : FadeIn.delay(delay).duration(PASSAGE_FADE_IN_MS)
   // Animates this passage's height, and the position of passages below it, when Show more toggles.
   const layout = reduceMotion ? undefined : LinearTransition.duration(EXPAND_MS)
-  const tipVisible = showPinTip && !pinned && canPin
+  const tipVisible = showPinTip && !pinned
 
   return (
     <Animated.View
@@ -109,46 +110,51 @@ export function SearchPassageItem({
           <View />
         )}
         <View style={styles.iconButtons}>
-          {canPin ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${pinned ? 'Unpin' : 'Pin'} ${passage.reference}`}
-              accessibilityHint={
-                pinned
-                  ? 'Removes this verse from the start screen'
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${pinned ? 'Unpin' : 'Pin'} ${passage.reference}`}
+            accessibilityHint={
+              pinned
+                ? 'Removes this verse from the start screen'
+                : pinNeedsAccount
+                  ? 'Opens account options. Pinning needs an account.'
                   : 'Shows this verse on the start screen. Replaces any verse already pinned.'
+            }
+            hitSlop={8}
+            onPress={() => {
+              // Pinning needs an account. Anonymous users get the sign-up explanation instead.
+              if (pinNeedsAccount && !pinned) {
+                openSignUpSheet('pin')
+                return
               }
-              hitSlop={8}
-              onPress={() => {
-                if (pinned) {
-                  unpinPassage()
-                  showAppToast('Verse unpinned', 'neutral')
-                  AccessibilityInfo.announceForAccessibility('Verse unpinned')
-                  return
-                }
-                // Pinning is the thing the tip teaches, so the tip is done once it happens.
-                markPinTipDone()
-                // Only one verse is pinned, so the earlier one is named in the message.
-                const replaced = pin
-                pinPassage(passage)
-                const message = replaced
-                  ? `Pinned ${passage.reference}. It replaced ${replaced.reference}.`
-                  : `Pinned ${passage.reference}`
-                showAppToast(message, 'success')
-                AccessibilityInfo.announceForAccessibility(message)
-              }}
-              style={({ pressed }) => [
-                styles.iconButton,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <FontAwesome6
-                name="thumbtack"
-                size={20}
-                color={pinned ? colors.text : colors.textMuted}
-              />
-            </Pressable>
-          ) : null}
+              if (pinned) {
+                unpinPassage()
+                showAppToast('Verse unpinned', 'neutral')
+                AccessibilityInfo.announceForAccessibility('Verse unpinned')
+                return
+              }
+              // Pinning is the thing the tip teaches, so the tip is done once it happens.
+              markPinTipDone()
+              // Only one verse is pinned, so the earlier one is named in the message.
+              const replaced = pin
+              pinPassage(passage)
+              const message = replaced
+                ? `Pinned ${passage.reference}. It replaced ${replaced.reference}.`
+                : `Pinned ${passage.reference}`
+              showAppToast(message, 'success')
+              AccessibilityInfo.announceForAccessibility(message)
+            }}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <FontAwesome6
+              name="thumbtack"
+              size={20}
+              color={pinned ? colors.text : colors.textMuted}
+            />
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Copy ${passage.reference}`}
