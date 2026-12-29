@@ -1,15 +1,24 @@
 import { FontAwesome6 } from '@expo/vector-icons'
-import { useEffect, useMemo } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import {
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native'
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+} from 'react-native-reanimated'
 
+import { useReduceMotion } from '../hooks/use-reduce-motion'
+import { MONTH_NAMES } from '../lib/testimony-format'
 import type { TestimonyDateCount } from '../lib/testimony-repository'
+import { happenedSectionKey } from '../lib/testimony-sections'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
 
@@ -19,30 +28,44 @@ export type TestimonyYearFilter = number | 'undated' | undefined
 type TestimonyListFiltersProps = {
   year: TestimonyYearFilter
   onYearChange: (year: TestimonyYearFilter) => void
+  // The year the rows on screen were loaded with. The month row follows the rows, so it changes with the list.
+  rowsYear: TestimonyYearFilter
+  // Scrolls the list to a month or a year-only section, given by happenedSectionKey.
+  onMonthPress: (sectionKey: string) => void
   search: string
   onSearchChange: (search: string) => void
   // Live counts per month, from countTestimoniesByDate. Used for the year chips.
   dateCounts: TestimonyDateCount[]
-  onJumpPress: () => void
+  // The dates of the rows on screen, one per testimony. The month row counts these, so a search narrows the counts.
+  rowDates: TestimonyDateCount[]
   // Testimonies that match the current search and year. Undefined while loading. Shown inside the search field.
   resultCount?: number
 }
 
-// The search field, with the jump button and year chips in a row under it.
+// Chips enter and leave with the year row. Reduce Motion gets no motion, so the change is instant.
+function chipMotion(reduceMotion: boolean) {
+  return reduceMotion
+    ? {}
+    : { entering: FadeIn, exiting: FadeOut, layout: LinearTransition }
+}
+
+// The search field, with the year chips in a row under it. Picking a year narrows the row to that year's
+// months, and each month scrolls the list to its section.
 // The list is always sorted by date happened.
 export function TestimonyListFilters({
   year,
   onYearChange,
+  rowsYear,
+  onMonthPress,
   search,
   onSearchChange,
   dateCounts,
-  onJumpPress,
+  rowDates,
   resultCount,
 }: TestimonyListFiltersProps) {
   const colors = useThemeColors()
-  // The jump sheet lists every month, but the list can only scroll to months that are showing.
-  // So it's blocked only by a search. A selected year is cleared when the jump is opened.
-  const jumpBlocked = search.trim() !== ''
+  const reduceMotion = useReduceMotion()
+  const scrollRef = useRef<ScrollViewInstance>(null)
 
   // One chip per year that has testimonies, newest first, then "No date" if any are undated.
   const { yearTotals, undatedCount } = useMemo(() => {
@@ -84,6 +107,134 @@ export function TestimonyListFilters({
       onYearChange(undefined)
     }
   }, [selectedYearExists, onYearChange])
+
+  // The months of the year the rows show, with testimonies only. An empty month has nothing to scroll to, so it isn't listed.
+  // Newest first, as the list is, so the row reads in the same order as the sections below it.
+  // Undated years don't have months, so they keep the plain year row.
+  const monthChips = useMemo(() => {
+    if (rowsYear === undefined || rowsYear === 'undated') {
+      return null
+    }
+
+    const counts = new Map<number, number>()
+    let yearOnlyCount = 0
+
+    for (const row of rowDates) {
+      if (row.year !== rowsYear) {
+        continue
+      }
+
+      if (row.month === null) {
+        yearOnlyCount += row.count
+      } else {
+        counts.set(row.month, (counts.get(row.month) ?? 0) + row.count)
+      }
+    }
+
+    const months = MONTH_NAMES.flatMap((name, index) => {
+      const count = counts.get(index + 1) ?? 0
+
+      return count === 0
+        ? []
+        : [{ sectionKey: happenedSectionKey(rowsYear, index + 1), name, count }]
+    }).reverse()
+
+    return { year: rowsYear, months, yearOnlyCount }
+  }, [rowsYear, rowDates])
+
+  // The row starts at the left whenever it changes shape, so the selected year is in view.
+  const expanded = monthChips !== null
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ x: 0, animated: false })
+  }, [expanded])
+
+  // One row, two shapes. With no year selected it lists every year. With a year selected it shows that year as a chip
+  // that clears it, then the year's months. The year chip keeps its key in both shapes, so it slides left as the others leave.
+  function chipRowItems(): ReactNode[] {
+    const motion = chipMotion(reduceMotion)
+
+    if (monthChips === null) {
+      // No chip selected means every year is shown. Tapping the selected chip clears it.
+      const items: ReactNode[] = yearTotals.map(([chipYear, count]) => (
+        <Animated.View key={`year-${chipYear}`} {...motion}>
+          <FilterChip
+            label={String(chipYear)}
+            accessibilityLabel={`${chipYear}, ${count} ${count === 1 ? 'testimony' : 'testimonies'}`}
+            selected={year === chipYear}
+            onPress={() =>
+              onYearChange(year === chipYear ? undefined : chipYear)
+            }
+          />
+        </Animated.View>
+      ))
+
+      if (undatedCount > 0) {
+        items.push(
+          <Animated.View key="year-undated" {...motion}>
+            <FilterChip
+              label="No date"
+              accessibilityLabel={`No date, ${undatedCount} ${undatedCount === 1 ? 'testimony' : 'testimonies'}`}
+              selected={year === 'undated'}
+              onPress={() =>
+                onYearChange(year === 'undated' ? undefined : 'undated')
+              }
+            />
+          </Animated.View>,
+        )
+      }
+
+      return items
+    }
+
+    const selectedYear = monthChips.year
+    const items: ReactNode[] = [
+      <Animated.View key={`year-${selectedYear}`} {...motion}>
+        <FilterChip
+          label={String(selectedYear)}
+          accessibilityLabel={`Clear the ${selectedYear} filter`}
+          selected
+          clearable
+          onPress={() => onYearChange(undefined)}
+        />
+      </Animated.View>,
+    ]
+
+    for (const month of monthChips.months) {
+      items.push(
+        <Animated.View key={`month-${month.sectionKey}`} {...motion}>
+          <FilterChip
+            label={`${month.name} (${month.count})`}
+            accessibilityLabel={`${month.name}, ${month.count} ${month.count === 1 ? 'testimony' : 'testimonies'}`}
+            accessibilityHint="Scrolls the list to this month"
+            selected={false}
+            onPress={() => onMonthPress(month.sectionKey)}
+          />
+        </Animated.View>,
+      )
+    }
+
+    if (monthChips.yearOnlyCount > 0) {
+      const count = monthChips.yearOnlyCount
+
+      items.push(
+        <Animated.View
+          key={`month-${happenedSectionKey(selectedYear, null)}`}
+          {...motion}
+        >
+          <FilterChip
+            label={`No month (${count})`}
+            accessibilityLabel={`No month, ${count} ${count === 1 ? 'testimony' : 'testimonies'}`}
+            accessibilityHint="Scrolls the list to testimonies with no month"
+            selected={false}
+            onPress={() => onMonthPress(happenedSectionKey(selectedYear, null))}
+          />
+        </Animated.View>,
+      )
+    }
+
+    return items
+  }
 
   return (
     <View style={styles.wrapper}>
@@ -154,61 +305,12 @@ export function TestimonyListFilters({
 
       {dateCounts.length > 0 ? (
         <ScrollView
+          ref={scrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipRow}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Jump to date"
-            accessibilityHint={
-              jumpBlocked
-                ? 'Clear the search to jump to a date'
-                : 'Opens a list of months'
-            }
-            accessibilityState={{ disabled: jumpBlocked }}
-            disabled={jumpBlocked}
-            onPress={onJumpPress}
-            style={({ pressed }) => [
-              styles.chip,
-              styles.jumpChip,
-              {
-                borderColor: colors.border,
-                backgroundColor: colors.surface,
-                opacity: jumpBlocked ? 0.4 : pressed ? 0.6 : 1,
-              },
-            ]}
-          >
-            <FontAwesome6
-              name="calendar-days"
-              size={16}
-              color={colors.text}
-              importantForAccessibility="no"
-              accessibilityElementsHidden
-            />
-          </Pressable>
-          {/* No chip selected means every year is shown. Tapping the selected chip clears it. */}
-          {yearTotals.map(([chipYear, count]) => (
-            <FilterChip
-              key={chipYear}
-              label={String(chipYear)}
-              accessibilityLabel={`${chipYear}, ${count} ${count === 1 ? 'testimony' : 'testimonies'}`}
-              selected={year === chipYear}
-              onPress={() =>
-                onYearChange(year === chipYear ? undefined : chipYear)
-              }
-            />
-          ))}
-          {undatedCount > 0 ? (
-            <FilterChip
-              label="No date"
-              accessibilityLabel={`No date, ${undatedCount} ${undatedCount === 1 ? 'testimony' : 'testimonies'}`}
-              selected={year === 'undated'}
-              onPress={() =>
-                onYearChange(year === 'undated' ? undefined : 'undated')
-              }
-            />
-          ) : null}
+          {chipRowItems()}
         </ScrollView>
       ) : null}
     </View>
@@ -219,22 +321,29 @@ type FilterChipProps = {
   label: string
   // Defaults to the visible label.
   accessibilityLabel?: string
+  accessibilityHint?: string
   selected: boolean
+  // Shows an X after the label, for a chip that clears its own filter.
+  clearable?: boolean
   onPress: () => void
 }
 
 function FilterChip({
   label,
   accessibilityLabel,
+  accessibilityHint,
   selected,
+  clearable = false,
   onPress,
 }: FilterChipProps) {
   const colors = useThemeColors()
+  const textColor = selected ? colors.onAccent : colors.text
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ selected }}
       onPress={onPress}
       // The visible pill is smaller than a 48 pt target, so the hit area extends past it.
@@ -248,14 +357,16 @@ function FilterChip({
         },
       ]}
     >
-      <Text
-        style={[
-          styles.chipText,
-          { color: selected ? colors.onAccent : colors.text },
-        ]}
-      >
-        {label}
-      </Text>
+      <Text style={[styles.chipText, { color: textColor }]}>{label}</Text>
+      {clearable ? (
+        <FontAwesome6
+          name="xmark"
+          size={12}
+          color={textColor}
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+        />
+      ) : null}
     </Pressable>
   )
 }
@@ -301,16 +412,7 @@ const styles = StyleSheet.create({
   chipRow: {
     gap: 8,
   },
-  chip: {
-    minHeight: 48,
-    minWidth: 48,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Year and "No date" pills. Smaller than the jump button, with hitSlop keeping the tap area at 44 pt or more.
+  // Year, month and "No date" pills, with hitSlop keeping the tap area at 44 pt or more.
   // A large radius keeps the ends fully round when the text grows and the pill gets taller than 36 pt.
   filterChip: {
     minHeight: 36,
@@ -318,16 +420,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderWidth: 1,
     borderRadius: 999,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   chipText: {
     fontFamily: fontFamily.body,
     fontSize: 14,
-  },
-  // The jump chip is an action, not a filter, so it has no selected state. It is icon-only, with a screen reader label.
-  jumpChip: {
-    width: 48,
-    paddingHorizontal: 0,
   },
 })

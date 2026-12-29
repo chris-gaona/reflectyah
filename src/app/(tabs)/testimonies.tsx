@@ -27,7 +27,6 @@ import {
   type TestimonyYearFilter,
 } from '../../components/testimony-list-filters'
 import { TestimonyCard } from '../../components/testimony-card'
-import { TestimonyJumpSheet } from '../../components/testimony-jump-sheet'
 import { TestimonyScrubber } from '../../components/testimony-scrubber'
 import { WebSiteFooter } from '../../components/web-site-footer'
 import { useAuth } from '../../hooks/use-auth'
@@ -329,11 +328,15 @@ function TestimonyList({ userId }: { userId: string }) {
   // Which search and year the rows on screen belong to. The list is keyed by it, so new results get a fresh list
   // that starts at the top. Scrolling the old list instead can leave it blank until the user touches it.
   const [resultsKey, setResultsKey] = useState('')
+  // Whether the rows on screen were loaded with a search or year. The anniversary card follows these rows, not the
+  // filters the user just picked, so it stays put until the list under it changes.
+  const [resultsFiltered, setResultsFiltered] = useState(false)
+  // The year the rows on screen were loaded with. The month row follows it, so the months change with the list.
+  const [rowsYear, setRowsYear] = useState<TestimonyYearFilter>(undefined)
   // Search runs on every keystroke, so a slow earlier query must not overwrite a newer result.
   const latestLoad = useRef(0)
   const listRef = useRef<FlashListRef<TestimonyListRow>>(null)
   const reduceMotion = useReduceMotion()
-  const [jumpOpen, setJumpOpen] = useState(false)
   // This month in past years. Built from every testimony, so the filters above don't change it.
   const [anniversary, setAnniversary] = useState<{
     matches: Testimony[]
@@ -384,6 +387,8 @@ function TestimonyList({ userId }: { userId: string }) {
           })
         })
         setResultsKey(JSON.stringify([year ?? null, search.trim()]))
+        setResultsFiltered(search.trim() !== '' || year !== undefined)
+        setRowsYear(year)
         setLoadError(false)
       })
       .catch((error: unknown) => {
@@ -457,10 +462,22 @@ function TestimonyList({ userId }: { userId: string }) {
   const failed = dbError || loadError
   const filtersActive = search.trim() !== '' || year !== undefined
 
+  // The dates of the rows on screen, so the month row counts what the list shows, search included.
+  const rowDates = useMemo(
+    () =>
+      (testimonies ?? []).map(testimony => ({
+        year: testimony.occurredYear,
+        month: testimony.occurredMonth,
+        count: 1,
+      })),
+    [testimonies],
+  )
+
   // Hidden while a search or year filter is on, so the list stays focused on what the user asked for.
+  // Uses the filters the rows were loaded with, so the card and the rows change together.
   const showAnniversary =
     !failed &&
-    !filtersActive &&
+    !resultsFiltered &&
     !anniversary.dismissed &&
     anniversary.matches.length > 0
 
@@ -778,14 +795,12 @@ function TestimonyList({ userId }: { userId: string }) {
         <TestimonyListFilters
           year={year}
           onYearChange={setYear}
+          rowsYear={rowsYear}
+          onMonthPress={jumpTo}
           search={search}
           onSearchChange={setSearch}
           dateCounts={dateCounts}
-          onJumpPress={() => {
-            // The jump list shows every month, so a selected year would hide the target. Clear it first.
-            setYear(undefined)
-            setJumpOpen(true)
-          }}
+          rowDates={rowDates}
           resultCount={testimonies?.length}
         />
       ) : null}
@@ -802,12 +817,6 @@ function TestimonyList({ userId }: { userId: string }) {
           </View>
         ) : null}
       </View>
-      <TestimonyJumpSheet
-        visible={jumpOpen}
-        onClose={() => setJumpOpen(false)}
-        dateCounts={dateCounts}
-        onJump={jumpTo}
-      />
       {/* Done bar above the keyboard for the search field, which has no key that closes it. It is anchored to this view's bottom edge, which sits above the tab bar, so the offset drops it by the tab bar's height to land on the keyboard. */}
       <KeyboardToolbar offset={{ opened: tabBarHeight(insets.bottom) }}>
         <KeyboardToolbar.Done text="Done" />
