@@ -28,11 +28,21 @@ export type SpeechVoiceOption = {
   name?: string
 }
 
+const NUMBERED_BOOK_ORDINALS: Record<string, string> = {
+  '1': 'First',
+  '2': 'Second',
+  '3': 'Third',
+}
+
 // Turns "John 14:27" into "John 14, verse 27" and "1 Corinthians 13:4-7" into
-// "1 Corinthians 13, verses 4 to 7", so the engine doesn't read the colon or dash aloud.
+// "First Corinthians 13, verses 4 to 7", so the engine doesn't read the colon or dash aloud.
 // Only for Bible text. A testimony's own times, like "3:15", must not go through this.
 export function spokenReference(text: string): string {
   return text
+    .replace(
+      /\b([123]) (?=(?:Samuel|Kings|Chronicles|Corinthians|Thessalonians|Timothy|Peter|John)\b)/g,
+      (_match, digit: string) => `${NUMBERED_BOOK_ORDINALS[digit]} `,
+    )
     .replace(/(\d+):(\d+)\s*[-–]\s*(\d+)/g, '$1, verses $2 to $3')
     .replace(/(\d+):(\d+)/g, '$1, verse $2')
 }

@@ -77,9 +77,23 @@ describe('spokenReference', () => {
 
   it('reads a verse range', () => {
     expect(spokenReference('1 Corinthians 13:4-7')).toBe(
-      '1 Corinthians 13, verses 4 to 7',
+      'First Corinthians 13, verses 4 to 7',
     )
     expect(spokenReference('Genesis 1:1–3')).toBe('Genesis 1, verses 1 to 3')
+  })
+
+  it('reads a numbered book as its ordinal', () => {
+    expect(spokenReference('1 Corinthians 13')).toBe('First Corinthians 13')
+    expect(spokenReference('2 Timothy 3:16')).toBe('Second Timothy 3, verse 16')
+    expect(spokenReference('3 John 1:4')).toBe('Third John 1, verse 4')
+    expect(spokenReference('1 Samuel 17:45')).toBe('First Samuel 17, verse 45')
+  })
+
+  it('leaves numbers that are not a numbered book alone', () => {
+    expect(spokenReference('Chapter 2 of John 3:16')).toBe(
+      'Chapter 2 of John 3, verse 16',
+    )
+    expect(spokenReference('11 John')).toBe('11 John')
   })
 
   it('reads a range across two chapters', () => {
