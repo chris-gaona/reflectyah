@@ -11,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -45,6 +46,9 @@ import { useThemeColors } from '../theme/use-theme-colors'
 // Each prompt shows alone first. The passage fades in a few seconds later, or sooner on a tap.
 export default function MeditationScreen() {
   const colors = useThemeColors()
+  // The prompt box is a fixed height, so it grows with the same capped font scale as the prompt text.
+  const { fontScale } = useWindowDimensions()
+  const promptScale = Math.min(fontScale, PROMPT_MAX_FONT_SCALE)
   const insets = useSafeAreaInsets()
   const pin = usePinnedPassage()
   const [settings] = useMeditationSettings()
@@ -339,7 +343,15 @@ export default function MeditationScreen() {
                   style={styles.promptArea}
                 >
                   {/* Room for three lines, so a long prompt doesn't push the dots or the passage. */}
-                  <View style={styles.promptBox}>
+                  <View
+                    style={[
+                      styles.promptBox,
+                      {
+                        minHeight:
+                          PROMPT_LINES * PROMPT_LINE_HEIGHT * promptScale,
+                      },
+                    ]}
+                  >
                     {/* Keyed by step. The old prompt fades up and out while the new one fades in from
                   below, both in the same frame, so the change reads as a crossfade. The exiting
                   prompt is hidden from screen readers; the live region announces the new one. */}
@@ -363,6 +375,7 @@ export default function MeditationScreen() {
                       <Text
                         accessibilityLiveRegion="polite"
                         accessibilityLabel={`Prompt ${step + 1} of ${prompts.length}: ${prompts[step]}`}
+                        maxFontSizeMultiplier={PROMPT_MAX_FONT_SCALE}
                         style={[styles.prompt, { color: colors.text }]}
                       >
                         {prompts[step]}
@@ -586,6 +599,10 @@ const ARROW_SIZE = 48
 const SESSION_BAR_HEIGHT = 3
 const DOT_ROW_HEIGHT = 8
 const CONTENT_GAP = 12
+// The prompt is capped at 1.5x so its box can grow with it. The box is sized for PROMPT_LINES lines.
+const PROMPT_MAX_FONT_SCALE = 1.5
+const PROMPT_LINE_HEIGHT = 30
+const PROMPT_LINES = 3
 
 const styles = StyleSheet.create({
   screen: {
@@ -662,10 +679,10 @@ const styles = StyleSheet.create({
   promptArea: {
     alignItems: 'center',
   },
-  // Three lines of 30 pt, so the longest prompt fits without moving the layout below it.
+  // Room for PROMPT_LINES lines, so the longest prompt doesn't move the layout below it.
+  // minHeight is set inline from the font scale.
   promptBox: {
     width: '100%',
-    minHeight: 90,
   },
   // Fills the box and centres the prompt vertically. Both the leaving and the arriving prompt use it.
   promptFrame: {
@@ -679,7 +696,7 @@ const styles = StyleSheet.create({
   prompt: {
     fontFamily: fontFamily.title,
     fontSize: 22,
-    lineHeight: 30,
+    lineHeight: PROMPT_LINE_HEIGHT,
     textAlign: 'center',
   },
   // The passage takes the space the prompts don't. It runs to the screen edges, so the scrollbar
