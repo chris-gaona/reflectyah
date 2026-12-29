@@ -74,7 +74,7 @@ export function AnniversaryCard({
             accessibilityRole="header"
             style={[styles.title, { color: colors.text }]}
           >
-            This month in past years
+            {anniversaryHeadline(years, now)}
           </Text>
         </View>
         <Pressable
@@ -93,10 +93,6 @@ export function AnniversaryCard({
           </Text>
         </Pressable>
       </View>
-
-      <Text style={[styles.headline, { color: colors.text }]}>
-        {anniversaryHeadline(years, now)}
-      </Text>
 
       {shown.map(testimony => {
         // Matches always have a year and month. The guard keeps the type checker honest.
@@ -225,12 +221,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontFamily: fontFamily.title,
     fontSize: 16,
-  },
-  headline: {
-    fontFamily: fontFamily.title,
-    fontSize: 24,
-    lineHeight: 30,
-    marginTop: 4,
   },
   dismiss: {
     minHeight: 44,
