@@ -538,6 +538,21 @@ function TestimonyList({ userId }: { userId: string }) {
   // and an older one could finish last and leave the list on an earlier month. So they run one at a time.
   const [scheduleScroll] = useState(createLatestOnly)
 
+  // FlashList only re-pins its sticky headers on a native scroll event, and a scrollToIndex can finish without one that
+  // updates them. A 1 pt nudge gives it that event, so the pinned header matches the month the scrubber shows.
+  const repinStickyHeaders = useCallback(() => {
+    const list = listRef.current
+
+    if (list === null) {
+      return
+    }
+
+    list.scrollToOffset({
+      offset: list.getAbsoluteLastScrollOffset() + 1,
+      animated: false,
+    })
+  }, [])
+
   // Scrolls so the month's header sits at the top. Does nothing if that month isn't in the list.
   const jumpTo = useCallback(
     (sectionKey: string, animated = true) => {
@@ -561,10 +576,17 @@ function TestimonyList({ userId }: { userId: string }) {
             animated: animated && !reduceMotion,
             viewPosition: 0,
           })
+          repinStickyHeaders()
         })
       }
     },
-    [listLayout, scrubberSections, reduceMotion, scheduleScroll],
+    [
+      listLayout,
+      scrubberSections,
+      reduceMotion,
+      scheduleScroll,
+      repinStickyHeaders,
+    ],
   )
 
   // After a save, brings the new testimony into view and confirms it with a toast. Runs only when a reload
@@ -608,6 +630,7 @@ function TestimonyList({ userId }: { userId: string }) {
         animated: !reduceMotion && !longJump,
         viewPosition: 0,
       })
+      repinStickyHeaders()
     })
 
     showAppToast(
@@ -624,6 +647,7 @@ function TestimonyList({ userId }: { userId: string }) {
     reduceMotion,
     scheduleScroll,
     showAppToast,
+    repinStickyHeaders,
   ])
 
   // The filters show once the user has any testimonies, or while a filter is on, so they can always clear it.
