@@ -10,6 +10,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 
 import { AccountSheet } from '../components/account-sheet'
+import { SignUpSheet } from '../components/sign-up-sheet'
 import { AppToastProvider } from '../components/app-toast-provider'
 import { DoneButton } from '../components/done-button'
 import { TestimonyCancelButton } from '../components/testimony-form'
@@ -257,6 +258,7 @@ function RootLayout() {
               ) : null}
             </Stack>
             <AccountSheet />
+            <SignUpSheet />
           </BottomSheetModalProvider>
         </AppToastProvider>
       </KeyboardProvider>

@@ -1,7 +1,9 @@
-import { StyleSheet, Text } from 'react-native'
+import { Pressable, StyleSheet, Text } from 'react-native'
 
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
+
+import { openSignUpSheet } from './sign-up-sheet'
 
 // Above the composer, the count shows only when this many or fewer searches are left.
 const LOW_REMAINING_THRESHOLD = 3
@@ -30,11 +32,14 @@ type RemainingSearchesPillProps = {
   // 'start' is the plain line on the start screen. 'floating' is the pill above the search input.
   // Both show only once the count is low.
   placement: 'start' | 'floating'
+  // Anonymous and signed-out users. Adds the account benefit in the same card, and the card opens the sign-up explanation.
+  signUp?: boolean
 }
 
 export function RemainingSearchesPill({
   remaining,
   placement,
+  signUp = false,
 }: RemainingSearchesPillProps) {
   const colors = useThemeColors()
   const isStart = placement === 'start'
@@ -45,6 +50,41 @@ export function RemainingSearchesPill({
   }
 
   const isOut = remaining !== undefined && remaining <= 0
+  const countColor = isOut ? colors.dangerText : colors.text
+
+  if (signUp) {
+    // One card for the count and the account benefit. Tapping it explains what an account adds.
+    const benefit = isOut
+      ? 'Create an account for more searches today.'
+      : 'Create an account for 20 searches a day.'
+
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${message} ${benefit}`}
+        accessibilityHint="Explains what an account adds, then opens sign-up"
+        onPress={() => openSignUpSheet('searches')}
+        style={({ pressed }) => [
+          styles.card,
+          {
+            backgroundColor: colors.surface,
+            borderColor: isOut ? colors.dangerText : colors.border,
+            opacity: pressed ? 0.8 : 1,
+          },
+        ]}
+      >
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.cardCount, { color: countColor }]}
+        >
+          {message}
+        </Text>
+        <Text style={[styles.cardBenefit, { color: colors.text }]}>
+          {benefit}
+        </Text>
+      </Pressable>
+    )
+  }
 
   if (isStart) {
     return (
@@ -67,7 +107,7 @@ export function RemainingSearchesPill({
       style={[
         styles.floatingText,
         {
-          color: isOut ? colors.dangerText : colors.text,
+          color: countColor,
           backgroundColor: colors.surface,
           borderColor: isOut ? colors.dangerText : colors.border,
         },
@@ -101,5 +141,33 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
+  },
+  // The merged card: the count on top, the account benefit below. 48 dp minimum tap target.
+  card: {
+    alignSelf: 'center',
+    minHeight: 48,
+    maxWidth: '100%',
+    marginBottom: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 2,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  cardCount: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  cardBenefit: {
+    fontFamily: fontFamily.title,
+    fontSize: 15,
+    textAlign: 'center',
   },
 })

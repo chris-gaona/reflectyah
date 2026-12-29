@@ -12,6 +12,11 @@ jest.mock('../voice-setup-sheet', () => ({
   VoiceSetupSheet: () => null,
 }))
 
+// The sign-up sheet is also built on @gorhom/bottom-sheet. Search results import it through the pin button, so it is stubbed too.
+jest.mock('../sign-up-sheet', () => ({
+  openSignUpSheet: () => undefined,
+}))
+
 // Reanimated's native worklets don't start under Jest. This stub covers only what
 // the components use, so these text-only tests can load them.
 jest.mock('react-native-reanimated', () => {
