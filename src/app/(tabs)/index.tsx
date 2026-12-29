@@ -58,6 +58,7 @@ import {
   announcementForOutcome,
 } from '../../components/search-results'
 import { Toast } from '../../components/toast'
+import { VoicePermissionSheet } from '../../components/voice-permission-sheet'
 import { VoiceSearchButton } from '../../components/voice-search-button'
 import {
   WebAppDownload,
@@ -678,6 +679,11 @@ export default function SearchScreen() {
           />
         </Animated.View>
       ) : null}
+      <VoicePermissionSheet
+        mode={voice.permissionPrompt}
+        onAllow={voice.continuePermission}
+        onClose={voice.dismissPermissionPrompt}
+      />
       <PinnedVerseSheet
         visible={pinSheetOpen}
         pin={pinnedPassage}

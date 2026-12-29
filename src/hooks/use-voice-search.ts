@@ -11,6 +11,9 @@ import { SEARCH_MAX_LENGTH } from '../components/search-field'
 // Short enough to feel responsive, long enough not to cut off a pause mid-sentence.
 export const VOICE_SILENCE_SUBMIT_MS = 1500
 
+// Which explainer to show before the OS permission prompt. Null means no explainer.
+export type VoicePermissionPrompt = 'ask' | 'settings' | null
+
 type UseVoiceSearchOptions = {
   // Receives the latest transcript for the current session. Interim results
   // replace earlier ones until the session ends.
@@ -27,6 +30,8 @@ export function useVoiceSearch({
   onSubmit,
 }: UseVoiceSearchOptions) {
   const [isListening, setIsListening] = useState(false)
+  const [permissionPrompt, setPermissionPrompt] =
+    useState<VoicePermissionPrompt>(null)
 
   // Event listeners are registered once, so they read the latest callbacks through refs.
   const onTranscriptRef = useRef(onTranscript)
@@ -114,22 +119,7 @@ export function useVoiceSearch({
     ExpoSpeechRecognitionModule.abort()
   }, [clearSilenceTimer])
 
-  const start = useCallback(async () => {
-    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
-      Alert.alert(
-        'Voice search unavailable',
-        "This device can't turn speech into text right now.",
-      )
-      return
-    }
-
-    const permission =
-      await ExpoSpeechRecognitionModule.requestPermissionsAsync()
-    if (!permission.granted) {
-      showPermissionAlert()
-      return
-    }
-
+  const beginSession = useCallback(() => {
     discardRef.current = false
     latestTranscriptRef.current = ''
     ExpoSpeechRecognitionModule.start({
@@ -140,13 +130,55 @@ export function useVoiceSearch({
     })
   }, [])
 
+  // Checks permission without prompting. When it isn't granted, the screen shows an explainer
+  // first: 'ask' if the OS can still prompt, 'settings' if the user has already refused.
+  const start = useCallback(async () => {
+    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+      Alert.alert(
+        'Voice search unavailable',
+        "This device can't turn speech into text right now.",
+      )
+      return
+    }
+
+    const current = await ExpoSpeechRecognitionModule.getPermissionsAsync()
+    if (current.granted) {
+      beginSession()
+      return
+    }
+    setPermissionPrompt(current.canAskAgain ? 'ask' : 'settings')
+  }, [beginSession])
+
+  // Runs from the explainer's Continue: shows the OS prompt, then starts if allowed.
+  const continuePermission = useCallback(async () => {
+    setPermissionPrompt(null)
+    const response = await ExpoSpeechRecognitionModule.requestPermissionsAsync()
+    if (response.granted) {
+      beginSession()
+      return
+    }
+    showPermissionAlert()
+  }, [beginSession])
+
+  const dismissPermissionPrompt = useCallback(() => {
+    setPermissionPrompt(null)
+  }, [])
+
   // Manual stop submits what was said, the same as a pause would.
   const stop = useCallback(() => {
     clearSilenceTimer()
     ExpoSpeechRecognitionModule.stop()
   }, [clearSilenceTimer])
 
-  return { isListening, start, stop, cancel }
+  return {
+    isListening,
+    start,
+    stop,
+    cancel,
+    permissionPrompt,
+    continuePermission,
+    dismissPermissionPrompt,
+  }
 }
 
 // Joins spoken text after whatever the user had already typed, within the field's length limit.
