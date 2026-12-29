@@ -9,7 +9,7 @@ Development can proceed without these answers. They must be settled before the a
 1. **AI in the loop.** Ask support@api.bible whether AI-suggested references followed by a text fetch are allowed under Section 9.1 of the Terms. Ask Biblica and Tyndale the same question if their translations are used. Commentary is AI-written text shown to users, so this matters more now.
 2. **Monetization.** The free plan is non-commercial only. Any ads, subscriptions, purchases, or donations need a commercial plan or a direct license. Confirm whether donations count.
 3. **Translation.** Confirm which translation(s) are allowed in a free app and in a paid app. NIV is not commercially available via API.Bible. ESV is not on API.Bible. Do not use Claude output as verse text under any circumstance.
-4. **Display.** Confirm the credit line and whether quotes shown on screen have a length limit. The app shows API.Bible's per-passage copyright once, below the passages.
+4. **Display.** Confirm the credit line and whether quotes shown on screen have a length limit. The app shows API.Bible's per-passage copyright once, below the passages. Verse numbers are planned for passages (see [engagement-ideas.md](engagement-ideas.md)), so confirm numbered verse display is allowed too.
 
 ## 2. Search limits (daily)
 

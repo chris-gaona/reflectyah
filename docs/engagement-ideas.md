@@ -22,6 +22,19 @@ These ideas are meant to bring people back and grow the app without breaking the
 - **Decided: no pause; leaving the app ends the session.** A phone call, the lock screen, or switching apps ends it at once. A brief inactive moment gets a 10-second grace period. The logged time should be the time spent before ending. Implemented in `src/app/meditation.tsx` (AppState listener). Still to check on device: the time spent is recorded only once the session log exists.
 - **Open: store rules.** If rewards ever gate content or turn into a purchasable currency, check the store rules first.
 
+## Bible reading plan (1 year first)
+
+- **Decided: start with a 1-year plan only.** A 1-month plan (about 40 chapters a day) is left for later.
+- **Content is references only at first.** Each day lists the chapters to read. Our own schedule, built from the canon's book and chapter list, so there is no published plan to license.
+- **"Today's reading" card with a check-off.** Missed days roll forward without a penalty. No "behind schedule" messages.
+- **Progress is private.** Stored on the device and synced to the account, like the meditation log. No ranking or sharing.
+- **Decided: Protestant canon** (66 books, 1,189 chapters). Catholic and Orthodox are not planned for this plan.
+- **Decided: alternate Old and New Testament days where it makes sense.** Not every day has to switch, since some readings belong together (for example, a Gospel and the Old Testament passage it draws on).
+- **Open: canonical or chronological order** for the Old Testament and the rest of the schedule.
+- **Decided: show verse numbers.** Each verse shows its number, so Matthew 5:6-7 shows 6 beside its verse and 7 beside the next. Today's passages come back as plain text with no numbers (`include-verse-numbers` is `false` in the `bible-search` function), so this needs the structured content from API.Bible, which marks each verse. This also changes search results unless search keeps a plain option. Not started.
+- **Decided: show the verses each day, with the reference.** Use the same text source and display as the pinned verse and other passages, so no new translation license is needed.
+- **Open: how much text on the day's card.** Full chapters, or a short preview with a "read the rest" link. A day can be 3 to 4 chapters, so a full display needs a scrollable reader.
+
 ## Growth through sharing (fits the decided link design)
 
 - **Share prompt after a save.** Ask once, after the first synced testimony, whether to share it. Do not prompt on every save.
