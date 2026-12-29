@@ -355,6 +355,8 @@ export default function AccountScreen() {
       }
       // The pinned verse is for signed-in users only, so it goes when the user signs out.
       unpinPassage()
+      // Reminders are for signed-in users only. Without this, a reminder scheduled for the account would still fire after sign-out.
+      await disableAnniversaryNotifications().catch(() => undefined)
       if (user) {
         forgetAvatar(user.id)
         forgetFullName(user.id)
