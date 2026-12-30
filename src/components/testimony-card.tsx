@@ -183,7 +183,7 @@ export function TestimonyCard({
               color={colors.textMuted}
             />
             <Text style={[styles.chipText, { color: colors.textMuted }]}>
-              {isSynced ? 'Account' : 'Device'}
+              {isSynced ? 'My account' : 'Device only'}
             </Text>
           </View>
         </View>

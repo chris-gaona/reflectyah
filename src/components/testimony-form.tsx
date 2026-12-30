@@ -53,7 +53,11 @@ import {
   type PhotoChange,
 } from '../lib/testimony-photo'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { MONTH_NAMES, occurredYearOptions } from '../lib/testimony-format'
+import {
+  MONTH_NAMES,
+  occurredYearOptions,
+  storageLabel,
+} from '../lib/testimony-format'
 import { fontFamily } from '../theme/typography'
 import { FixedWidthIcon } from './fixed-width-icon'
 import { useThemeColors } from '../theme/use-theme-colors'
@@ -726,6 +730,30 @@ export function TestimonyForm({
         // Layout mode uses a spacer that shrinks with the keyboard. iOS keeps the default.
         mode={Platform.OS === 'android' ? 'layout' : 'insets'}
       >
+        <View style={styles.storageStatus}>
+          <View style={styles.storageStatusTitleRow}>
+            <FontAwesome6
+              name={values.storage === 'synced' ? 'cloud' : 'lock'}
+              size={16}
+              color={colors.text}
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+            />
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[styles.storageStatusTitle, { color: colors.text }]}
+            >
+              {storageLabel(values.storage)}
+            </Text>
+          </View>
+          <Text
+            style={[styles.storageStatusDetail, { color: colors.textMuted }]}
+          >
+            {values.storage === 'synced'
+              ? 'Syncs to your other devices.'
+              : 'Not uploaded to your account.'}
+          </Text>
+        </View>
         <View style={styles.section}>
           {/* The photo leads the testimony, so the story is written around it. */}
           <View style={styles.field}>
@@ -1015,7 +1043,7 @@ export function TestimonyForm({
           ) : null}
         </View>
 
-        <SettingsGroup footer="Stays on this device and is never uploaded. Device backups can still keep a copy.">
+        <SettingsGroup footer="Saved to my account syncs to your other devices. Only on this device is never uploaded.">
           <StorageOption
             label="Saved to my account"
             icon="cloud"
@@ -1286,6 +1314,23 @@ const styles = StyleSheet.create({
   chipLabel: {
     fontFamily: fontFamily.body,
     fontSize: 15,
+  },
+  storageStatus: {
+    gap: 4,
+  },
+  storageStatusTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  storageStatusTitle: {
+    flexShrink: 1,
+    fontFamily: fontFamily.title,
+    fontSize: 17,
+  },
+  storageStatusDetail: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
   },
   whenSummary: {
     flexDirection: 'row',
