@@ -363,7 +363,16 @@ Decided 2026-12-29: daily reminders are in v1, opt-in and off by default.
 - **Checks:** Jest (8 schedule tests), TypeScript, and ESLint pass on the new files. Prettier fails on `.claude/skills/feature-plan/references/plan-template.md` (the sandbox blocks writes to `.claude/skills`, so it couldn't be formatted) and on `docs/email-templates-plan.md`, which was already failing before this work.
 
 - **Phase 2, local store (built 2026-12-30, not committed):** `src/lib/reading-plan-schema.ts` (migration 1: `reading_plan`, `reading_progress`, `reading_saved_day`), `src/lib/reading-plan-repository.ts` (queue, check-off, resume, plan choice, saved days, clear-on-sign-out), `src/lib/reading-plan-database.ts` (native opener), and `src/lib/__tests__/reading-plan-repository.test.ts` (25 tests). The reading plan uses its own file, `reading-plan.db`, with its own `user_version`, instead of the testimonies database. This changes step 2.4: the developer confirms the file is included in the backup rules (Android `database` domain, and iOS app data), not that the tables share a file. Saved days are limited to 14 per device across all plans and users. The day-count rule for a chosen save with all 14 full returns `full`, and the UI shows the remove sheet.
-- **Phase 2 not yet done:** `reading_saved_day` has no fetch path yet (phase 3). The repository is not wired to any screen.
+- **Phase 2 gap, now closed:** saved days have a fetch path (Phase 3). The repository is still not wired to any screen (Phase 5).
+- **Phase 3, passage text (built 2026-12-30, not committed, not deployed):** 3.1 is `supabase/functions/reading-passage/` (handler, index, config, 16 tests). Content options are provisional until 0.2 confirms them. 3.2 is `src/lib/reading-passage-client.ts` and `reading-passage-result.ts`. 3.3 is `src/lib/reading-day.ts` (open and save logic, 13 tests). The 14-day and 14-slot rules are in the Phase 2 repository. 3.4 (copyright line on the day screen) is not started, since there's no day screen yet.
+- **Phase 4, sync and server (built 2026-12-30, not committed, migration not applied):**
+  - 4.1: `supabase/migrations/20261230130000_reading_plan.sql` holds one choice row per user (`plan_id` is null when stopped), plus `reading_progress`, with owner-only RLS, the anonymous block, and grants. The developer applies it.
+  - 4.2: `supabase/checks/reading-plan-access.sql` is written but not run. It's for the dev project only.
+  - 4.3: `src/lib/reading-plan-sync.ts` (push choice, pull choice, push progress, pull progress), `reading-plan-sync-remote.ts` (Supabase adapter), and migration 2 for the local `reading_sync_state` table. `startPlan` and `stopPlan` set the dirty flag. Tests run two devices against a fake server (13 tests).
+  - 4.4: not wired. The triggers (check-off, reconnect, foreground) need the Phase 5 hook, so they're deferred to there.
+  - 4.5: no code yet. Account deletion should remove plan rows through the `auth.users` cascade. This needs a test against `delete-account` before it's trusted.
+  - Sync caveats: the pull uses `>=` on the cursor, because Postgres `now()` is the transaction start time, so a slow write can commit with an older timestamp. Re-reading the boundary row is harmless. A row with an unsent local change is never overwritten by a pull.
+- **Current checks, 2026-12-30:** Jest 595 tests in 44 suites pass. `tsc --noEmit` passes. ESLint and Prettier pass on the touched files.
 
 Original step list:
 

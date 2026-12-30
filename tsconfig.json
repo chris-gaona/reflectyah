@@ -17,6 +17,7 @@
     "node_modules",
     "migration",
     "supabase/functions/bible-search/index.ts",
-    "supabase/functions/delete-account/index.ts"
+    "supabase/functions/delete-account/index.ts",
+    "supabase/functions/reading-passage/index.ts"
   ]
 }
