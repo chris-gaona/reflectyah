@@ -19,7 +19,9 @@ import Animated, {
   Easing,
   FadeIn,
   FadeInDown,
+  FadeInUp,
   FadeOut,
+  FadeOutDown,
   FadeOutUp,
   LinearTransition,
   useAnimatedStyle,
@@ -186,6 +188,28 @@ export default function MeditationScreen() {
     }
   }, [step, finished, passageShown])
 
+  // When the passage shows, the large prompt leaves first. Only then do the smaller prompt and the
+  // passage arrive, so the size and position change while nothing is on screen. Reduce motion skips
+  // the wait. Step changes hide the passage again straight away.
+  // The step whose large prompt has finished leaving. Tied to the step, so a new step starts over.
+  const [swappedStep, setSwappedStep] = useState<number | null>(null)
+
+  // Screen reader users and reduce motion get the passage without the wait.
+  const instantPrompts = reduceMotion || screenReaderOn
+
+  useEffect(() => {
+    if (!passageShown || instantPrompts || swappedStep === step) {
+      return
+    }
+    const id = setTimeout(() => setSwappedStep(step), PROMPT_LEAVE_MS)
+    return () => {
+      clearTimeout(id)
+    }
+  }, [passageShown, instantPrompts, step, swappedStep])
+
+  // True once the small prompt and the passage are on screen. Until then the stage stays centred.
+  const passageLayout = passageShown && (instantPrompts || swappedStep === step)
+
   // Behind pace: a light haptic and a spoken cue, once for each share the reader has fallen behind on.
   useEffect(() => {
     if (nudgeKey < 0) {
@@ -347,8 +371,13 @@ export default function MeditationScreen() {
                     style={[
                       styles.promptBox,
                       {
-                        minHeight:
-                          PROMPT_LINES * PROMPT_LINE_HEIGHT * promptScale,
+                        minHeight: passageShown
+                          ? PROMPT_LINES_WITH_PASSAGE *
+                            PROMPT_LINE_HEIGHT_WITH_PASSAGE *
+                            promptScale
+                          : PROMPT_LINES *
+                            PROMPT_LINE_HEIGHT_ALONE *
+                            promptScale,
                       },
                     ]}
                   >
@@ -372,14 +401,64 @@ export default function MeditationScreen() {
                       }
                       style={styles.promptFrame}
                     >
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        accessibilityLabel={`Prompt ${step + 1} of ${prompts.length}: ${prompts[step]}`}
-                        maxFontSizeMultiplier={PROMPT_MAX_FONT_SCALE}
-                        style={[styles.prompt, { color: colors.text }]}
-                      >
-                        {prompts[step]}
-                      </Text>
+                      {/* The large prompt, alone. When the passage is due it moves down and fades out,
+                          the opposite of the step change. */}
+                      {passageShown ? null : (
+                        <Animated.View
+                          key="alone"
+                          pointerEvents="none"
+                          exiting={
+                            reduceMotion
+                              ? undefined
+                              : FadeOutDown.duration(PROMPT_FADE_MS)
+                          }
+                          style={styles.promptFrame}
+                        >
+                          <Text
+                            accessibilityLiveRegion="polite"
+                            accessibilityLabel={`Prompt ${step + 1} of ${prompts.length}: ${prompts[step]}`}
+                            maxFontSizeMultiplier={PROMPT_MAX_FONT_SCALE}
+                            style={[
+                              styles.prompt,
+                              {
+                                fontSize: PROMPT_FONT_SIZE_ALONE,
+                                lineHeight: PROMPT_LINE_HEIGHT_ALONE,
+                                color: colors.text,
+                              },
+                            ]}
+                          >
+                            {prompts[step]}
+                          </Text>
+                        </Animated.View>
+                      )}
+                      {/* The smaller prompt, once the passage is on screen. It comes down from above,
+                          the opposite of the step change. */}
+                      {passageLayout ? (
+                        <Animated.View
+                          key="with-passage"
+                          pointerEvents="none"
+                          entering={
+                            reduceMotion
+                              ? undefined
+                              : FadeInUp.duration(PROMPT_FADE_MS)
+                          }
+                          style={styles.promptFrame}
+                        >
+                          <Text
+                            maxFontSizeMultiplier={PROMPT_MAX_FONT_SCALE}
+                            style={[
+                              styles.prompt,
+                              {
+                                fontSize: PROMPT_FONT_SIZE_WITH_PASSAGE,
+                                lineHeight: PROMPT_LINE_HEIGHT_WITH_PASSAGE,
+                                color: colors.text,
+                              },
+                            ]}
+                          >
+                            {prompts[step]}
+                          </Text>
+                        </Animated.View>
+                      ) : null}
                     </Animated.View>
                   </View>
                 </Animated.View>
@@ -387,7 +466,7 @@ export default function MeditationScreen() {
 
               {/* The passage fades in and out with each prompt. Keyed by step, so a swipe fades the
                   old passage out before the next one fades in. */}
-              {passageShown ? (
+              {passageLayout ? (
                 <Animated.View
                   key={step}
                   entering={
@@ -579,6 +658,8 @@ function CloseButton() {
 const SCREEN_PADDING = 20
 // How long a prompt takes to fade out and the next one to fade in. Matches the search hint.
 const PROMPT_FADE_MS = 350
+// How long the large prompt takes to fade out before the smaller prompt and passage fade in together.
+const PROMPT_LEAVE_MS = 250
 // The passage appears this long after a prompt, so the prompt can settle first. A tap shows it sooner.
 const PASSAGE_REVEAL_DELAY_MS = 5000
 // How long the app can sit inactive (not yet in the background) before the session ends.
@@ -599,10 +680,21 @@ const ARROW_SIZE = 48
 const SESSION_BAR_HEIGHT = 3
 const DOT_ROW_HEIGHT = 8
 const CONTENT_GAP = 12
-// The prompt is capped at 1.5x so its box can grow with it. The box is sized for PROMPT_LINES lines.
+// The prompt is capped at 1.5x so its box can grow with it. The box is sized for PROMPT_LINES lines
+// at the larger size, so it fits both sizes without moving the dots or the passage.
 const PROMPT_MAX_FONT_SCALE = 1.5
-const PROMPT_LINE_HEIGHT = 30
+// Larger while the prompt is alone on screen, smaller once the passage shows at the top.
+const PROMPT_FONT_SIZE_ALONE = 26
+const PROMPT_LINE_HEIGHT_ALONE = 34
+const PROMPT_FONT_SIZE_WITH_PASSAGE = 20
+const PROMPT_LINE_HEIGHT_WITH_PASSAGE = 30
 const PROMPT_LINES = 3
+// Once the passage shows, the prompt box is only two lines tall. A longer prompt still grows it.
+const PROMPT_LINES_WITH_PASSAGE = 2
+// Space above and below the prompt once the passage shows. The bottom matches CONTENT_GAP. The top is
+// a little larger, so the prompt has more air under the dots.
+const PROMPT_GAP_ABOVE = 16
+const PROMPT_GAP_BELOW = 12
 
 const styles = StyleSheet.create({
   screen: {
@@ -671,10 +763,13 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
   },
-  // Once the passage shows, the prompt sits at the top and the passage takes the rest.
+  // Once the passage shows, the prompt sits at the top and the passage takes the rest. The gaps
+  // around it are the shared CONTENT_GAP, pulled in to the tighter prompt gaps.
   stageShown: {
     flexGrow: 0,
     justifyContent: 'flex-start',
+    marginTop: PROMPT_GAP_ABOVE - CONTENT_GAP,
+    marginBottom: PROMPT_GAP_BELOW - CONTENT_GAP,
   },
   promptArea: {
     alignItems: 'center',
@@ -693,10 +788,9 @@ const styles = StyleSheet.create({
     left: 0,
     justifyContent: 'center',
   },
+  // Size is set inline in the render, from whether the passage is showing.
   prompt: {
     fontFamily: fontFamily.title,
-    fontSize: 22,
-    lineHeight: PROMPT_LINE_HEIGHT,
     textAlign: 'center',
   },
   // The passage takes the space the prompts don't. It runs to the screen edges, so the scrollbar
@@ -715,7 +809,7 @@ const styles = StyleSheet.create({
   },
   text: {
     fontFamily: fontFamily.body,
-    fontSize: 18,
+    fontSize: 20,
     lineHeight: 28,
   },
   reference: {
