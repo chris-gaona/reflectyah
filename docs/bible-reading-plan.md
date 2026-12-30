@@ -362,6 +362,9 @@ Decided 2026-12-29: daily reminders are in v1, opt-in and off by default.
 - **Layout:** New Testament chapters are spread through the year (111 days have none, 248 have one, 6 have two or more). Each day reads in canonical order, so Old Testament units come before New Testament units.
 - **Checks:** Jest (8 schedule tests), TypeScript, and ESLint pass on the new files. Prettier fails on `.claude/skills/feature-plan/references/plan-template.md` (the sandbox blocks writes to `.claude/skills`, so it couldn't be formatted) and on `docs/email-templates-plan.md`, which was already failing before this work.
 
+- **Phase 2, local store (built 2026-12-30, not committed):** `src/lib/reading-plan-schema.ts` (migration 1: `reading_plan`, `reading_progress`, `reading_saved_day`), `src/lib/reading-plan-repository.ts` (queue, check-off, resume, plan choice, saved days, clear-on-sign-out), `src/lib/reading-plan-database.ts` (native opener), and `src/lib/__tests__/reading-plan-repository.test.ts` (25 tests). The reading plan uses its own file, `reading-plan.db`, with its own `user_version`, instead of the testimonies database. This changes step 2.4: the developer confirms the file is included in the backup rules (Android `database` domain, and iOS app data), not that the tables share a file. Saved days are limited to 14 per device across all plans and users. The day-count rule for a chosen save with all 14 full returns `full`, and the UI shows the remove sheet.
+- **Phase 2 not yet done:** `reading_saved_day` has no fetch path yet (phase 3). The repository is not wired to any screen.
+
 Original step list:
 
 Each step lists who does it and what "done" means. "Developer" means the steps the agent can't run (installs, `pod install`, EAS builds, reading licence terms, reviewing break points). The agent never runs `npm`, `npx`, `bun`, or `pod`, and never commits.

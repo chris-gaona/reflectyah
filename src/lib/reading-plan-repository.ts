@@ -1,0 +1,395 @@
+import type { ReadingPlanDb } from './reading-plan-schema'
+
+// Local store for the reading plan: plan choice, check-offs, resume points, and saved days.
+// Pure rules (the queue, the expiry window, the replacement order) sit next to the queries that use them.
+
+// The first release's saved-day limit, per device. Each saved day lasts 14 days.
+export const SAVE_LIMIT = 14
+export const SAVE_DAYS = 14
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export type SaveSource = 'opened' | 'chosen'
+
+export type SaveOutcome =
+  // Saved. replacedDay is the oldest opened day that made room, if one did.
+  | { status: 'saved'; replacedDay: number | null }
+  // The day was already saved. A chosen save upgrades an opened one and keeps its expiry.
+  | { status: 'already_saved' }
+  // A chosen save with all 14 slots in use. The UI asks the reader to remove one first.
+  | { status: 'full' }
+  // An opened day with all 14 slots in use by chosen saves. Nothing is saved.
+  | { status: 'not_saved_full' }
+
+export type ActivePlan = { planId: string; startDate: string }
+
+export type ReadingProgressRow = {
+  day: number
+  completedAt: string | null
+  resumeChapter: number | null
+  resumeVerse: number | null
+}
+
+export type SavedDayRow = {
+  planId: string
+  day: number
+  passageId: string
+  payload: string
+  savedAt: string
+  expiresAt: string
+  source: SaveSource
+}
+
+// The queue: today's reading is the lowest day number not yet checked off.
+// Returns null when every day is checked off.
+export function nextUncheckedDay(
+  completedDays: ReadonlySet<number>,
+  totalDays: number,
+): number | null {
+  for (let day = 1; day <= totalDays; day += 1) {
+    if (!completedDays.has(day)) {
+      return day
+    }
+  }
+  return null
+}
+
+// The expiry time for a save made at `now`.
+export function expiryFor(now: Date): string {
+  return new Date(now.getTime() + SAVE_DAYS * DAY_MS).toISOString()
+}
+
+// Makes `planId` the user's only active plan. Progress for every plan is kept.
+export async function startPlan(
+  db: ReadingPlanDb,
+  {
+    userId,
+    planId,
+    startDate,
+  }: { userId: string; planId: string; startDate: string },
+): Promise<void> {
+  await db.withExclusiveTransactionAsync(async txn => {
+    await txn.runAsync(
+      'UPDATE reading_plan SET is_active = 0 WHERE user_id = ? AND is_active = 1',
+      [userId],
+    )
+    await txn.runAsync(
+      `INSERT INTO reading_plan (user_id, plan_id, start_date, is_active)
+       VALUES (?, ?, ?, 1)
+       ON CONFLICT (user_id, plan_id) DO UPDATE SET is_active = 1`,
+      [userId, planId, startDate],
+    )
+  })
+}
+
+// Stops the active plan. Progress is kept, so starting it again shows the same check-offs.
+export async function stopPlan(
+  db: ReadingPlanDb,
+  { userId }: { userId: string },
+): Promise<void> {
+  await db.runAsync(
+    'UPDATE reading_plan SET is_active = 0 WHERE user_id = ? AND is_active = 1',
+    [userId],
+  )
+}
+
+export async function getActivePlan(
+  db: ReadingPlanDb,
+  { userId }: { userId: string },
+): Promise<ActivePlan | null> {
+  const row = await db.getFirstAsync<{ plan_id: string; start_date: string }>(
+    'SELECT plan_id, start_date FROM reading_plan WHERE user_id = ? AND is_active = 1',
+    [userId],
+  )
+  return row ? { planId: row.plan_id, startDate: row.start_date } : null
+}
+
+export async function listProgress(
+  db: ReadingPlanDb,
+  { userId, planId }: { userId: string; planId: string },
+): Promise<ReadingProgressRow[]> {
+  const rows = await db.getAllAsync<{
+    day: number
+    completed_at: string | null
+    resume_chapter: number | null
+    resume_verse: number | null
+  }>(
+    `SELECT day, completed_at, resume_chapter, resume_verse
+     FROM reading_progress WHERE user_id = ? AND plan_id = ? ORDER BY day`,
+    [userId, planId],
+  )
+  return rows.map(row => ({
+    day: row.day,
+    completedAt: row.completed_at,
+    resumeChapter: row.resume_chapter,
+    resumeVerse: row.resume_verse,
+  }))
+}
+
+// Today's reading for the plan: the next unchecked day in the queue.
+export async function getTodayDay(
+  db: ReadingPlanDb,
+  {
+    userId,
+    planId,
+    totalDays,
+  }: { userId: string; planId: string; totalDays: number },
+): Promise<number | null> {
+  const progress = await listProgress(db, { userId, planId })
+  const completed = new Set(
+    progress.filter(row => row.completedAt !== null).map(row => row.day),
+  )
+  return nextUncheckedDay(completed, totalDays)
+}
+
+// Checks a day off, or unchecks it. Checking off clears the resume point, since the day is finished.
+export async function setDayCompleted(
+  db: ReadingPlanDb,
+  {
+    userId,
+    planId,
+    day,
+    completed,
+    now,
+  }: {
+    userId: string
+    planId: string
+    day: number
+    completed: boolean
+    now: Date
+  },
+): Promise<void> {
+  const completedAt = completed ? now.toISOString() : null
+  await db.runAsync(
+    `INSERT INTO reading_progress (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, dirty)
+     VALUES (?, ?, ?, ?, NULL, NULL, 1)
+     ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
+       completed_at = excluded.completed_at,
+       resume_chapter = CASE WHEN excluded.completed_at IS NULL THEN reading_progress.resume_chapter ELSE NULL END,
+       resume_verse = CASE WHEN excluded.completed_at IS NULL THEN reading_progress.resume_verse ELSE NULL END,
+       dirty = 1`,
+    [userId, planId, day, completedAt],
+  )
+}
+
+// Records where the reader stopped inside a day. Doesn't check the day off or move the queue.
+export async function saveResumePoint(
+  db: ReadingPlanDb,
+  {
+    userId,
+    planId,
+    day,
+    chapter,
+    verse,
+  }: {
+    userId: string
+    planId: string
+    day: number
+    chapter: number
+    verse: number
+  },
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO reading_progress (user_id, plan_id, day, resume_chapter, resume_verse, dirty)
+     VALUES (?, ?, ?, ?, ?, 1)
+     ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
+       resume_chapter = excluded.resume_chapter,
+       resume_verse = excluded.resume_verse,
+       dirty = 1`,
+    [userId, planId, day, chapter, verse],
+  )
+}
+
+// Removes expired saved days. Called before every read or write of saved days.
+async function purgeExpired(db: ReadingPlanDb, nowIso: string): Promise<void> {
+  await db.runAsync('DELETE FROM reading_saved_day WHERE expires_at <= ?', [
+    nowIso,
+  ])
+}
+
+// Saves a day's passage for offline reading, following the rules in bible-reading-plan.md.
+// Opened days replace the oldest opened day when the device is full. Chosen saves never do.
+export async function saveDay(
+  db: ReadingPlanDb,
+  {
+    userId,
+    planId,
+    day,
+    passageId,
+    payload,
+    source,
+    now,
+  }: {
+    userId: string
+    planId: string
+    day: number
+    passageId: string
+    payload: string
+    source: SaveSource
+    now: Date
+  },
+): Promise<SaveOutcome> {
+  const nowIso = now.toISOString()
+  let outcome: SaveOutcome | undefined
+
+  await db.withExclusiveTransactionAsync(async txn => {
+    await purgeExpired(txn, nowIso)
+
+    const existing = await txn.getFirstAsync<{ source: SaveSource }>(
+      'SELECT source FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
+      [userId, planId, day],
+    )
+    if (existing) {
+      if (source === 'chosen' && existing.source === 'opened') {
+        await txn.runAsync(
+          "UPDATE reading_saved_day SET source = 'chosen' WHERE user_id = ? AND plan_id = ? AND day = ?",
+          [userId, planId, day],
+        )
+      }
+      outcome = { status: 'already_saved' }
+      return
+    }
+
+    const countRow = await txn.getFirstAsync<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM reading_saved_day',
+      [],
+    )
+    const count = countRow?.n ?? 0
+    let replacedDay: number | null = null
+
+    if (count >= SAVE_LIMIT) {
+      if (source === 'chosen') {
+        outcome = { status: 'full' }
+        return
+      }
+      const oldestOpened = await txn.getFirstAsync<{
+        user_id: string
+        plan_id: string
+        day: number
+      }>(
+        `SELECT user_id, plan_id, day FROM reading_saved_day
+         WHERE source = 'opened' ORDER BY saved_at ASC LIMIT 1`,
+        [],
+      )
+      if (!oldestOpened) {
+        outcome = { status: 'not_saved_full' }
+        return
+      }
+      await txn.runAsync(
+        'DELETE FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
+        [oldestOpened.user_id, oldestOpened.plan_id, oldestOpened.day],
+      )
+      replacedDay = oldestOpened.day
+    }
+
+    await txn.runAsync(
+      `INSERT INTO reading_saved_day (user_id, plan_id, day, passage_id, payload, saved_at, expires_at, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, planId, day, passageId, payload, nowIso, expiryFor(now), source],
+    )
+    outcome = { status: 'saved', replacedDay }
+  })
+
+  return outcome ?? { status: 'not_saved_full' }
+}
+
+// Saved days that haven't expired, in day order.
+export async function listSavedDays(
+  db: ReadingPlanDb,
+  { userId, now }: { userId: string; now: Date },
+): Promise<SavedDayRow[]> {
+  const nowIso = now.toISOString()
+  await purgeExpired(db, nowIso)
+  const rows = await db.getAllAsync<{
+    plan_id: string
+    day: number
+    passage_id: string
+    payload: string
+    saved_at: string
+    expires_at: string
+    source: SaveSource
+  }>(
+    `SELECT plan_id, day, passage_id, payload, saved_at, expires_at, source
+     FROM reading_saved_day WHERE user_id = ? ORDER BY plan_id, day`,
+    [userId],
+  )
+  return rows.map(row => ({
+    planId: row.plan_id,
+    day: row.day,
+    passageId: row.passage_id,
+    payload: row.payload,
+    savedAt: row.saved_at,
+    expiresAt: row.expires_at,
+    source: row.source,
+  }))
+}
+
+// The saved copy for one day, or null if it isn't saved or has expired.
+export async function getSavedDay(
+  db: ReadingPlanDb,
+  {
+    userId,
+    planId,
+    day,
+    now,
+  }: { userId: string; planId: string; day: number; now: Date },
+): Promise<SavedDayRow | null> {
+  const nowIso = now.toISOString()
+  await purgeExpired(db, nowIso)
+  const row = await db.getFirstAsync<{
+    passage_id: string
+    payload: string
+    saved_at: string
+    expires_at: string
+    source: SaveSource
+  }>(
+    `SELECT passage_id, payload, saved_at, expires_at, source
+     FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?`,
+    [userId, planId, day],
+  )
+  if (!row) {
+    return null
+  }
+  return {
+    planId,
+    day,
+    passageId: row.passage_id,
+    payload: row.payload,
+    savedAt: row.saved_at,
+    expiresAt: row.expires_at,
+    source: row.source,
+  }
+}
+
+// Removes one saved day. The reader chose this, so it always works, even offline.
+export async function removeSavedDay(
+  db: ReadingPlanDb,
+  { userId, planId, day }: { userId: string; planId: string; day: number },
+): Promise<void> {
+  await db.runAsync(
+    'DELETE FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
+    [userId, planId, day],
+  )
+}
+
+export async function removeAllSavedDays(
+  db: ReadingPlanDb,
+  { userId }: { userId: string },
+): Promise<void> {
+  await db.runAsync('DELETE FROM reading_saved_day WHERE user_id = ?', [userId])
+}
+
+// Sign-out and account deletion: removes every reading-plan row on this device for the user.
+export async function clearReadingPlanData(
+  db: ReadingPlanDb,
+  { userId }: { userId: string },
+): Promise<void> {
+  await db.withExclusiveTransactionAsync(async txn => {
+    await txn.runAsync('DELETE FROM reading_saved_day WHERE user_id = ?', [
+      userId,
+    ])
+    await txn.runAsync('DELETE FROM reading_progress WHERE user_id = ?', [
+      userId,
+    ])
+    await txn.runAsync('DELETE FROM reading_plan WHERE user_id = ?', [userId])
+  })
+}
