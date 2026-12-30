@@ -917,6 +917,31 @@ export function TestimonyForm({
             <Text style={[styles.label, { color: colors.text }]}>
               When did it happen?
             </Text>
+            <View
+              style={[
+                styles.whenSummary,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <FontAwesome6
+                name="calendar"
+                size={16}
+                color={whenIsSet ? colors.text : colors.textMuted}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              />
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[
+                  styles.whenSummaryText,
+                  { color: whenIsSet ? colors.text : colors.textMuted },
+                ]}
+              >
+                {whenIsSet
+                  ? `Shows as ${describeWhen(values.month as number, values.year as number)}`
+                  : 'No date set'}
+              </Text>
+            </View>
             <View accessibilityRole="radiogroup" style={styles.chips}>
               {WHEN_PRESETS.map(preset => {
                 const selected = !showPickers && whenPreset === preset.id
@@ -958,17 +983,6 @@ export function TestimonyForm({
                 }}
               />
             </View>
-            <Text
-              style={[
-                styles.count,
-                styles.whenNote,
-                { color: colors.textMuted },
-              ]}
-            >
-              {whenIsSet
-                ? `Shows as ${describeWhen(values.month as number, values.year as number)}`
-                : 'No date set'}
-            </Text>
             {showPickers ? (
               <View style={styles.dateRow}>
                 <OptionPicker
@@ -1191,7 +1205,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   section: {
-    gap: 16,
+    gap: 20,
   },
   field: {
     gap: 6,
@@ -1273,8 +1287,20 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.body,
     fontSize: 15,
   },
-  whenNote: {
-    textAlign: 'left',
+  whenSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginVertical: 8,
+  },
+  whenSummaryText: {
+    flex: 1,
+    fontFamily: fontFamily.body,
+    fontSize: 17,
   },
   hint: {
     fontFamily: fontFamily.body,
