@@ -6,11 +6,11 @@ Status: parked. Not started. Come back to this when we're ready to restyle the a
 
 Auth emails are HTML files in `supabase/templates/`, wired up in `supabase/config.jsonc` under `auth.email.template`. The file is pushed to the hosted project with `supabase config push`, which the developer runs (see `docs/supabase-settings.md`).
 
-| Email | Where it's used | Template | Has `{{ .Token }}` | Has link fallback |
-| --- | --- | --- | --- | --- |
-| Change email (code) | Sign-up, when a guest converts to an account, and change email | `email_change.html` | Yes | Yes |
-| Password reset | Forgot password | `recovery.html` | Yes | No |
-| Sign-in code | Sign in with an email code | `magic_link.html` | Yes | No |
+| Email               | Where it's used                                                | Template            | Has `{{ .Token }}` | Has link fallback |
+| ------------------- | -------------------------------------------------------------- | ------------------- | ------------------ | ----------------- |
+| Change email (code) | Sign-up, when a guest converts to an account, and change email | `email_change.html` | Yes                | Yes               |
+| Password reset      | Forgot password                                                | `recovery.html`     | Yes                | No                |
+| Sign-in code        | Sign in with an email code                                     | `magic_link.html`   | Yes                | No                |
 
 Known problem: sign-up has no template of its own. It reuses the change-email template, so a new user receives "Confirm your new email address." That wording is wrong for someone creating an account.
 

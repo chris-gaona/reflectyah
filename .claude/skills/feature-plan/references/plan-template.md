@@ -28,9 +28,11 @@ Two or three sentences: who it is for, what it does, and what it deliberately do
 ## Data model
 
 ### Device (expo-sqlite)
+
 - Table, columns, keys, and any `dirty` or cache flags. Note the migration version it lands in (`PRAGMA user_version`).
 
 ### Server (Supabase)
+
 - Table, columns, primary key, `updated_at` trigger. RLS: owner only, anonymous blocked with the `is_anonymous` claim. Grants to `authenticated`.
 
 ## Sync
