@@ -19,6 +19,7 @@ import { returnToTestimonies } from '../lib/navigation'
 import { showNotificationsWhileOpen } from '../lib/notification-behavior'
 import { useAnniversaryNotificationTap } from '../hooks/use-anniversary-notification-tap'
 import { useAnniversaryReminderSync } from '../hooks/use-anniversary-reminder-sync'
+import { useReadingPlanSync } from '../hooks/use-reading-plan-sync'
 import { useSupabaseAutoRefresh } from '../hooks/use-supabase-auto-refresh'
 import { useTestimonySync } from '../hooks/use-testimony-sync'
 import '../lib/sentry'
@@ -32,6 +33,7 @@ function RootLayout() {
   useTestimonySync()
   useAnniversaryReminderSync()
   useAnniversaryNotificationTap()
+  useReadingPlanSync()
 
   // Portrait everywhere by default. Camera and video screens unlock landscape themselves and call unlockAsync on exit.
   useEffect(() => {
