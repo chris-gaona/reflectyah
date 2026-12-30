@@ -24,16 +24,22 @@ These ideas are meant to bring people back and grow the app without breaking the
 
 ## Bible reading plan (1 year first)
 
+Feature plan: [bible-reading-plan.md](bible-reading-plan.md).
+
 - **Decided: build the 1-year plan first.** The attributes plan (below) follows soon after. A 1-month plan (about 40 chapters a day) is left for later.
-- **Content is references only at first.** Each day lists the chapters to read. Our own schedule, built from the canon's book and chapter list, so there is no published plan to license.
-- **"Today's reading" card with a check-off.** Missed days roll forward without a penalty. No "behind schedule" messages.
-- **Progress is private.** Stored on the device and synced to the account, like the meditation log. No ranking or sharing.
+- **Our own schedule.** Built from the canon's book and chapter list, so there is no published plan to license. Each day lists its chapters and shows their verses.
+- **Decided 2026-12-29: "Today's reading" is a floating row above the bottom tabs on the Search tab,** shown only when no search is active and the keyboard is down. Mobile only in v1. Web hides it.
+- **Decided 2026-12-29: missed days roll forward.** "Today's reading" is the next unchecked day (a queue), so no day is skipped and the plan finishes later. No "behind schedule" messages.
+- **Decided 2026-12-29: only signed-in users can use the plan.** Anonymous users see a sign-in prompt from the Account screen, the same as Testimonies.
+- **Decided 2026-12-29: one active plan at a time.** Switching plans keeps the other plan's progress.
+- **Progress is private.** Stored on the device and synced to the account, like the meditation log. No ranking or sharing. Opt-in daily reminders are in v1 (see the feature plan's Reminders section).
 - **Decided: Protestant canon** (66 books, 1,189 chapters). Catholic and Orthodox are not planned for this plan.
-- **Decided: alternate Old and New Testament days where it makes sense.** Not every day has to switch, since some readings belong together (for example, a Gospel and the Old Testament passage it draws on).
-- **Open: canonical or chronological order** for the Old Testament and the rest of the schedule.
+- **Decided 2026-12-29: no strict Old and New Testament alternation.** The Old Testament has 929 chapters and the New Testament 260, so strict alternation would overload the Old Testament days. Each day stays near 3 to 4 chapters, the New Testament is spread through the year, and readings are paired where they relate (for example, a Gospel and the Old Testament passage it draws on).
+- **Decided 2026-12-29: canonical order** within each testament. Chronological order is not planned for v1.
+- **Decided 2026-12-29: days end at story and section breaks,** not partway through one. A day can run 2 to 5 chapters to reach a break. A stopped reader resumes at the same spot, and the queue doesn't advance until the day is checked off.
 - **Decided: show verse numbers.** Each verse shows its number, so Matthew 5:6-7 shows 6 beside its verse and 7 beside the next. Today's passages come back as plain text with no numbers (`include-verse-numbers` is `false` in the `bible-search` function), so this needs the structured content from API.Bible, which marks each verse. This also changes search results unless search keeps a plain option. Not started.
 - **Decided: show the verses each day, with the reference.** Use the same text source and display as the pinned verse and other passages, so no new translation license is needed.
-- **Open: how much text on the day's card.** Full chapters, or a short preview with a "read the rest" link. A day can be 3 to 4 chapters, so a full display needs a scrollable reader.
+- **Decided 2026-12-29: the whole day's text is shown** in a scrolling day screen, not a preview. Each day is cached on the device in a 14-day rolling window, refilled one day at a time while online. This meets API.Bible's rule to refresh cached content within 30 days, and its advice to clear the cache every 14 days or less. Display stays under 500 consecutive verses. Details and sources are in [bible-reading-plan.md](bible-reading-plan.md).
 
 ### Attributes of God plan (6 months, next after the 1-year plan)
 
