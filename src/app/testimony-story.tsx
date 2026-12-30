@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   doneLabel: {
-    fontFamily: fontFamily.body,
+    fontFamily: fontFamily.title,
     fontSize: 16,
   },
 })
