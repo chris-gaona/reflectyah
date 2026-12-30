@@ -208,7 +208,7 @@ function WebTestimonyList({ userId }: { userId: string }) {
   const notice = (
     <Callout
       style={styles.notice}
-      text="Only testimonies saved to your account are shown here. To add or edit one, use the ReflectYah app on your phone."
+      text="Only testimonies saved to your account are shown here. Testimonies kept only on a phone stay on that phone. To add or edit one, use the ReflectYah app on your phone."
     />
   )
 

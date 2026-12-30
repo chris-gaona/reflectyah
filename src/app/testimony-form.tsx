@@ -52,7 +52,8 @@ export default function TestimonyFormScreen() {
   return (
     <>
       <Stack.Screen
-        options={{ title: isEditing ? 'Edit testimony' : 'New testimony' }}
+        // Editing keeps the header blank: the testimony's own fields already say what the screen is for.
+        options={{ title: isEditing ? '' : 'New testimony' }}
       />
       {!isReady ? (
         <View style={[styles.centered, { backgroundColor: colors.background }]}>

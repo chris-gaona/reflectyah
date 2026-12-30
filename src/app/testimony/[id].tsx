@@ -185,6 +185,11 @@ function WebTestimonyDetail({ id, userId }: { id: string; userId: string }) {
           { paddingBottom: 24 + insets.bottom },
         ]}
       >
+        <Callout
+          icon="circle-info"
+          style={styles.callout}
+          text="This testimony is read-only here. To edit, share, or delete it, use the ReflectYah app on your phone."
+        />
         {testimony.photo !== null ? (
           <DetailPhoto photo={testimony.photo} title={testimony.title} />
         ) : null}
@@ -261,7 +266,8 @@ function TestimonyDetail({ id, userId }: { id: string; userId: string }) {
   const editHeader = (
     <Stack.Screen
       options={{
-        title: 'Testimony',
+        // The header stays blank on mobile. The testimony's own title and photo already identify it.
+        title: '',
         headerRight:
           testimony === null || testimony === undefined
             ? undefined
