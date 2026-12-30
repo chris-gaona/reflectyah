@@ -162,6 +162,18 @@ select rls_check_reading.record_check(
   'expected 1, 0, then null for a limit of 2'
 );
 
+-- Account deletion: deleting the auth user removes that user's plan, progress, and quota rows.
+-- Back to the table owner first, since deleting an auth user needs more than the authenticated role.
+reset role;
+delete from auth.users where id = '00000000-0000-0000-0000-00000000000a';
+select rls_check_reading.record_check(
+  'deleting an account removes its plan, progress and quota rows',
+  (select count(*) from public.reading_plan_choice where user_id = '00000000-0000-0000-0000-00000000000a') = 0
+    and (select count(*) from public.reading_progress where user_id = '00000000-0000-0000-0000-00000000000a') = 0
+    and (select count(*) from public.reading_passage_usage where user_id = '00000000-0000-0000-0000-00000000000a') = 0,
+  'expected no rows left for the deleted user'
+);
+
 -- Report. The last step always raises, so the transaction rolls back.
 do $$
 declare
