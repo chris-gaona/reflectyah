@@ -58,6 +58,18 @@ const MIGRATIONS: { version: number; sql: string }[] = [
         ON reading_saved_day (source, saved_at);
     `,
   },
+  {
+    version: 2,
+    sql: `
+      -- Sync bookkeeping per user: the choice dirty flag, the choice cursor, and the progress cursor.
+      CREATE TABLE reading_sync_state (
+        user_id TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (user_id, key)
+      );
+    `,
+  },
 ]
 
 export const READING_PLAN_SCHEMA_VERSION =

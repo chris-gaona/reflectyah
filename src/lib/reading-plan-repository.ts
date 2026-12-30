@@ -58,6 +58,43 @@ export function expiryFor(now: Date): string {
   return new Date(now.getTime() + SAVE_DAYS * DAY_MS).toISOString()
 }
 
+// Marks the plan choice as changed on this device, so the next sync pushes it.
+export async function markChoiceDirty(
+  db: ReadingPlanDb,
+  { userId }: { userId: string },
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO reading_sync_state (user_id, key, value) VALUES (?, 'choice_dirty', '1')
+     ON CONFLICT (user_id, key) DO UPDATE SET value = '1'`,
+    [userId],
+  )
+}
+
+// Sets the local plan choice without marking it dirty. Sync uses this to apply a choice from
+// another device. `null` means no plan is active. Progress for every plan is kept.
+export async function applyPlanChoice(
+  db: ReadingPlanDb,
+  {
+    userId,
+    choice,
+  }: { userId: string; choice: { planId: string; startDate: string } | null },
+): Promise<void> {
+  await db.withExclusiveTransactionAsync(async txn => {
+    await txn.runAsync(
+      'UPDATE reading_plan SET is_active = 0 WHERE user_id = ? AND is_active = 1',
+      [userId],
+    )
+    if (choice) {
+      await txn.runAsync(
+        `INSERT INTO reading_plan (user_id, plan_id, start_date, is_active)
+         VALUES (?, ?, ?, 1)
+         ON CONFLICT (user_id, plan_id) DO UPDATE SET is_active = 1`,
+        [userId, choice.planId, choice.startDate],
+      )
+    }
+  })
+}
+
 // Makes `planId` the user's only active plan. Progress for every plan is kept.
 export async function startPlan(
   db: ReadingPlanDb,
@@ -67,18 +104,8 @@ export async function startPlan(
     startDate,
   }: { userId: string; planId: string; startDate: string },
 ): Promise<void> {
-  await db.withExclusiveTransactionAsync(async txn => {
-    await txn.runAsync(
-      'UPDATE reading_plan SET is_active = 0 WHERE user_id = ? AND is_active = 1',
-      [userId],
-    )
-    await txn.runAsync(
-      `INSERT INTO reading_plan (user_id, plan_id, start_date, is_active)
-       VALUES (?, ?, ?, 1)
-       ON CONFLICT (user_id, plan_id) DO UPDATE SET is_active = 1`,
-      [userId, planId, startDate],
-    )
-  })
+  await applyPlanChoice(db, { userId, choice: { planId, startDate } })
+  await markChoiceDirty(db, { userId })
 }
 
 // Stops the active plan. Progress is kept, so starting it again shows the same check-offs.
@@ -86,10 +113,8 @@ export async function stopPlan(
   db: ReadingPlanDb,
   { userId }: { userId: string },
 ): Promise<void> {
-  await db.runAsync(
-    'UPDATE reading_plan SET is_active = 0 WHERE user_id = ? AND is_active = 1',
-    [userId],
-  )
+  await applyPlanChoice(db, { userId, choice: null })
+  await markChoiceDirty(db, { userId })
 }
 
 export async function getActivePlan(
@@ -358,6 +383,19 @@ export async function getSavedDay(
     expiresAt: row.expires_at,
     source: row.source,
   }
+}
+
+// How many saved days the device holds right now, across every user and plan. Expired days aren't counted.
+export async function countSavedDays(
+  db: ReadingPlanDb,
+  { now }: { now: Date },
+): Promise<number> {
+  await purgeExpired(db, now.toISOString())
+  const row = await db.getFirstAsync<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM reading_saved_day',
+    [],
+  )
+  return row?.n ?? 0
 }
 
 // Removes one saved day. The reader chose this, so it always works, even offline.
