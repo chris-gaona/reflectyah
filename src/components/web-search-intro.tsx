@@ -1,6 +1,6 @@
 import { FontAwesome6 } from '@expo/vector-icons'
 import { type ComponentProps, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { StoreBadges } from './web-site-footer'
 import { fontFamily } from '../theme/typography'
@@ -288,6 +288,31 @@ export function WebSearchFooter() {
   )
 }
 
+// Full-width sunrise illustration between the suggestions and the app prompt. It is decorative,
+// so screen readers skip it.
+export function WebSunriseCard() {
+  const colors = useThemeColors()
+
+  return (
+    <View
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.sunriseCard,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      <Image
+        accessible={false}
+        source={require('../../assets/book-sunrise-reflection-wide.jpg')}
+        style={styles.sunriseImage}
+        resizeMode="cover"
+      />
+    </View>
+  )
+}
+
 // Main-content prompt to install the phone app. Its own card with the sun bar, so it stands apart from the sections around it.
 export function WebAppDownload() {
   const colors = useThemeColors()
@@ -360,6 +385,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 20,
     overflow: 'hidden',
+  },
+  sunriseCard: {
+    width: '100%',
+    marginTop: 40,
+    borderWidth: 1,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  sunriseImage: {
+    width: '100%',
+    aspectRatio: 864 / 360,
   },
   appDownloadBar: {
     position: 'absolute',

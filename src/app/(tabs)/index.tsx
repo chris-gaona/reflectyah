@@ -62,6 +62,7 @@ import { VoicePermissionSheet } from '../../components/voice-permission-sheet'
 import { VoiceSearchButton } from '../../components/voice-search-button'
 import {
   WebAppDownload,
+  WebSunriseCard,
   WebSearchDetails,
   WebSearchFooter,
   WebSearchHeading,
@@ -629,6 +630,7 @@ export default function SearchScreen() {
             ) : null}
             {IS_WEB ? (
               <>
+                <WebSunriseCard />
                 <WebAppDownload />
                 {showSignInCard ? <WebSignInCard onPress={openSignIn} /> : null}
                 <WebSearchDetails
