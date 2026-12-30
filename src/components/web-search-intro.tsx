@@ -302,6 +302,7 @@ export function WebAppDownload() {
       <View
         style={[styles.appDownloadBar, { backgroundColor: colors.accent }]}
       />
+      <SunBurst color={colors.accent} />
       <Text
         accessibilityRole="header"
         style={[styles.appDownloadLabel, { color: colors.text }]}
@@ -309,6 +310,40 @@ export function WebAppDownload() {
         Get the ReflectYah app for your phone
       </Text>
       <StoreBadges />
+    </View>
+  )
+}
+
+const SUN_SIZE = 220
+const SUN_RAY_COUNT = 12
+
+// Decorative sunburst on the card's right edge. It sits behind the badges, since it is rendered
+// before them, and it is cut off by the card's rounded edge. Hidden from screen readers.
+function SunBurst({ color }: { color: string }) {
+  const rays = Array.from({ length: SUN_RAY_COUNT }, (_, index) => index)
+
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.sunBurst}
+    >
+      {rays.map(index => (
+        <View
+          key={index}
+          style={[
+            styles.sunRayTurn,
+            { transform: [{ rotate: `${(360 / SUN_RAY_COUNT) * index}deg` }] },
+          ]}
+        >
+          <View style={[styles.sunRay, { backgroundColor: color }]} />
+        </View>
+      ))}
+      <View style={[styles.sunRing, { borderColor: color }]} />
+      <View style={[styles.sunRingOuter, { borderColor: color }]} />
+      <View style={[styles.sunDisc, { backgroundColor: color }]} />
     </View>
   )
 }
@@ -332,6 +367,59 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 4,
+  },
+  // Sits on the right edge, vertically centred, so about a third of it is cut off by the card.
+  // Low opacity keeps the badges and label readable on top of it.
+  sunBurst: {
+    position: 'absolute',
+    width: SUN_SIZE,
+    height: SUN_SIZE,
+    right: -SUN_SIZE * 0.35,
+    top: '50%',
+    marginTop: -SUN_SIZE / 2,
+    opacity: 0.2,
+  },
+  sunRayTurn: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: SUN_SIZE,
+    height: SUN_SIZE,
+  },
+  sunRay: {
+    position: 'absolute',
+    top: 6,
+    left: SUN_SIZE / 2 - 3,
+    width: 6,
+    height: 30,
+    borderRadius: 3,
+  },
+  sunRing: {
+    position: 'absolute',
+    top: (SUN_SIZE - 250) / 2,
+    left: (SUN_SIZE - 250) / 2,
+    width: 250,
+    height: 250,
+    borderRadius: 125,
+    borderWidth: 7,
+  },
+  // Outside the first ring, with a 24 gap between them.
+  sunRingOuter: {
+    position: 'absolute',
+    top: (SUN_SIZE - 298) / 2,
+    left: (SUN_SIZE - 298) / 2,
+    width: 298,
+    height: 298,
+    borderRadius: 149,
+    borderWidth: 4,
+  },
+  sunDisc: {
+    position: 'absolute',
+    top: (SUN_SIZE - 130) / 2,
+    left: (SUN_SIZE - 130) / 2,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
   },
   appDownloadLabel: {
     fontFamily: fontFamily.title,
