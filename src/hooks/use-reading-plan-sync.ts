@@ -4,6 +4,10 @@ import { AppState } from 'react-native'
 import type { ReadingPlanDb } from '../lib/reading-plan-schema'
 import { runReadingPlanSync } from '../lib/reading-plan-sync'
 import { createSupabaseReadingPlanRemote } from '../lib/reading-plan-sync-remote'
+import {
+  recordReadingAppOpen,
+  syncReadingReminders,
+} from '../lib/reading-reminders'
 import { useAuth } from './use-auth'
 import { getReadingPlanDb } from './use-reading-plan-db'
 import { useIsOnline } from './use-is-online'
@@ -14,8 +18,25 @@ type SyncTarget = { db: ReadingPlanDb; userId: string }
 // start or stop, or a save, so the next sync runs soon.
 let requestSync: (() => void) | null = null
 let currentTarget: SyncTarget | null = null
+// The reminders work offline, so they use the signed-in user and the open database, not the sync target.
+let reminderTarget: SyncTarget | null = null
 let running = false
 let queued = false
+
+// Brings the daily reading reminders in line with the local plan. Runs offline too, since check-offs are local.
+function rescheduleReminders(): void {
+  const target = reminderTarget
+
+  if (target === null) {
+    return
+  }
+
+  syncReadingReminders(target.db, { userId: target.userId }).catch(
+    (error: unknown) => {
+      Sentry.captureException(error, { tags: { feature: 'reading-reminders' } })
+    },
+  )
+}
 
 // Screens that show the plan (the Today row, the plan and day screens) reload when it changes.
 type ChangeListener = () => void
@@ -32,6 +53,7 @@ export function subscribeToReadingPlanChanges(
 
 export function notifyReadingPlanChanged(): void {
   changeListeners.forEach(listener => listener())
+  rescheduleReminders()
   requestSync?.()
 }
 
@@ -60,6 +82,9 @@ async function runOnce(): Promise<void> {
   } finally {
     running = false
   }
+
+  // A sync can bring in check-offs from another device, so the reminders follow it.
+  rescheduleReminders()
 
   if (queued) {
     queued = false
@@ -112,8 +137,19 @@ export function useReadingPlanSync(): void {
   }, [canSync, db, userId])
 
   useEffect(() => {
+    reminderTarget = db !== null && userId !== null ? { db, userId } : null
+    rescheduleReminders()
+  }, [db, userId])
+
+  useEffect(() => {
+    // Launch counts as an open, so a pause from earlier ends here.
+    recordReadingAppOpen()
+    rescheduleReminders()
+
     const appState = AppState.addEventListener('change', nextState => {
       if (nextState === 'active') {
+        recordReadingAppOpen()
+        rescheduleReminders()
         void runOnce()
       }
     })
@@ -122,6 +158,7 @@ export function useReadingPlanSync(): void {
       appState.remove()
       requestSync = null
       currentTarget = null
+      reminderTarget = null
     }
   }, [])
 }

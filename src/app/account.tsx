@@ -2,6 +2,7 @@ import Constants from 'expo-constants'
 import { router, Stack } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { FontAwesome6 } from '@expo/vector-icons'
+import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import {
   Alert,
   Platform,
@@ -61,10 +62,26 @@ import {
   getAnniversaryNotificationsEnabled,
   reconcileAnniversaryNotifications,
 } from '../lib/anniversary-notifications'
+import {
+  disableReadingReminders,
+  enableReadingReminders,
+  getReadingReminderEnabled,
+  getReadingReminderMinutes,
+  reconcileReadingReminders,
+  setReadingReminderTime,
+} from '../lib/reading-reminders'
+import { getReadingPlanDb } from '../hooks/use-reading-plan-db'
 import { syncTestimonies } from '../lib/testimony-sync'
 import { createSupabaseTestimonyRemote } from '../lib/testimony-sync-remote'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
+
+// A Date on today's date at the given minutes after midnight, for the reading reminder's time picker.
+function minutesToDate(minutes: number): Date {
+  const date = new Date()
+  date.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0)
+  return date
+}
 
 // Which action is running. Every row is disabled until it finishes, so only one runs at a time.
 type PendingAction = 'signOut' | 'signOutAll' | 'delete' | 'removePhoto'
@@ -209,6 +226,62 @@ export default function AccountScreen() {
       .then(setRemindersOn)
       .catch(() => undefined)
   }, [])
+
+  // The daily reading reminder is also per device. It fires only while a reading plan is active.
+  const [readingOn, setReadingOn] = useState(() => getReadingReminderEnabled())
+  const [readingMinutes, setReadingMinutes] = useState(() =>
+    getReadingReminderMinutes(),
+  )
+
+  useEffect(() => {
+    reconcileReadingReminders()
+      .then(setReadingOn)
+      .catch(() => undefined)
+  }, [])
+
+  async function handleReadingChange(next: boolean) {
+    if (!next) {
+      setReadingOn(false)
+      await disableReadingReminders()
+      return
+    }
+
+    if (userId === null) {
+      showAppToast('Your reading plan is still loading. Try again.', 'neutral')
+      return
+    }
+
+    try {
+      const db = await getReadingPlanDb()
+      const on = await enableReadingReminders(db, userId)
+      setReadingOn(on)
+
+      if (!on) {
+        showAppToast(
+          'Notifications are off for ReflectYah. Turn them on in your phone settings to get reminders.',
+          'neutral',
+        )
+      }
+    } catch {
+      showAppToast("We couldn't turn on reminders. Try again.", 'danger')
+    }
+  }
+
+  async function handleReadingTimeChange(date: Date) {
+    const minutes = date.getHours() * 60 + date.getMinutes()
+    setReadingMinutes(minutes)
+
+    if (userId === null) {
+      return
+    }
+
+    try {
+      const db = await getReadingPlanDb()
+      await setReadingReminderTime(db, userId, minutes)
+    } catch {
+      showAppToast("We couldn't save the reminder time. Try again.", 'danger')
+    }
+  }
 
   async function handleRemindersChange(next: boolean) {
     if (!next) {
@@ -357,6 +430,7 @@ export default function AccountScreen() {
       unpinPassage()
       // Reminders are for signed-in users only. Without this, a reminder scheduled for the account would still fire after sign-out.
       await disableAnniversaryNotifications().catch(() => undefined)
+      await disableReadingReminders().catch(() => undefined)
       if (user) {
         forgetAvatar(user.id)
         forgetFullName(user.id)
@@ -592,7 +666,7 @@ export default function AccountScreen() {
             {Platform.OS === 'web' ? null : (
               <SettingsGroup
                 title="Reading plan"
-                footer="One passage a day through the whole Bible in a year."
+                footer="The daily reminder comes each evening while a plan is active, and stays quiet on days you've already read. Set on this device only."
               >
                 <SettingsRow
                   title="Reading plan"
@@ -601,13 +675,31 @@ export default function AccountScreen() {
                   onPress={() => router.push('/reading-plan')}
                   accessibilityHint="Opens the 1 year reading plan"
                 />
+                <SettingsSwitchRow
+                  title="Daily reading reminder"
+                  icon="bell"
+                  value={readingOn}
+                  disabled={isBusy}
+                  onValueChange={next => void handleReadingChange(next)}
+                  accessibilityHint="Sends a reminder each evening that today's reading is ready"
+                />
+                {readingOn ? (
+                  <DateTimePicker
+                    mode="time"
+                    value={minutesToDate(readingMinutes)}
+                    presentation="inline"
+                    onValueChange={(_event, date) =>
+                      void handleReadingTimeChange(date)
+                    }
+                  />
+                ) : null}
               </SettingsGroup>
             )}
 
             {Platform.OS === 'web' ? null : (
               <SettingsGroup
-                title="Notifications"
-                footer="Sends a reminder on the 1st at 9:00am when you have testimonies from that month in past years. Set on this device only."
+                title="Anniversary reminders"
+                footer="Sends an anniversary reminder on the 1st when you have testimonies from that month in past years. Set on this device only."
               >
                 <SettingsSwitchRow
                   title="This month, past years"

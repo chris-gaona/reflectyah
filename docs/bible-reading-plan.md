@@ -477,6 +477,22 @@ Each step lists who does it and what "done" means. "Developer" means the steps t
 - **6.4 Permission flow.** Agent asks for permission only when the user turns reminders on. Never on first launch.
 - **6.5 Tests.** Jest covers the pure scheduler: check-off cancels, two unread days pause, app open resumes, turning off cancels, and time-zone and DST changes reschedule. Device check covers a real 8 pm notification (test with a short time first).
 
+### Phase 6 status (built 2026-12-31, not committed, not run on a device)
+
+- **6.1 done:** `expo-notifications` is already installed (~58.1.12), so no install step.
+- **6.2:** the Android status-bar icon is already in `android/app/src/main/AndroidManifest.xml`. The reading reminder uses its own channel, `reading` ("Reading reminders"), set in code like the anniversary channel. The developer needs to check it on Android.
+- **6.3 Scheduler:** `src/lib/reading-reminder-schedule.ts`, a pure function `planReadingReminders`. Inputs: the clock, the setting, the active plan's start date, the reminder time, the local dates with a check-off, the last app open, and an injected wall-clock-to-instant function. It plans one notification per unchecked day for the next 7 days. The shell is `src/lib/reading-reminders.ts`, which reads the active plan and its check-offs from the repository and applies the plan through `expo-notifications`. Identifiers are `reading-reminder-YYYY-MM-DD`.
+- **Pause rule (as built):** two unread days in a row pause the reminders. A pause starts when the second unread day ends and lasts until the app is next opened. An open on or before the first day of a pair lifts it, so a daily opener is never paused, and a reader who stops opening is paused after two unread days.
+- **Rescheduling:** on launch, on each foreground, after each sync, after each check-off or plan change (`notifyReadingPlanChanged`), when the time changes, and on sign-out (cleared). Rescheduling runs offline too, since check-offs are local. Time-zone and daylight-saving changes are picked up at the next open or sync, because the times are recomputed from local wall-clock time.
+- **No reminders for an inactive plan.** A stopped or never-started plan has none.
+- **6.4 Permission:** asked only when the user turns the switch on (`src/app/account.tsx`, Reading plan group). If refused, the switch stays off and a toast says why.
+- **UI (Account, Reading plan group, signed in only, not web):** a "Daily reading reminder" switch, and a time picker (default 8:00 pm) shown as a row under it while the switch is on. The anniversary group on the same screen is now titled "Anniversary reminders" (it was "Notifications"). The picker is the community `DateTimePicker` from `@expo/ui/community/datetime-picker`, which wraps its own `Host`.
+- **Tap:** a tap opens today's day (`src/hooks/use-reading-reminder-tap.ts`, mounted in `src/app/_layout.tsx`). The day is looked up at tap time. With no active plan, or with every day checked off, it opens the plan screen. A launch tap before sign-in is held until the user is ready.
+- **Copy:** "ReflectYah" and "Today's reading is ready." Nothing on the lock screen names a passage.
+- **Tests:** `src/lib/__tests__/reading-reminder-schedule.test.ts` covers the pure scheduler: the schedule, off, no plan, before the start, today's time passed, check-off cancels, the chosen time, the wall-clock request for each day (for daylight saving), pause, resume on open, unread days not in a row, and a check-off breaking a run. Jest: 664 tests in 51 suites pass. `tsc --noEmit` passes. ESLint and Prettier pass on the touched files.
+- **Not tested here:** the shell (permissions, channel, cancel and schedule calls on a device), the picker's layout on iOS and Android, a real 8 pm notification, the tap routing, and daylight-saving changes on a device.
+- **Decided 2026-12-31:** a separate Android channel for reading reminders. No reminders when no plan is active.
+
 ### Phase 7: Verification and release
 
 - **7.1 Automated checks.** Run the `verify` skill (typecheck, Jest, ESLint, Prettier) after each phase.
