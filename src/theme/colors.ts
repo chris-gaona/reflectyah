@@ -23,6 +23,8 @@ export type ThemeColors = {
   // Danger as text, icons, and borders on the page. Lighter on dark surfaces so it stays readable.
   dangerText: string
   success: string
+  // Success as text and icons on the page, lighter on dark surfaces so it stays readable.
+  successText: string
   onSuccess: string
 }
 
@@ -38,6 +40,7 @@ export const lightColors: ThemeColors = {
   dangerText: brand.red,
   onDanger: brand.cream,
   success: brand.green,
+  successText: brand.green,
   onSuccess: brand.cream,
 }
 
@@ -54,6 +57,8 @@ export const darkColors: ThemeColors = {
   dangerText: '#F87171',
   onDanger: brand.cream,
   success: brand.green,
+  // Lighter green for text and icons on the dark background.
+  successText: '#4ADE80',
   onSuccess: brand.cream,
 }
 
