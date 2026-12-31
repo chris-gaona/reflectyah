@@ -31,6 +31,7 @@ import { createDayDeps } from '../lib/reading-day-deps'
 import { saveDayForOffline, saveResultMessage } from '../lib/reading-day'
 import {
   getActivePlan,
+  getCurrentDay,
   getTodayDay,
   listProgress,
   listSavedDays,
@@ -79,11 +80,18 @@ async function loadPlanScreenState(
     userId: owner,
     planId: plan.planId,
   })
-  const today = await getTodayDay(database, {
-    userId: owner,
-    planId: plan.planId,
-    totalDays: PLAN_DAYS,
-  })
+  // Same rule as the Search screen's Today row: stay on the day last checked or unchecked, and
+  // only fall back to the first unchecked day when nothing has been touched yet.
+  const today =
+    (await getCurrentDay(database, {
+      userId: owner,
+      planId: plan.planId,
+    })) ??
+    (await getTodayDay(database, {
+      userId: owner,
+      planId: plan.planId,
+      totalDays: PLAN_DAYS,
+    }))
   const saved = await listSavedDays(database, {
     userId: owner,
     now: new Date(),
