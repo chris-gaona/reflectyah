@@ -491,7 +491,9 @@ Each step lists who does it and what "done" means. "Developer" means the steps t
 - **Plan-start offer (decided 2026-12-31):** after a plan starts, a bottom sheet asks "Remind you each evening?" with "Remind me each evening" and "Not now". It's shown once per device (`reading-reminder-offered` in the local store), and not at all when the reminder is already on or the phone has blocked notifications for the app (`shouldOfferReadingReminder`, tested). "Remind me" turns the reminder on and asks for permission if needed. The sheet is `src/components/reading-reminder-sheet.tsx`, shown from `src/app/reading-plan.tsx`. The reminder is never turned on without the user tapping "Remind me".
 - **Copy:** "ReflectYah" and "Today's reading is ready." Nothing on the lock screen names a passage.
 - **Tests:** `src/lib/__tests__/reading-reminder-schedule.test.ts` covers the pure scheduler: the schedule, off, no plan, before the start, today's time passed, check-off cancels, the chosen time, the wall-clock request for each day (for daylight saving), pause, resume on open, unread days not in a row, and a check-off breaking a run. Jest: 664 tests in 51 suites pass. `tsc --noEmit` passes. ESLint and Prettier pass on the touched files.
-- **Not tested here:** the shell (permissions, channel, cancel and schedule calls on a device), the picker's layout on iOS and Android, a real 8 pm notification, the tap routing, and daylight-saving changes on a device.
+- **Verified on iOS and Android (developer, 2026-12-31):** the daily notification fires and works.
+- **Not yet tested on a device:** the Android time dialog, the tap routing, and daylight-saving changes.
+- **Search screen padding (2026-12-31):** while the Today row shows, the scroll area's bottom padding adds the row's measured height, so the last items scroll above it (`src/app/(tabs)/index.tsx`).
 - **Decided 2026-12-31:** a separate Android channel for reading reminders. No reminders when no plan is active.
 
 ### Phase 7: Verification and release

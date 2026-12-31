@@ -11,17 +11,20 @@ describe('suggestionWindow', () => {
   })
 
   it('starts at the given suggestion', () => {
-    expect(suggestionWindow(2)).toEqual(SEARCH_SUGGESTIONS.slice(2, 5))
+    expect(suggestionWindow(2)).toEqual(
+      SEARCH_SUGGESTIONS.slice(2, 2 + SUGGESTIONS_SHOWN),
+    )
   })
 
   it('wraps past the end of the list', () => {
     const last = SEARCH_SUGGESTIONS.length - 1
 
-    expect(suggestionWindow(last)).toEqual([
-      SEARCH_SUGGESTIONS[last],
-      SEARCH_SUGGESTIONS[0],
-      SEARCH_SUGGESTIONS[1],
-    ])
+    // The window is SUGGESTIONS_SHOWN long, so it starts at the last item and continues from the top.
+    expect(suggestionWindow(last)).toEqual(
+      [last, 0, 1]
+        .slice(0, SUGGESTIONS_SHOWN)
+        .map(index => SEARCH_SUGGESTIONS[index]),
+    )
   })
 
   it('handles negative start indexes', () => {

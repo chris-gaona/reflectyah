@@ -62,7 +62,7 @@ export const SEARCH_SUGGESTIONS: readonly string[] = [
   'Verses about joy in the Lord',
 ]
 
-export const SUGGESTIONS_SHOWN = 3
+export const SUGGESTIONS_SHOWN = 2
 
 // Picked once when the JS bundle loads, so the examples change on every app launch
 // but stay the same while the app is open.

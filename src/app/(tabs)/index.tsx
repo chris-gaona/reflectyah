@@ -132,6 +132,8 @@ export default function SearchScreen() {
 
   // Height of the bottom input, so the floating pill can sit just above it.
   const [composerHeight, setComposerHeight] = useState(0)
+  // Height of the Today row, measured. It is 0 when the row renders nothing (signed out, or still loading).
+  const [todayRowHeight, setTodayRowHeight] = useState(0)
   // The pill hides while the keyboard is open, since the input moves up then.
   const keyboardVisible = useKeyboardState(state => state.isVisible)
   const keyboardHeight = useKeyboardState(state => state.height)
@@ -228,10 +230,14 @@ export default function SearchScreen() {
   // The scroll view ends above the tab bar, but the keyboard height runs to the screen bottom.
   // So with results and the keyboard open, the bottom space is the keyboard height minus the
   // tab bar, plus the normal 24. Otherwise the space is just the normal 24.
-  const scrollBottomPadding =
+  const basePadding =
     hasSearched && keyboardVisible
       ? Math.max(keyboardHeight - tabBarHeight, 0) + 24
       : 24
+  // The Today row floats over the bottom of the scroll area while it shows, so the last items need room above it.
+  const todayRowShown =
+    !IS_WEB && !hasSearched && !isSearching && !keyboardVisible
+  const scrollBottomPadding = basePadding + (todayRowShown ? todayRowHeight : 0)
   const searched = useSharedValue(hasSearched ? 1 : 0)
 
   useEffect(() => {
@@ -707,6 +713,7 @@ export default function SearchScreen() {
           entering={reduceMotion ? undefined : FadeIn.duration(PILL_FADE_IN_MS)}
           pointerEvents="box-none"
           style={styles.todayLayer}
+          onLayout={event => setTodayRowHeight(event.nativeEvent.layout.height)}
         >
           <ReadingTodayRow />
         </Animated.View>
