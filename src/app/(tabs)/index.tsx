@@ -53,6 +53,7 @@ import {
 import { OfflineBanner } from '../../components/offline-banner'
 import { SearchField } from '../../components/search-field'
 import { RemainingSearchesPill } from '../../components/remaining-searches-pill'
+import { ReadingTodayRow } from '../../components/reading-today-row'
 import {
   SearchResults,
   announcementForOutcome,
@@ -699,6 +700,17 @@ export default function SearchScreen() {
           />
         </Animated.View>
       ) : null}
+      {!IS_WEB && !hasSearched && !isSearching && !keyboardVisible ? (
+        // The reading plan's Today row, just above the tab bar. Hidden while results show, while a
+        // search runs, and while the keyboard is up, so it never covers typing or results.
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeIn.duration(PILL_FADE_IN_MS)}
+          pointerEvents="box-none"
+          style={styles.todayLayer}
+        >
+          <ReadingTodayRow />
+        </Animated.View>
+      ) : null}
       <VoicePermissionSheet
         mode={voice.permissionPrompt}
         onAllow={voice.continuePermission}
@@ -779,6 +791,12 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: 'center',
+  },
+  todayLayer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   composer: {
     paddingHorizontal: 20,
