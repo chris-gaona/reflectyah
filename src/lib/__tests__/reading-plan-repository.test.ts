@@ -146,7 +146,7 @@ describe('plan choice', () => {
     })
   })
 
-  it('stopping keeps progress, and a later start shows the same check-offs', async () => {
+  it('stopping clears check-offs, so a later start begins unchecked', async () => {
     const db = await freshDb()
     await startPlan(db, { userId: USER, planId: PLAN, startDate: '2027-01-01' })
     await setDayCompleted(db, {
@@ -161,13 +161,19 @@ describe('plan choice', () => {
     expect(await getActivePlan(db, { userId: USER })).toBeNull()
 
     await startPlan(db, { userId: USER, planId: PLAN, startDate: '2027-03-01' })
+    const day1 = await db.getFirstAsync<{ completed_at: string | null }>(
+      'SELECT completed_at FROM reading_progress WHERE user_id = ? AND day = 1',
+      [USER],
+    )
+    expect(day1?.completed_at).toBeNull()
+    // Day 1 is unchecked again, so it is the first day to read.
     expect(
       await getTodayDay(db, {
         userId: USER,
         planId: PLAN,
         totalDays: TOTAL_DAYS,
       }),
-    ).toBe(2)
+    ).toBe(1)
   })
 
   it('a plan started on a later date still begins at day 1', async () => {

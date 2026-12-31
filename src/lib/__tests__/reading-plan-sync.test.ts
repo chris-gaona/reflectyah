@@ -266,6 +266,7 @@ describe('runReadingPlanSync', () => {
       completedAt: null,
       resumeChapter: null,
       resumeVerse: null,
+      currentAt: null,
       updatedAt: server.tick(),
     })
     server.onFetchProgress = async () => {

@@ -70,6 +70,14 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    version: 3,
+    sql: `
+      -- When the reader last checked or unchecked this day. The card shows the day with the latest value,
+      -- so the card's day survives a reload and matches on other devices. NULL means never touched.
+      ALTER TABLE reading_progress ADD COLUMN current_at TEXT NULL;
+    `,
+  },
 ]
 
 export const READING_PLAN_SCHEMA_VERSION =

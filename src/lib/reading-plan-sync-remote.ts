@@ -32,6 +32,7 @@ type ProgressDbRow = {
   completed_at: string | null
   resume_chapter: number | null
   resume_verse: number | null
+  current_at: string | null
   updated_at: string
 }
 
@@ -42,6 +43,7 @@ function toProgress(row: ProgressDbRow): RemoteProgress {
     completedAt: row.completed_at ? toMillis(row.completed_at) : null,
     resumeChapter: row.resume_chapter,
     resumeVerse: row.resume_verse,
+    currentAt: row.current_at ? toMillis(row.current_at) : null,
     updatedAt: toMillis(row.updated_at),
   }
 }
@@ -100,6 +102,7 @@ export function createSupabaseReadingPlanRemote(): ReadingPlanRemote {
               completed_at: row.completedAt,
               resume_chapter: row.resumeChapter,
               resume_verse: row.resumeVerse,
+              current_at: row.currentAt,
             })),
             { onConflict: 'user_id,plan_id,day' },
           )
@@ -127,7 +130,7 @@ export function createSupabaseReadingPlanRemote(): ReadingPlanRemote {
         let query = supabase
           .from(PROGRESS_TABLE)
           .select(
-            'plan_id, day, completed_at, resume_chapter, resume_verse, updated_at',
+            'plan_id, day, completed_at, resume_chapter, resume_verse, current_at, updated_at',
           )
           .eq('user_id', owner)
         // `>=` rather than `>`. Postgres now() is the start time of the writing transaction, so a

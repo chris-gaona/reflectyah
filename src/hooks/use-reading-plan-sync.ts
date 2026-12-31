@@ -1,12 +1,11 @@
 import * as Sentry from '@sentry/react-native'
 import { useEffect, useState } from 'react'
 import { AppState } from 'react-native'
-
-import { openReadingPlanDatabase } from '../lib/reading-plan-database'
 import type { ReadingPlanDb } from '../lib/reading-plan-schema'
 import { runReadingPlanSync } from '../lib/reading-plan-sync'
 import { createSupabaseReadingPlanRemote } from '../lib/reading-plan-sync-remote'
 import { useAuth } from './use-auth'
+import { getReadingPlanDb } from './use-reading-plan-db'
 import { useIsOnline } from './use-is-online'
 
 type SyncTarget = { db: ReadingPlanDb; userId: string }
@@ -18,22 +17,22 @@ let currentTarget: SyncTarget | null = null
 let running = false
 let queued = false
 
-export function notifyReadingPlanChanged(): void {
-  requestSync?.()
+// Screens that show the plan (the Today row, the plan and day screens) reload when it changes.
+type ChangeListener = () => void
+const changeListeners = new Set<ChangeListener>()
+
+export function subscribeToReadingPlanChanges(
+  listener: ChangeListener,
+): () => void {
+  changeListeners.add(listener)
+  return () => {
+    changeListeners.delete(listener)
+  }
 }
 
-let dbPromise: Promise<ReadingPlanDb> | null = null
-
-// One shared connection for the app. A failed open clears the cache so the next call can retry.
-function getReadingPlanDb(): Promise<ReadingPlanDb> {
-  if (dbPromise === null) {
-    dbPromise = openReadingPlanDatabase().catch((error: unknown) => {
-      dbPromise = null
-      throw error
-    })
-  }
-
-  return dbPromise
+export function notifyReadingPlanChanged(): void {
+  changeListeners.forEach(listener => listener())
+  requestSync?.()
 }
 
 // One run at a time. A trigger during a run queues one more run, so a change is never left unsent.

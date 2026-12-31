@@ -95,6 +95,20 @@ export async function applyPlanChoice(
   })
 }
 
+// Unchecks every day of the plan and clears its resume points and card day. Rows are marked dirty, so
+// the cleared values sync to the other devices. Rows are kept rather than deleted, since sync has no deletes.
+export async function clearPlanProgress(
+  db: ReadingPlanDb,
+  { userId, planId }: { userId: string; planId: string },
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE reading_progress
+     SET completed_at = NULL, resume_chapter = NULL, resume_verse = NULL, current_at = NULL, dirty = 1
+     WHERE user_id = ? AND plan_id = ?`,
+    [userId, planId],
+  )
+}
+
 // Makes `planId` the user's only active plan. Progress for every plan is kept.
 export async function startPlan(
   db: ReadingPlanDb,
@@ -106,15 +120,27 @@ export async function startPlan(
 ): Promise<void> {
   await applyPlanChoice(db, { userId, choice: { planId, startDate } })
   await markChoiceDirty(db, { userId })
+  // A new start clears the card's day, so it shows the first unchecked day again. Check-offs stay.
+  // The rows are marked dirty so the cleared value syncs to the other devices.
+  await db.runAsync(
+    `UPDATE reading_progress SET current_at = NULL, dirty = 1
+     WHERE user_id = ? AND plan_id = ? AND current_at IS NOT NULL`,
+    [userId, planId],
+  )
 }
 
-// Stops the active plan. Progress is kept, so starting it again shows the same check-offs.
+// Stops the active plan and clears its progress: check-offs, resume points and card day. Starting it
+// again begins with every day unchecked. Only the plan being stopped is cleared.
 export async function stopPlan(
   db: ReadingPlanDb,
   { userId }: { userId: string },
 ): Promise<void> {
+  const active = await getActivePlan(db, { userId })
   await applyPlanChoice(db, { userId, choice: null })
   await markChoiceDirty(db, { userId })
+  if (active !== null) {
+    await clearPlanProgress(db, { userId, planId: active.planId })
+  }
 }
 
 export async function getActivePlan(
@@ -166,7 +192,23 @@ export async function getTodayDay(
   return nextUncheckedDay(completed, totalDays)
 }
 
+// Returns the day the card should show: the day checked or unchecked most recently. Null if no day has
+// been touched, so the caller falls back to the first unchecked day.
+export async function getCurrentDay(
+  db: ReadingPlanDb,
+  { userId, planId }: { userId: string; planId: string },
+): Promise<number | null> {
+  const row = await db.getFirstAsync<{ day: number }>(
+    `SELECT day FROM reading_progress
+     WHERE user_id = ? AND plan_id = ? AND current_at IS NOT NULL
+     ORDER BY current_at DESC LIMIT 1`,
+    [userId, planId],
+  )
+  return row ? row.day : null
+}
+
 // Checks a day off, or unchecks it. Checking off clears the resume point, since the day is finished.
+// Either way the day becomes the card's current day, so the card follows the reader's last change.
 export async function setDayCompleted(
   db: ReadingPlanDb,
   {
@@ -185,14 +227,15 @@ export async function setDayCompleted(
 ): Promise<void> {
   const completedAt = completed ? now.toISOString() : null
   await db.runAsync(
-    `INSERT INTO reading_progress (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, dirty)
-     VALUES (?, ?, ?, ?, NULL, NULL, 1)
+    `INSERT INTO reading_progress (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, current_at, dirty)
+     VALUES (?, ?, ?, ?, NULL, NULL, ?, 1)
      ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
        completed_at = excluded.completed_at,
        resume_chapter = CASE WHEN excluded.completed_at IS NULL THEN reading_progress.resume_chapter ELSE NULL END,
        resume_verse = CASE WHEN excluded.completed_at IS NULL THEN reading_progress.resume_verse ELSE NULL END,
+       current_at = excluded.current_at,
        dirty = 1`,
-    [userId, planId, day, completedAt],
+    [userId, planId, day, completedAt, now.toISOString()],
   )
 }
 
@@ -213,15 +256,34 @@ export async function saveResumePoint(
     verse: number
   },
 ): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO reading_progress (user_id, plan_id, day, resume_chapter, resume_verse, dirty)
-     VALUES (?, ?, ?, ?, ?, 1)
-     ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
-       resume_chapter = excluded.resume_chapter,
-       resume_verse = excluded.resume_verse,
-       dirty = 1`,
-    [userId, planId, day, chapter, verse],
-  )
+  // Scrolling saves often, so this write can meet another write on the same file. SQLite then reports
+  // "database is locked". The write is small and idempotent, so a short wait and a retry is enough.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await db.runAsync(
+        `INSERT INTO reading_progress (user_id, plan_id, day, resume_chapter, resume_verse, dirty)
+         VALUES (?, ?, ?, ?, ?, 1)
+         ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
+           resume_chapter = excluded.resume_chapter,
+           resume_verse = excluded.resume_verse,
+           dirty = 1`,
+        [userId, planId, day, chapter, verse],
+      )
+      return
+    } catch (error) {
+      const delay = LOCK_RETRY_DELAYS_MS[attempt]
+      if (!isDatabaseLocked(error) || delay === undefined) {
+        throw error
+      }
+      await new Promise(resolve => setTimeout(resolve, delay))
+    }
+  }
+}
+
+const LOCK_RETRY_DELAYS_MS = [50, 150, 400]
+
+function isDatabaseLocked(error: unknown): boolean {
+  return error instanceof Error && /database is locked/i.test(error.message)
 }
 
 // Removes expired saved days. Called before every read or write of saved days.

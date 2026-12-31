@@ -2,7 +2,7 @@ import { readDayText, saveDayForOffline, type DayDeps } from '../reading-day'
 import {
   mapFailedCall,
   parsePassageBody,
-  parseStoredPayload,
+  parseStoredDay,
   toPayload,
 } from '../reading-passage-result'
 import type { PassageResult } from '../reading-passage-result'
@@ -49,16 +49,16 @@ function makeDeps(
 
 describe('readDayText', () => {
   it('shows the saved copy without fetching when there is one', async () => {
-    const payload = JSON.stringify(toPayload(OK, NOW))
+    const payload = JSON.stringify([toPayload(OK, NOW)])
     const { deps, fetchPassage, saveDay } = makeDeps({
       saved: new Map([[1, payload]]),
     })
 
-    const result = await readDayText(deps, { day: 1, passageId: PASSAGE_ID })
+    const result = await readDayText(deps, { day: 1, passageIds: [PASSAGE_ID] })
 
     expect(result).toMatchObject({
       source: 'saved',
-      passage: { reference: 'Genesis 1:1–3:24' },
+      passages: [{ reference: 'Genesis 1:1–3:24' }],
     })
     expect(fetchPassage).not.toHaveBeenCalled()
     expect(saveDay).not.toHaveBeenCalled()
@@ -67,7 +67,7 @@ describe('readDayText', () => {
   it('fetches and saves an opened day when it is not saved', async () => {
     const { deps, fetchPassage, saveDay } = makeDeps()
 
-    const result = await readDayText(deps, { day: 1, passageId: PASSAGE_ID })
+    const result = await readDayText(deps, { day: 1, passageIds: [PASSAGE_ID] })
 
     expect(fetchPassage).toHaveBeenCalledWith(PASSAGE_ID)
     expect(saveDay).toHaveBeenCalledWith(
@@ -89,7 +89,7 @@ describe('readDayText', () => {
       saveDay: jest.fn().mockResolvedValue({ status: 'not_saved_full' }),
     })
 
-    const result = await readDayText(deps, { day: 1, passageId: PASSAGE_ID })
+    const result = await readDayText(deps, { day: 1, passageIds: [PASSAGE_ID] })
 
     expect(result).toMatchObject({
       source: 'network',
@@ -109,7 +109,10 @@ describe('readDayText', () => {
         fetchPassage: jest.fn().mockResolvedValue({ status }),
       })
 
-      const result = await readDayText(deps, { day: 1, passageId: PASSAGE_ID })
+      const result = await readDayText(deps, {
+        day: 1,
+        passageIds: [PASSAGE_ID],
+      })
 
       expect(result).toEqual({ source: 'unavailable', reason: status })
       expect(saveDay).not.toHaveBeenCalled()
@@ -121,7 +124,7 @@ describe('readDayText', () => {
       saved: new Map([[1, 'not json']]),
     })
 
-    const result = await readDayText(deps, { day: 1, passageId: PASSAGE_ID })
+    const result = await readDayText(deps, { day: 1, passageIds: [PASSAGE_ID] })
 
     expect(fetchPassage).toHaveBeenCalled()
     expect(result.source).toBe('network')
@@ -134,7 +137,7 @@ describe('saveDayForOffline', () => {
 
     const result = await saveDayForOffline(deps, {
       day: 2,
-      passageId: PASSAGE_ID,
+      passageIds: [PASSAGE_ID],
     })
 
     expect(result).toEqual({ status: 'saved' })
@@ -145,17 +148,17 @@ describe('saveDayForOffline', () => {
   })
 
   it('reports already_saved without fetching', async () => {
-    const payload = JSON.stringify(toPayload(OK, NOW))
+    const payload = JSON.stringify([toPayload(OK, NOW)])
     const { deps, fetchPassage } = makeDeps({ saved: new Map([[2, payload]]) })
 
     expect(
-      await saveDayForOffline(deps, { day: 2, passageId: PASSAGE_ID }),
+      await saveDayForOffline(deps, { day: 2, passageIds: [PASSAGE_ID] }),
     ).toEqual({ status: 'already_saved' })
     expect(fetchPassage).not.toHaveBeenCalled()
   })
 
   it('reports full without fetching when all 14 slots are in use', async () => {
-    const payload = JSON.stringify(toPayload(OK, NOW))
+    const payload = JSON.stringify([toPayload(OK, NOW)])
     const saved = new Map<number, string>()
     for (let day = 1; day <= SAVE_LIMIT; day += 1) {
       saved.set(day, payload)
@@ -163,7 +166,7 @@ describe('saveDayForOffline', () => {
     const { deps, fetchPassage, saveDay } = makeDeps({ saved })
 
     expect(
-      await saveDayForOffline(deps, { day: 20, passageId: PASSAGE_ID }),
+      await saveDayForOffline(deps, { day: 20, passageIds: [PASSAGE_ID] }),
     ).toEqual({ status: 'full' })
     expect(fetchPassage).not.toHaveBeenCalled()
     expect(saveDay).not.toHaveBeenCalled()
@@ -175,7 +178,7 @@ describe('saveDayForOffline', () => {
     })
 
     expect(
-      await saveDayForOffline(deps, { day: 2, passageId: PASSAGE_ID }),
+      await saveDayForOffline(deps, { day: 2, passageIds: [PASSAGE_ID] }),
     ).toEqual({
       status: 'unavailable',
       reason: 'offline',
@@ -221,10 +224,63 @@ describe('mapFailedCall', () => {
 })
 
 describe('stored payloads', () => {
-  it('round-trips a payload and rejects anything that is not one', () => {
-    const payload = toPayload(OK, NOW)
-    expect(parseStoredPayload(JSON.stringify(payload))).toEqual(payload)
-    expect(parseStoredPayload('{"passageId": 1}')).toBeNull()
-    expect(parseStoredPayload('')).toBeNull()
+  it('round-trips a day of passages and rejects anything that is not one', () => {
+    const day = [toPayload(OK, NOW), toPayload(OK, NOW)]
+    expect(parseStoredDay(JSON.stringify(day))).toEqual(day)
+    expect(parseStoredDay(JSON.stringify([]))).toBeNull()
+    expect(parseStoredDay(JSON.stringify(toPayload(OK, NOW)))).toBeNull()
+    expect(parseStoredDay('[{"passageId": 1}]')).toBeNull()
+    expect(parseStoredDay('')).toBeNull()
+  })
+})
+
+describe('multi-run days', () => {
+  const SECOND_ID = 'MAT.1.1-MAT.1.25'
+
+  it('fetches every run and saves them together as one day', async () => {
+    const fetchPassage = jest
+      .fn<Promise<PassageResult>, [string]>()
+      .mockImplementation(async id => ({ ...OK, passageId: id }))
+    const { deps, saveDay } = makeDeps({ fetchPassage })
+
+    const result = await readDayText(deps, {
+      day: 1,
+      passageIds: [PASSAGE_ID, SECOND_ID],
+    })
+
+    expect(fetchPassage.mock.calls.map(call => call[0])).toEqual([
+      PASSAGE_ID,
+      SECOND_ID,
+    ])
+    expect(saveDay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        passageId: `${PASSAGE_ID},${SECOND_ID}`,
+        source: 'opened',
+      }),
+    )
+    const saved = JSON.parse(saveDay.mock.calls[0][0].payload) as unknown[]
+    expect(saved).toHaveLength(2)
+    expect(result).toMatchObject({
+      source: 'network',
+      passages: [{ passageId: PASSAGE_ID }, { passageId: SECOND_ID }],
+    })
+  })
+
+  it('saves nothing when the second run fails', async () => {
+    const { deps, saveDay } = makeDeps({
+      fetchPassage: jest
+        .fn<Promise<PassageResult>, [string]>()
+        .mockImplementation(async id =>
+          id === PASSAGE_ID ? OK : { status: 'offline' },
+        ),
+    })
+
+    const result = await readDayText(deps, {
+      day: 1,
+      passageIds: [PASSAGE_ID, SECOND_ID],
+    })
+
+    expect(result).toEqual({ source: 'unavailable', reason: 'offline' })
+    expect(saveDay).not.toHaveBeenCalled()
   })
 })

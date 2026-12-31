@@ -1,5 +1,9 @@
-import type { PassageResult, PassagePayload } from './reading-passage-result'
-import { parseStoredPayload, toPayload } from './reading-passage-result'
+import type {
+  DayPayload,
+  PassageResult,
+  PassagePayload,
+} from './reading-passage-result'
+import { parseStoredDay, toPayload } from './reading-passage-result'
 import {
   SAVE_LIMIT,
   type SaveOutcome,
@@ -9,6 +13,9 @@ import {
 // Rules for getting one day's text onto the screen, and for saving it for offline reading.
 // The database and the network are passed in, so tests can use fakes.
 // Rules come from docs/bible-reading-plan.md ("Offline use").
+//
+// A day is one or two contiguous runs of the Bible. Each run is one passage request, so a day's
+// text is a list of passages, one per run, in reading order.
 
 export type DayDeps = {
   now: () => Date
@@ -28,43 +35,63 @@ export type DayDeps = {
   }) => Promise<SaveOutcome>
 }
 
-// What the day screen shows. A saved copy and a fresh fetch both carry the full passage.
-export type DayText =
-  | { source: 'saved'; passage: PassagePayload; savedUntil: string }
-  // saveOutcome says whether the fresh text was kept. 'not_saved_full' means the set is full of chosen saves.
-  | { source: 'network'; passage: PassagePayload; saveOutcome: SaveOutcome }
-  // The reference still shows on the screen, so the reader can use a printed Bible.
-  | { source: 'unavailable'; reason: Exclude<PassageResult['status'], 'ok'> }
+export type UnavailableReason = Exclude<PassageResult['status'], 'ok'>
 
-// Opening a day: use the saved copy if there is one, otherwise fetch it. A successful fetch is saved
-// as an opened day, so it works offline for 14 days at no extra request.
+// What the day screen shows. A saved copy and a fresh fetch both carry the full day.
+export type DayText =
+  | { source: 'saved'; passages: DayPayload; savedUntil: string }
+  // saveOutcome says whether the fresh text was kept. 'not_saved_full' means the set is full of chosen saves.
+  | { source: 'network'; passages: DayPayload; saveOutcome: SaveOutcome }
+  // The reference still shows on the screen, so the reader can use a printed Bible.
+  | { source: 'unavailable'; reason: UnavailableReason }
+
+// Fetches every run in order. Stops at the first failure, so a partly loaded day is never saved.
+async function fetchRuns(
+  deps: DayDeps,
+  passageIds: readonly string[],
+): Promise<
+  | { ok: true; passages: PassagePayload[] }
+  | { ok: false; reason: UnavailableReason }
+> {
+  const now = deps.now()
+  const passages: PassagePayload[] = []
+  for (const passageId of passageIds) {
+    const result = await deps.fetchPassage(passageId)
+    if (result.status !== 'ok') {
+      return { ok: false, reason: result.status }
+    }
+    passages.push(toPayload(result, now))
+  }
+  return { ok: true, passages }
+}
+
+// Opening a day: use the saved copy if there is one, otherwise fetch every run. A successful read is
+// saved as an opened day, so it works offline for 14 days at no extra request.
 export async function readDayText(
   deps: DayDeps,
-  { day, passageId }: { day: number; passageId: string },
+  { day, passageIds }: { day: number; passageIds: readonly string[] },
 ): Promise<DayText> {
   const saved = await deps.getSavedPayload(day)
   if (saved) {
-    const passage = parseStoredPayload(saved.payload)
-    if (passage) {
-      return { source: 'saved', passage, savedUntil: saved.savedUntil }
+    const passages = parseStoredDay(saved.payload)
+    if (passages) {
+      return { source: 'saved', passages, savedUntil: saved.savedUntil }
     }
   }
 
-  const now = deps.now()
-  const result = await deps.fetchPassage(passageId)
-  if (result.status !== 'ok') {
-    return { source: 'unavailable', reason: result.status }
+  const fetched = await fetchRuns(deps, passageIds)
+  if (!fetched.ok) {
+    return { source: 'unavailable', reason: fetched.reason }
   }
 
-  const passage = toPayload(result, now)
   const saveOutcome = await deps.saveDay({
     day,
-    passageId,
-    payload: JSON.stringify(passage),
+    passageId: passageIds.join(','),
+    payload: JSON.stringify(fetched.passages),
     source: 'opened',
-    now,
+    now: deps.now(),
   })
-  return { source: 'network', passage, saveOutcome }
+  return { source: 'network', passages: fetched.passages, saveOutcome }
 }
 
 export type ChosenSaveResult =
@@ -72,12 +99,12 @@ export type ChosenSaveResult =
   | { status: 'already_saved' }
   // All 14 slots are in use. Nothing was fetched. The UI shows the remove sheet.
   | { status: 'full' }
-  | { status: 'unavailable'; reason: Exclude<PassageResult['status'], 'ok'> }
+  | { status: 'unavailable'; reason: UnavailableReason }
 
 // "Save for offline" on a chosen day. The full check comes first, so a full set doesn't spend a request.
 export async function saveDayForOffline(
   deps: DayDeps,
-  { day, passageId }: { day: number; passageId: string },
+  { day, passageIds }: { day: number; passageIds: readonly string[] },
 ): Promise<ChosenSaveResult> {
   if (await deps.getSavedPayload(day)) {
     return { status: 'already_saved' }
@@ -86,18 +113,17 @@ export async function saveDayForOffline(
     return { status: 'full' }
   }
 
-  const now = deps.now()
-  const result = await deps.fetchPassage(passageId)
-  if (result.status !== 'ok') {
-    return { status: 'unavailable', reason: result.status }
+  const fetched = await fetchRuns(deps, passageIds)
+  if (!fetched.ok) {
+    return { status: 'unavailable', reason: fetched.reason }
   }
 
   const outcome = await deps.saveDay({
     day,
-    passageId,
-    payload: JSON.stringify(toPayload(result, now)),
+    passageId: passageIds.join(','),
+    payload: JSON.stringify(fetched.passages),
     source: 'chosen',
-    now,
+    now: deps.now(),
   })
 
   switch (outcome.status) {

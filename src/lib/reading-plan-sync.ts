@@ -14,6 +14,8 @@ export type RemoteProgress = {
   completedAt: string | null
   resumeChapter: number | null
   resumeVerse: number | null
+  // When the reader last checked or unchecked this day. Null if never touched.
+  currentAt: string | null
   updatedAt: string
 }
 
@@ -91,6 +93,7 @@ type LocalProgressRow = {
   completed_at: string | null
   resume_chapter: number | null
   resume_verse: number | null
+  current_at: string | null
 }
 
 // Pushes the local plan choice if it changed. The flag clears only when the local choice
@@ -150,7 +153,7 @@ async function pushProgress(
   userId: string,
 ): Promise<number> {
   const dirty = await db.getAllAsync<LocalProgressRow>(
-    `SELECT plan_id, day, completed_at, resume_chapter, resume_verse
+    `SELECT plan_id, day, completed_at, resume_chapter, resume_verse, current_at
      FROM reading_progress WHERE user_id = ? AND dirty = 1`,
     [userId],
   )
@@ -164,6 +167,7 @@ async function pushProgress(
       completedAt: row.completed_at,
       resumeChapter: row.resume_chapter,
       resumeVerse: row.resume_verse,
+      currentAt: row.current_at,
     })),
   )
 
@@ -178,7 +182,7 @@ async function pushProgress(
         `UPDATE reading_progress
          SET dirty = 0, server_updated_at = ?
          WHERE user_id = ? AND plan_id = ? AND day = ? AND dirty = 1
-           AND completed_at IS ? AND resume_chapter IS ? AND resume_verse IS ?`,
+           AND completed_at IS ? AND resume_chapter IS ? AND resume_verse IS ? AND current_at IS ?`,
         [
           ack.updatedAt,
           userId,
@@ -187,6 +191,7 @@ async function pushProgress(
           sent.completed_at,
           sent.resume_chapter,
           sent.resume_verse,
+          sent.current_at,
         ],
       )
     }
@@ -208,12 +213,13 @@ async function pullProgress(
     for (const row of rows) {
       await txn.runAsync(
         `INSERT INTO reading_progress
-           (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, dirty, server_updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+           (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, current_at, dirty, server_updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
          ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
            completed_at = excluded.completed_at,
            resume_chapter = excluded.resume_chapter,
            resume_verse = excluded.resume_verse,
+           current_at = excluded.current_at,
            server_updated_at = excluded.server_updated_at,
            dirty = 0
          WHERE reading_progress.dirty = 0`,
@@ -224,6 +230,7 @@ async function pullProgress(
           row.completedAt,
           row.resumeChapter,
           row.resumeVerse,
+          row.currentAt,
           row.updatedAt,
         ],
       )
