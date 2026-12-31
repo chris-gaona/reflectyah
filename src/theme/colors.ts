@@ -26,6 +26,8 @@ export type ThemeColors = {
   // Success as text and icons on the page, lighter on dark surfaces so it stays readable.
   successText: string
   onSuccess: string
+  // Background behind a selected verse. Text on it keeps the normal text colour.
+  selected: string
 }
 
 export const lightColors: ThemeColors = {
@@ -42,6 +44,7 @@ export const lightColors: ThemeColors = {
   success: brand.green,
   successText: brand.green,
   onSuccess: brand.cream,
+  selected: 'rgba(242, 169, 59, 0.35)',
 }
 
 export const darkColors: ThemeColors = {
@@ -60,6 +63,7 @@ export const darkColors: ThemeColors = {
   // Lighter green for text and icons on the dark background.
   successText: '#4ADE80',
   onSuccess: brand.cream,
+  selected: 'rgba(242, 169, 59, 0.3)',
 }
 
 // Decorative background circles. Purely visual, so they never carry text or meaning.

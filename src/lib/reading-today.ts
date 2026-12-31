@@ -118,3 +118,17 @@ export function localDateString(now: Date): string {
   const day = String(now.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+
+// The book's name for a book code, from the schedule. Null for a code the schedule doesn't use.
+let bookNames: Map<string, string> | undefined
+export function bookNameOf(usfm: string): string | null {
+  if (bookNames === undefined) {
+    bookNames = new Map()
+    for (const day of DAYS) {
+      for (const unit of day.units) {
+        bookNames.set(unit.usfm, unit.book)
+      }
+    }
+  }
+  return bookNames.get(usfm) ?? null
+}

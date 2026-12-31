@@ -1,5 +1,13 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router'
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+} from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -9,7 +17,9 @@ import {
   View,
 } from 'react-native'
 import { FontAwesome6 } from '@expo/vector-icons'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AuthButton } from '../components/auth-form'
+import { useAppToast } from '../components/app-toast-provider'
 import { ReadingPlanSignedOut } from '../components/reading-plan-signed-out'
 import { useAuth } from '../hooks/use-auth'
 import {
@@ -20,6 +30,7 @@ import { useReadingPlanDb } from '../hooks/use-reading-plan-db'
 import { useIsOnline } from '../hooks/use-is-online'
 import { createDayDeps } from '../lib/reading-day-deps'
 import {
+  READING_TRANSLATION,
   readDayText,
   saveDayForOffline,
   saveResultMessage,
@@ -29,8 +40,14 @@ import {
 import {
   anchorOf,
   parsePassageBlocks,
+  verseSegments,
+  verseUnits,
   type PassageBlock,
+  type VerseSegment,
 } from '../lib/passage-blocks'
+import { copyPassage, sharePassage } from '../lib/passage-share'
+import { pinPassage } from '../lib/pinned-passage'
+import type { SearchPassage } from '../lib/bible-search'
 import {
   getActivePlan,
   listProgress,
@@ -40,6 +57,7 @@ import {
 } from '../lib/reading-plan-repository'
 import type { ReadingPlanDb } from '../lib/reading-plan-schema'
 import {
+  bookNameOf,
   dayPassageIds,
   dayReference,
   neighbourDay,
@@ -97,15 +115,24 @@ async function loadPlanState(
 // number stands on its own with extra space above.
 function PassageBlockView({
   block,
+  segments,
+  selectedKey,
+  onSelectVerse,
   textColor,
   mutedColor,
   accentColor,
+  selectedColor,
   followsChapter,
 }: {
   block: PassageBlock
+  // The verse segments of a line block. Empty for titles and chapter numbers.
+  segments: VerseSegment[]
+  selectedKey: string | null
+  onSelectVerse: (key: string) => void
   textColor: string
   mutedColor: string
   accentColor: string
+  selectedColor: string
   // True when a chapter number sits directly above. The section title then sits closer to it.
   followsChapter: boolean
 }) {
@@ -143,7 +170,13 @@ function PassageBlockView({
           </Text>
         </View>
       )
-    case 'line':
+    case 'line': {
+      // Each part's position counts across the whole line, so the spacing before it matches the line's order.
+      const firstPosition = segments.map((_, s) =>
+        segments
+          .slice(0, s)
+          .reduce((count, segment) => count + segment.parts.length, 0),
+      )
       return (
         <Text
           style={[
@@ -152,24 +185,48 @@ function PassageBlockView({
             { color: textColor },
           ]}
         >
-          {block.parts.map((part, index) =>
-            part.kind === 'verse' ? (
+          {segments.map((segment, s) => {
+            const children = segment.parts.map((part, p) => {
+              const position = firstPosition[s] + p
+              const lead = position > 0 ? ' ' : ''
+              return part.kind === 'verse' ? (
+                <Text
+                  key={position}
+                  style={[styles.verseNumber, { color: mutedColor }]}
+                >
+                  {lead}
+                  {part.verse}{' '}
+                </Text>
+              ) : (
+                <Text key={position}>
+                  {lead}
+                  {part.text}
+                </Text>
+              )
+            })
+            // Text before the run's first verse has no verse to select, so it stays plain.
+            if (segment.key === null || segment.verse === null) {
+              return <Fragment key={s}>{children}</Fragment>
+            }
+            const key = segment.key
+            const selected = key === selectedKey
+            return (
               <Text
-                key={index}
-                style={[styles.verseNumber, { color: mutedColor }]}
+                key={s}
+                accessibilityRole="button"
+                accessibilityLabel={`Verse ${segment.verse}`}
+                accessibilityHint="Selects this verse"
+                accessibilityState={{ selected }}
+                onPress={() => onSelectVerse(key)}
+                style={selected ? { backgroundColor: selectedColor } : null}
               >
-                {index > 0 ? ' ' : ''}
-                {part.verse}{' '}
+                {children}
               </Text>
-            ) : (
-              <Text key={index}>
-                {index > 0 ? ' ' : ''}
-                {part.text}
-              </Text>
-            ),
-          )}
+            )
+          })}
         </Text>
       )
+    }
   }
 }
 
@@ -193,22 +250,55 @@ function ReadingDayView({ day }: { day: number }) {
   const [saveNote, setSaveNote] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [resume, setResume] = useState<Resume | null>(null)
+  // The selected verse's key (book, chapter, verse), or null. Tapping it again clears it.
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const showAppToast = useAppToast()
+  const insets = useSafeAreaInsets()
 
   // Each run's blocks, in reading order. Recomputed only when the text changes.
   const runs = useMemo(() => {
     if (text === null || text.source === 'unavailable') {
       return null
     }
-    return text.passages.map(passage => ({
-      passageId: passage.passageId,
-      reference: passage.reference,
-      blocks: parsePassageBlocks(
+    return text.passages.map(passage => {
+      const blocks = parsePassageBlocks(
         passage.content,
         passage.passageId,
         runChapters(day, passage.passageId),
-      ),
-    }))
+      )
+      return {
+        passageId: passage.passageId,
+        reference: passage.reference,
+        copyright: passage.copyright,
+        blocks,
+        segments: verseSegments(blocks),
+      }
+    })
   }, [text, day])
+
+  // Every verse of the day by key, with the reference and text the copy, share, and pin actions use.
+  const verses = useMemo(() => {
+    const byKey = new Map<string, SearchPassage>()
+    for (const run of runs ?? []) {
+      for (const unit of verseUnits(run.blocks)) {
+        const book = bookNameOf(unit.usfm) ?? ''
+        byKey.set(unit.key, {
+          reference: `${book} ${unit.chapter}:${unit.verse}`.trim(),
+          text: unit.text,
+          translation: READING_TRANSLATION,
+          credit: run.copyright,
+        })
+      }
+    }
+    return byKey
+  }, [runs])
+
+  const selectedVerse =
+    selectedKey === null ? null : (verses.get(selectedKey) ?? null)
+
+  const selectVerse = (key: string) => {
+    setSelectedKey(current => (current === key ? null : key))
+  }
 
   // Positions from onLayout. A run's top is relative to the scroll content, and a block's top is relative to its run.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
@@ -457,6 +547,52 @@ function ReadingDayView({ day }: { day: number }) {
     }
   }
 
+  // Pin keeps the verse on the Search tab. Only one verse can be pinned, so this replaces any pin.
+  const pinSelected = () => {
+    if (selectedVerse === null) {
+      return
+    }
+    pinPassage(selectedVerse)
+    setSelectedKey(null)
+    showAppToast('Verse pinned', 'success')
+  }
+
+  const copySelected = async () => {
+    if (selectedVerse === null) {
+      return
+    }
+    const copied = await copyPassage(selectedVerse).catch(() => false)
+    setSelectedKey(null)
+    showAppToast(
+      copied ? 'Verse copied' : "Couldn't copy the verse",
+      copied ? 'success' : 'danger',
+    )
+  }
+
+  const shareSelected = async () => {
+    if (selectedVerse === null) {
+      return
+    }
+    try {
+      const outcome = await sharePassage(selectedVerse)
+      if (outcome === 'dismissed') {
+        // Keeps the selection, so the reader can share again or pick another action.
+        return
+      }
+      if (outcome === 'unsupported') {
+        // The browser has no share sheet, so copy instead, as the search results do.
+        const copied = await copyPassage(selectedVerse).catch(() => false)
+        showAppToast(
+          copied ? 'Verse copied' : "Couldn't share the verse",
+          copied ? 'success' : 'danger',
+        )
+      }
+      setSelectedKey(null)
+    } catch {
+      showAppToast("Couldn't share the verse", 'danger')
+    }
+  }
+
   const passages =
     text?.source === 'unavailable' ? null : (text?.passages ?? null)
   const reason = text?.source === 'unavailable' ? text.reason : null
@@ -493,7 +629,7 @@ function ReadingDayView({ day }: { day: number }) {
   )
 
   return (
-    <>
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -519,7 +655,13 @@ function ReadingDayView({ day }: { day: number }) {
       <ScrollView
         ref={scrollRef}
         style={{ backgroundColor: colors.background }}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          // Room under the last verse, so the toolbar doesn't cover it.
+          selectedVerse !== null
+            ? { paddingBottom: 120 + insets.bottom }
+            : null,
+        ]}
         onScrollEndDrag={event =>
           rememberPosition(event.nativeEvent.contentOffset.y)
         }
@@ -595,9 +737,13 @@ function ReadingDayView({ day }: { day: number }) {
                   >
                     <PassageBlockView
                       block={block}
+                      segments={run.segments[b]}
+                      selectedKey={selectedKey}
+                      onSelectVerse={selectVerse}
                       textColor={colors.text}
                       mutedColor={colors.textMuted}
                       accentColor={colors.accent}
+                      selectedColor={colors.selected}
                       followsChapter={run.blocks[b - 1]?.kind === 'chapter'}
                     />
                   </View>
@@ -679,14 +825,125 @@ function ReadingDayView({ day }: { day: number }) {
           </Text>
         ) : null}
       </ScrollView>
-    </>
+
+      {selectedVerse !== null ? (
+        <View
+          accessibilityRole="toolbar"
+          accessibilityLabel={`Actions for ${selectedVerse.reference}`}
+          style={[
+            styles.toolbar,
+            { bottom: insets.bottom + 16, backgroundColor: colors.text },
+          ]}
+        >
+          <ToolbarButton
+            icon="thumbtack"
+            label="Pin"
+            accessibilityLabel={`Pin ${selectedVerse.reference}`}
+            onPress={pinSelected}
+          />
+          <ToolbarButton
+            icon="copy"
+            label="Copy"
+            accessibilityLabel={`Copy ${selectedVerse.reference}`}
+            onPress={() => void copySelected()}
+          />
+          <ToolbarButton
+            icon="share"
+            label="Share"
+            accessibilityLabel={`Share ${selectedVerse.reference}`}
+            onPress={() => void shareSelected()}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Close actions for ${selectedVerse.reference}`}
+            onPress={() => setSelectedKey(null)}
+            style={({ pressed }) => [
+              styles.toolbarClose,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <FontAwesome6 name="xmark" size={20} color={colors.background} />
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+// One action on the verse toolbar: an icon with a short label. The whole button is the touch target.
+function ToolbarButton({
+  icon,
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: ComponentProps<typeof FontAwesome6>['name']
+  label: string
+  accessibilityLabel: string
+  onPress: () => void
+}) {
+  const colors = useThemeColors()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.toolbarButton,
+        { opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <FontAwesome6 name={icon} size={20} color={colors.background} />
+      <Text style={[styles.toolbarLabel, { color: colors.background }]}>
+        {label}
+      </Text>
+    </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   content: {
     padding: 24,
     gap: 12,
+  },
+  // Floating toolbar for the selected verse. Inverted from the page (page text as fill, page background as
+  // text), the same as the search tip, so it stands out in both themes. Sits above the safe area.
+  toolbar: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    paddingVertical: 4,
+    paddingLeft: 8,
+    paddingRight: 4,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  // Close sits at the right end. Its 48 pt box is the touch target.
+  toolbarClose: {
+    width: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolbarButton: {
+    flex: 1,
+    minHeight: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  toolbarLabel: {
+    fontFamily: fontFamily.title,
+    fontSize: 14,
   },
   center: {
     flex: 1,

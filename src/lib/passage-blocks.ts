@@ -21,6 +21,8 @@ export type PassageBlock =
       kind: 'line'
       // True after a blank line in the source, so the line gets extra space above.
       breakBefore: boolean
+      // The book code and chapter the line's verses belong to.
+      usfm: string
       chapter: number
       parts: PassagePart[]
     }
@@ -62,6 +64,7 @@ export function parsePassageBlocks(
   const blocks: PassageBlock[] = []
   let index = 0
   let chapter = sequence[0].chapter
+  let usfm = sequence[0].usfm
   let bookStart = false
   let lastVerse: number | null = null
   let breakNext = false
@@ -72,6 +75,7 @@ export function parsePassageBlocks(
     if (index + 1 < sequence.length) {
       index += 1
       chapter = sequence[index].chapter
+      usfm = sequence[index].usfm
       bookStart = sequence[index].usfm !== sequence[index - 1].usfm
     } else {
       chapter += 1
@@ -100,7 +104,13 @@ export function parsePassageBlocks(
 
     const emitLine = () => {
       if (parts.length > 0) {
-        blocks.push({ kind: 'line', breakBefore: lineBreak, chapter, parts })
+        blocks.push({
+          kind: 'line',
+          breakBefore: lineBreak,
+          usfm,
+          chapter,
+          parts,
+        })
         parts = []
         lineBreak = false
       }
@@ -164,4 +174,103 @@ export function anchorOf(block: PassageBlock): VerseAnchor | null {
     return null
   }
   return { chapter: block.chapter, verse: first.verse }
+}
+
+// A verse's identity within the day: book code, chapter, and verse. Each verse appears once in a day.
+export function verseKey(usfm: string, chapter: number, verse: number): string {
+  return `${usfm}.${chapter}.${verse}`
+}
+
+// Consecutive parts of one line that belong to the same verse. A null key is text before the run's
+// first verse, which has no verse to select.
+export type VerseSegment = {
+  key: string | null
+  usfm: string
+  chapter: number
+  verse: number | null
+  parts: PassagePart[]
+}
+
+// For each block, its verse segments in reading order. Titles and chapter numbers have none. A verse that
+// runs onto the next line continues there, so the same key can appear in two blocks.
+export function verseSegments(blocks: PassageBlock[]): VerseSegment[][] {
+  let current: { usfm: string; chapter: number; verse: number } | null = null
+  return blocks.map(block => {
+    if (block.kind !== 'line') {
+      return []
+    }
+    const segments: VerseSegment[] = []
+    for (const part of block.parts) {
+      if (part.kind === 'verse') {
+        current = {
+          usfm: block.usfm,
+          chapter: block.chapter,
+          verse: part.verse,
+        }
+      }
+      const key = current
+        ? verseKey(current.usfm, current.chapter, current.verse)
+        : null
+      const last = segments[segments.length - 1]
+      if (last !== undefined && last.key === key) {
+        last.parts.push(part)
+      } else {
+        segments.push({
+          key,
+          usfm: current?.usfm ?? '',
+          chapter: current?.chapter ?? 0,
+          verse: current?.verse ?? null,
+          parts: [part],
+        })
+      }
+    }
+    return segments
+  })
+}
+
+// One verse of the run, with its text, for copy, share, and pin.
+export type VerseUnit = {
+  key: string
+  usfm: string
+  chapter: number
+  verse: number
+  text: string
+}
+
+// Every verse in the blocks, in reading order, with its text. A verse that continues onto the next line
+// is joined into one unit.
+export function verseUnits(blocks: PassageBlock[]): VerseUnit[] {
+  const byKey = new Map<
+    string,
+    { usfm: string; chapter: number; verse: number; texts: string[] }
+  >()
+  verseSegments(blocks).forEach(segments => {
+    for (const segment of segments) {
+      if (segment.key === null || segment.verse === null) {
+        continue
+      }
+      let unit = byKey.get(segment.key)
+      if (unit === undefined) {
+        unit = {
+          usfm: segment.usfm,
+          chapter: segment.chapter,
+          verse: segment.verse,
+          texts: [],
+        }
+        byKey.set(segment.key, unit)
+      }
+      for (const part of segment.parts) {
+        if (part.kind === 'text') {
+          unit.texts.push(part.text)
+        }
+      }
+    }
+  })
+  return [...byKey].map(([key, unit]) => ({
+    key,
+    usfm: unit.usfm,
+    chapter: unit.chapter,
+    verse: unit.verse,
+    text: unit.texts.join(' '),
+  }))
 }
