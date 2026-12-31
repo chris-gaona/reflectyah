@@ -457,11 +457,28 @@ export default function ReadingPlanScreen() {
                     { opacity: pressed ? 0.6 : 1 },
                   ]}
                 >
-                  <FontAwesome6
-                    name="cloud-arrow-down"
-                    size={18}
-                    color={colors.success}
-                  />
+                  <View style={styles.savedIcon}>
+                    <FontAwesome6
+                      name="cloud"
+                      size={20}
+                      color={colors.success}
+                    />
+                    <View
+                      style={[
+                        styles.savedBadge,
+                        {
+                          backgroundColor: colors.success,
+                          borderColor: colors.background,
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name="check"
+                        size={7}
+                        color={colors.onSuccess}
+                      />
+                    </View>
+                  </View>
                 </Pressable>
               ) : isOnline ? (
                 <Pressable
@@ -600,6 +617,24 @@ const styles = StyleSheet.create({
   rowAction: {
     minWidth: 48,
     minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // A cloud with a small check badge in its corner, for days saved on this device.
+  savedIcon: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savedBadge: {
+    position: 'absolute',
+    right: -4,
+    bottom: -4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
