@@ -63,6 +63,78 @@ describe('validateReference', () => {
   })
 })
 
+describe('validateReference with run-together spoken digits', () => {
+  it('splits a chapter that does not exist into a chapter and verse', () => {
+    // "Romans 5:1-5" spoken aloud can arrive as chapter 51, verse 5.
+    expect(
+      validateReference({ book: 'ROM', chapter: 51, start: 5, end: 5 }),
+    ).toEqual({
+      range: { book: 'ROM', chapter: 5, start: 1, end: 5 },
+    })
+  })
+
+  it('keeps the model end verse when the split range runs longer', () => {
+    expect(
+      validateReference({ book: 'ROM', chapter: 51, start: 5, end: 7 }),
+    ).toEqual({
+      range: { book: 'ROM', chapter: 5, start: 1, end: 7 },
+    })
+  })
+
+  it('treats a split with no end verse as a single verse', () => {
+    expect(validateReference({ book: 'ROM', chapter: 51, start: 5 })).toEqual({
+      range: { book: 'ROM', chapter: 5, start: 1, end: 5 },
+    })
+  })
+
+  it('tries a shorter chapter when the longer split gives verse 0', () => {
+    // 160 in Psalms: 16:0 is not a verse, so it falls through to 1:60.
+    expect(
+      validateReference({ book: 'PSA', chapter: 160, start: 60, end: 62 }),
+    ).toEqual({
+      range: { book: 'PSA', chapter: 1, start: 60, end: 62 },
+    })
+  })
+
+  it('still rejects a chapter whose split would give a verse after the range end', () => {
+    expect(
+      validateReference({ book: 'PSA', chapter: 160, start: 3 }).reason,
+    ).toMatch(/chapter out of range/)
+  })
+
+  it('still rejects a chapter with no valid split', () => {
+    // 22 in John: the split 2:2 would end before it starts, so the chapter stays invalid.
+    expect(
+      validateReference({ book: 'JHN', chapter: 22, start: 1 }).reason,
+    ).toMatch(/chapter out of range/)
+    // 1500 in Psalms: no split gives a real chapter, verse, and ordered range.
+    expect(
+      validateReference({ book: 'PSA', chapter: 1500, start: 5 }).reason,
+    ).toMatch(/chapter out of range/)
+  })
+
+  it('does not split when the start verse is missing or invalid', () => {
+    expect(
+      validateReference({ book: 'ROM', chapter: 51, start: 0 }).reason,
+    ).toMatch(/chapter out of range/)
+  })
+
+  it('leaves a chapter that exists alone', () => {
+    expect(validateReference({ book: 'ROM', chapter: 16, start: 25 })).toEqual({
+      range: { book: 'ROM', chapter: 16, start: 25, end: 25 },
+    })
+  })
+
+  it('turns a run-together reference into a passage ID', () => {
+    const result = selectPassages([
+      { book: 'ROM', chapter: 51, start: 5, end: 5 },
+    ])
+
+    expect(result.passageIds).toEqual(['ROM.5.1-ROM.5.5'])
+    expect(result.rejected).toEqual([])
+  })
+})
+
 describe('validateReferences', () => {
   it('keeps valid items and reports bad ones without throwing', () => {
     const result = validateReferences([

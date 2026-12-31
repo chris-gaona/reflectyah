@@ -102,6 +102,49 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1
 }
 
+// Spoken references can run the chapter and verse digits together, so "Romans 5:1-5"
+// can arrive as chapter 51 and verse 5. When the chapter doesn't exist, this tries
+// splitting its digits into a real chapter and verse. The split is used only when the
+// result is a valid reference, so a truly bad chapter is still rejected.
+// Returns null when no split works.
+function splitRunTogetherChapter(
+  chapter: number,
+  start: number,
+  end: number,
+  chapterCount: number,
+): { chapter: number; start: number; end: number } | null {
+  const digits = String(chapter)
+
+  // Try each split point that leaves a non-empty chapter and verse, longest chapter first.
+  // For example, 160 in Psalms is 16:0 (invalid, since verse 0 doesn't exist), so it falls
+  // through to 1:60.
+  for (let split = digits.length - 1; split >= 1; split--) {
+    const splitChapter = Number(digits.slice(0, split))
+    const verse = Number(digits.slice(split))
+
+    if (
+      !isPositiveInteger(splitChapter) ||
+      splitChapter > chapterCount ||
+      !isPositiveInteger(verse)
+    ) {
+      continue
+    }
+
+    // The model's start verse was the verse that followed the chapter, so it becomes the
+    // end of the range. Its end verse, if given, is kept as the end.
+    const rangeStart = verse
+    const rangeEnd = end > start ? end : start
+
+    if (rangeEnd < rangeStart) {
+      continue
+    }
+
+    return { chapter: splitChapter, start: rangeStart, end: rangeEnd }
+  }
+
+  return null
+}
+
 // Checks one model-returned item. Expects { book, chapter, start, end? }.
 // A missing end means a single verse.
 export function validateReference(input: unknown): {
@@ -125,7 +168,20 @@ export function validateReference(input: unknown): {
 
   const chapterCount = BOOK_CHAPTER_COUNTS[book]
 
-  if (!isPositiveInteger(chapter) || chapter > chapterCount) {
+  if (!isPositiveInteger(chapter)) {
+    return { reason: `chapter out of range for ${book}: ${String(chapter)}` }
+  }
+
+  if (chapter > chapterCount) {
+    const split =
+      isPositiveInteger(start) && isPositiveInteger(end)
+        ? splitRunTogetherChapter(chapter, start, end, chapterCount)
+        : null
+
+    if (split) {
+      return { range: { book, ...split } }
+    }
+
     return { reason: `chapter out of range for ${book}: ${String(chapter)}` }
   }
 

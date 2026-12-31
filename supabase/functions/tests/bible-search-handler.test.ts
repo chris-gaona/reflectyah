@@ -437,6 +437,13 @@ describe('reference tool and prompt', () => {
     expect(prompt).toMatch(/at most 5 passages/)
   })
 
+  it('tells the model that spoken chapter and verse digits can run together', () => {
+    const prompt = buildSystemPrompt(5)
+
+    expect(prompt).toMatch(/spoken aloud/)
+    expect(prompt).toMatch(/Romans 51 to 5/)
+  })
+
   it('tells the model not to quote or paraphrase verse wording in the commentary', () => {
     const prompt = buildSystemPrompt(5)
 
