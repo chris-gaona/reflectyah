@@ -373,7 +373,7 @@ Decided 2026-12-29: daily reminders are in v1, opt-in and off by default.
   - `DailyTriggerInput` (type `DAILY`, hour, minute) has `delivery` set to `'bestEffort'` by default. A reminder can arrive late. Set delivery explicitly, and tell users the time is approximate.
   - Android 8+ needs a notification channel before any notification. On Android 13+ the channel must exist before the permission prompt.
   - Local-only notifications don't need the APNs entitlement when `enableRemoteNotifications` is false.
-- **1.1 Verse counts:** done. Source: [bkuhl/bible-verse-counts-per-chapter](https://github.com/bkuhl/bible-verse-counts-per-chapter), a copy in `tools/bible-schedule/source/`. The repo shows no licence, so the developer should confirm that verse counts can be used. The counts were checked against `BOOK_CHAPTER_COUNTS`: 66 books, 1,189 chapters, 31,102 verses.
+- **1.1 Verse counts:** done. Source: [bkuhl/bible-verse-counts-per-chapter](https://github.com/bkuhl/bible-verse-counts-per-chapter), a copy in `tools/bible-schedule/source/`. The repo shows no licence. The developer confirmed on 2026-12-31 that the verse counts are fine to ship. The counts were checked against `BOOK_CHAPTER_COUNTS`: 66 books, 1,189 chapters, 31,102 verses.
 - **1.2 Generator:** done. `tools/bible-schedule/generate.mjs`, run with the Node path in `.claude-tmp/node-path`.
 - **1.3 Break points:** generated, not reviewed. 260 days end at a book boundary. 104 days end mid-book and are marked `review`. Psalm 119 is split at verse 88, which falls on a stanza boundary. Developer review is pending.
 - **1.4 Schedule data:** written to `src/data/bible-1-year-schedule.json`, with tests in `src/lib/__tests__/bible-schedule.test.ts` (8 passing). Nothing committed.
@@ -439,7 +439,7 @@ Each step lists who does it and what "done" means. "Developer" means the steps t
 - Tests: Jest 605 tests pass, including the schedule and multi-run day tests. ESLint, Prettier and `tsc` pass on the touched files.
 - Deviations from the UX section:
   - Resume point: not built. The day opens at the top. Scroll tracking needs a device check first.
-  - Full set of saved days: an inline message says to remove one in the reading plan, not a sheet with a remove list.
+  - Full set of saved days: an inline message says the set frees a space when a saved day's 14 days are up. No remove action exists yet, so there is no remove list.
   - Switch plan: not shown, because only one plan exists yet. It appears with the attributes plan.
   - 5.5 reminder time setting: deferred to Phase 6, where the scheduler is built. The setting is only useful once the notifications run.
   - Verse numbers: the day shows the passage content as returned. Numbering depends on the 0.2 check.

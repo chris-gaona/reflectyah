@@ -13,17 +13,23 @@ import {
   View,
 } from 'react-native'
 import { AuthButton } from '../components/auth-form'
+import { useAppToast } from '../components/app-toast-provider'
 import { ReadingPlanSignedOut } from '../components/reading-plan-signed-out'
 import { useAuth } from '../hooks/use-auth'
+import { useIsOnline } from '../hooks/use-is-online'
 import { useReadingPlanDb } from '../hooks/use-reading-plan-db'
 import {
   notifyReadingPlanChanged,
   subscribeToReadingPlanChanges,
 } from '../hooks/use-reading-plan-sync'
+import { createDayDeps } from '../lib/reading-day-deps'
+import { saveDayForOffline, saveResultMessage } from '../lib/reading-day'
 import {
   getActivePlan,
   getTodayDay,
   listProgress,
+  listSavedDays,
+  setDayCompleted,
   startPlan,
   stopPlan,
   type ActivePlan,
@@ -33,12 +39,14 @@ import type { ReadingPlanDb } from '../lib/reading-plan-schema'
 import {
   BIBLE_PLAN_ID,
   countDaysRead,
+  dayPassageIds,
   dayReference,
   localDateString,
   PLAN_DAYS,
 } from '../lib/reading-today'
 import { fontFamily } from '../theme/typography'
 import { useThemeColors } from '../theme/use-theme-colors'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 // The reading plan screen: start the plan, see every day, and stop it. Stopping clears its progress.
 // Switching plans will appear once a second plan exists. Only one plan is active at a time.
@@ -49,6 +57,8 @@ type PlanState = {
   plan: ActivePlan | null
   progress: ReadingProgressRow[]
   today: number | null
+  // Days of this plan saved for offline reading on this device.
+  savedDays: Set<number>
 }
 
 async function loadPlanScreenState(
@@ -57,7 +67,7 @@ async function loadPlanScreenState(
 ): Promise<PlanState> {
   const plan = await getActivePlan(database, { userId: owner })
   if (plan === null) {
-    return { plan: null, progress: [], today: null }
+    return { plan: null, progress: [], today: null, savedDays: new Set() }
   }
   const progress = await listProgress(database, {
     userId: owner,
@@ -68,11 +78,19 @@ async function loadPlanScreenState(
     planId: plan.planId,
     totalDays: PLAN_DAYS,
   })
-  return { plan, progress, today }
+  const saved = await listSavedDays(database, {
+    userId: owner,
+    now: new Date(),
+  })
+  const savedDays = new Set(
+    saved.filter(row => row.planId === plan.planId).map(row => row.day),
+  )
+  return { plan, progress, today, savedDays }
 }
 
 export default function ReadingPlanScreen() {
   const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
   const { height: windowHeight } = useWindowDimensions()
   // About a third of the screen, capped so large tablets don't get a huge image.
   const artHeight = Math.min(windowHeight * 0.35, 320)
@@ -80,8 +98,12 @@ export default function ReadingPlanScreen() {
   const { db } = useReadingPlanDb()
   const userId = isReady && !isAnonymous ? (user?.id ?? null) : null
 
+  const showAppToast = useAppToast()
+  const isOnline = useIsOnline()
   const [state, setState] = useState<PlanState | null>(null)
   const [busy, setBusy] = useState(false)
+  // The day whose text is being saved for offline, so its button can show progress.
+  const [savingDay, setSavingDay] = useState<number | null>(null)
 
   // Reloads after a start or stop, from a tap. The effect below loads the first time.
   const reload = async (database: ReadingPlanDb, owner: string) => {
@@ -162,6 +184,44 @@ export default function ReadingPlanScreen() {
     notifyReadingPlanChanged()
     await reload(db, userId)
     setBusy(false)
+  }
+
+  // Same rule as the day screen's check-off. The list reloads through the change notification.
+  const toggleDay = async (planId: string, day: number, done: boolean) => {
+    try {
+      await setDayCompleted(db, {
+        userId,
+        planId,
+        day,
+        completed: !done,
+        now: new Date(),
+      })
+    } catch {
+      showAppToast("We couldn't update that day. Try again.", 'danger')
+      return
+    }
+    notifyReadingPlanChanged()
+  }
+
+  // Same rule as the day screen's "Save for offline". Only one save runs at a time.
+  const saveDay = async (planId: string, day: number) => {
+    if (savingDay !== null) {
+      return
+    }
+    setSavingDay(day)
+    const deps = createDayDeps(db, { userId, planId })
+    const result = await saveDayForOffline(deps, {
+      day,
+      passageIds: dayPassageIds(day),
+    })
+    setSavingDay(null)
+    showAppToast(
+      saveResultMessage(result),
+      result.status === 'saved' || result.status === 'already_saved'
+        ? 'neutral'
+        : 'danger',
+    )
+    notifyReadingPlanChanged()
   }
 
   const confirmStop = () => {
@@ -272,38 +332,102 @@ export default function ReadingPlanScreen() {
 
       <FlashList
         data={DAYS}
+        // Pads past the Android navigation bar and the iPhone home indicator, so the last day isn't under them.
+        contentContainerStyle={{ paddingBottom: insets.bottom }}
         keyExtractor={day => String(day)}
         renderItem={({ item: day }) => {
           const done = completedDays.has(day)
+          const saved = state.savedDays.has(day)
           const label = dayReference(day) ?? ''
           return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Day ${day}, ${label}, ${done ? 'read' : 'not read'}`}
-              onPress={() =>
-                router.push({
-                  pathname: '/reading-day',
-                  params: { day: String(day) },
-                })
-              }
-              style={({ pressed }) => [
+            <View
+              style={[
                 styles.row,
-                { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+                { borderColor: colors.border },
+                // The last day has nothing under it, so no line.
+                day === PLAN_DAYS ? styles.rowLast : null,
               ]}
             >
-              <Text style={[styles.dayNumber, { color: colors.textMuted }]}>
-                {day}
-              </Text>
-              <Text
-                numberOfLines={2}
-                style={[styles.rowLabel, { color: colors.text }]}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Day ${day}, ${label}, ${done ? 'read' : 'not read'}`}
+                onPress={() =>
+                  router.push({
+                    pathname: '/reading-day',
+                    params: { day: String(day) },
+                  })
+                }
+                style={({ pressed }) => [
+                  styles.rowMain,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
               >
-                {label}
-              </Text>
-              {done ? (
-                <FontAwesome6 name="check" size={16} color={colors.success} />
+                <Text style={[styles.dayNumber, { color: colors.textMuted }]}>
+                  {day}
+                </Text>
+                <Text
+                  numberOfLines={2}
+                  style={[styles.rowLabel, { color: colors.text }]}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: done }}
+                accessibilityLabel={`Mark day ${day}, ${label}, as read`}
+                onPress={() => void toggleDay(plan.planId, day, done)}
+                style={styles.rowAction}
+              >
+                {done ? (
+                  <FontAwesome6
+                    name="circle-check"
+                    size={24}
+                    color={colors.success}
+                  />
+                ) : (
+                  <View
+                    style={[
+                      styles.emptyCheck,
+                      { borderColor: colors.textMuted },
+                    ]}
+                  />
+                )}
+              </Pressable>
+              {saved ? (
+                <View
+                  accessible
+                  accessibilityLabel={`Day ${day} is saved for offline`}
+                  style={styles.rowAction}
+                >
+                  <FontAwesome6
+                    name="cloud-arrow-down"
+                    size={18}
+                    color={colors.success}
+                  />
+                </View>
+              ) : isOnline ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Save day ${day}, ${label}, for offline`}
+                  accessibilityHint="Keeps this day's text on this device for 14 days"
+                  accessibilityState={{ disabled: savingDay !== null }}
+                  disabled={savingDay !== null}
+                  onPress={() => void saveDay(plan.planId, day)}
+                  style={styles.rowAction}
+                >
+                  {savingDay === day ? (
+                    <ActivityIndicator color={colors.textMuted} />
+                  ) : (
+                    <FontAwesome6
+                      name="cloud-arrow-down"
+                      size={18}
+                      color={colors.textMuted}
+                    />
+                  )}
+                </Pressable>
               ) : null}
-            </Pressable>
+            </View>
           )
         }}
       />
@@ -389,14 +513,38 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.title,
     fontSize: 16,
   },
+  rowLast: {
+    borderBottomWidth: 0,
+  },
   row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingLeft: 24,
+    paddingRight: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  // The day's number and reference. Taking up the rest of the row, so the tap opens the day.
+  rowMain: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     minHeight: 48,
-    paddingHorizontal: 24,
     paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  // Check and download. The 48 pt box is the touch target.
+  rowAction: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
   },
   dayNumber: {
     fontFamily: fontFamily.title,

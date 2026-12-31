@@ -22,9 +22,9 @@ import { createDayDeps } from '../lib/reading-day-deps'
 import {
   readDayText,
   saveDayForOffline,
-  type ChosenSaveResult,
+  saveResultMessage,
+  UNAVAILABLE_MESSAGES,
   type DayText,
-  type UnavailableReason,
 } from '../lib/reading-day'
 import {
   anchorOf,
@@ -53,28 +53,6 @@ import { useThemeColors } from '../theme/use-theme-colors'
 // One day of the reading plan: the reference, the text, check-off, previous and next, and saving for offline.
 // Text comes from the saved copy when there is one, otherwise from the passage function.
 // The reference always shows, so a reader with a printed Bible can keep going.
-
-const UNAVAILABLE_MESSAGES: Record<UnavailableReason, string> = {
-  offline:
-    "Connect to the internet to read today's passage. Marking it as read still works.",
-  anonymous: 'Sign in to read this passage.',
-  quota: "You've reached today's limit for passages. Try again tomorrow.",
-  not_found: "We couldn't find this passage.",
-  error: "We couldn't load this passage. Try again.",
-}
-
-function saveMessage(result: ChosenSaveResult): string {
-  switch (result.status) {
-    case 'saved':
-      return 'Saved for offline. It stays on this device for 14 days.'
-    case 'already_saved':
-      return 'This day is already saved for offline.'
-    case 'full':
-      return 'You have 14 days saved for offline. Remove one in the reading plan to make room.'
-    case 'unavailable':
-      return UNAVAILABLE_MESSAGES[result.reason] ?? UNAVAILABLE_MESSAGES.error
-  }
-}
 
 // Remounts when the day changes. Previous and Next replace the route with a new day param, so React would
 // otherwise reuse this view. Its state would carry over: the old day's text could show while the new day
@@ -472,7 +450,7 @@ function ReadingDayView({ day }: { day: number }) {
     setSaving(true)
     const deps = createDayDeps(db, { userId, planId: plan.planId })
     const result = await saveDayForOffline(deps, { day, passageIds })
-    setSaveNote(saveMessage(result))
+    setSaveNote(saveResultMessage(result))
     setSaving(false)
     if (result.status === 'saved') {
       retry()

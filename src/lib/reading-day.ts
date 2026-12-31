@@ -97,9 +97,32 @@ export async function readDayText(
 export type ChosenSaveResult =
   | { status: 'saved' }
   | { status: 'already_saved' }
-  // All 14 slots are in use. Nothing was fetched. The UI shows the remove sheet.
+  // All 14 slots are in use. Nothing was fetched. A slot frees up when a saved day expires after 14 days.
   | { status: 'full' }
   | { status: 'unavailable'; reason: UnavailableReason }
+
+export const UNAVAILABLE_MESSAGES: Record<UnavailableReason, string> = {
+  offline:
+    "Connect to the internet to read today's passage. Marking it as read still works.",
+  anonymous: 'Sign in to read this passage.',
+  quota: "You've reached today's limit for passages. Try again tomorrow.",
+  not_found: "We couldn't find this passage.",
+  error: "We couldn't load this passage. Try again.",
+}
+
+// The line shown after "Save for offline", on the day screen and in the plan list.
+export function saveResultMessage(result: ChosenSaveResult): string {
+  switch (result.status) {
+    case 'saved':
+      return 'Saved for offline. It stays on this device for 14 days.'
+    case 'already_saved':
+      return 'This day is already saved for offline.'
+    case 'full':
+      return 'You have 14 days saved for offline on this device. A day is removed when its 14 days are up, which frees a space.'
+    case 'unavailable':
+      return UNAVAILABLE_MESSAGES[result.reason] ?? UNAVAILABLE_MESSAGES.error
+  }
+}
 
 // "Save for offline" on a chosen day. The full check comes first, so a full set doesn't spend a request.
 export async function saveDayForOffline(
