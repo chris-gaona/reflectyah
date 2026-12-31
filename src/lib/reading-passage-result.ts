@@ -82,28 +82,48 @@ export function toPayload(
   }
 }
 
-// Reads a saved payload back. Returns null if the stored text isn't the expected shape.
-export function parseStoredPayload(raw: string): PassagePayload | null {
+// A day's saved text: one passage per contiguous run, in reading order. Stored as a JSON array.
+export type DayPayload = PassagePayload[]
+
+// Reads one saved passage. Returns null if it isn't the expected shape.
+function parsePassageItem(value: unknown): PassagePayload | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const item = value as Partial<PassagePayload>
+  if (
+    typeof item.passageId !== 'string' ||
+    typeof item.reference !== 'string' ||
+    typeof item.content !== 'string' ||
+    typeof item.copyright !== 'string' ||
+    typeof item.verseCount !== 'number' ||
+    typeof item.fetchedAt !== 'string'
+  ) {
+    return null
+  }
+  return {
+    passageId: item.passageId,
+    reference: item.reference,
+    content: item.content,
+    copyright: item.copyright,
+    verseCount: item.verseCount,
+    fetchedAt: item.fetchedAt,
+  }
+}
+
+// Reads a saved day back. Returns null if the stored text isn't a non-empty list of passages,
+// so a damaged copy is fetched again rather than shown.
+export function parseStoredDay(raw: string): DayPayload | null {
   try {
-    const parsed = JSON.parse(raw) as Partial<PassagePayload>
-    if (
-      typeof parsed.passageId !== 'string' ||
-      typeof parsed.reference !== 'string' ||
-      typeof parsed.content !== 'string' ||
-      typeof parsed.copyright !== 'string' ||
-      typeof parsed.verseCount !== 'number' ||
-      typeof parsed.fetchedAt !== 'string'
-    ) {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed) || parsed.length === 0) {
       return null
     }
-    return {
-      passageId: parsed.passageId,
-      reference: parsed.reference,
-      content: parsed.content,
-      copyright: parsed.copyright,
-      verseCount: parsed.verseCount,
-      fetchedAt: parsed.fetchedAt,
+    const passages = parsed.map(parsePassageItem)
+    if (passages.some(passage => passage === null)) {
+      return null
     }
+    return passages as PassagePayload[]
   } catch {
     return null
   }
