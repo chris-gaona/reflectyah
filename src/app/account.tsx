@@ -591,6 +591,21 @@ export default function AccountScreen() {
 
             {Platform.OS === 'web' ? null : (
               <SettingsGroup
+                title="Reading plan"
+                footer="One passage a day through the whole Bible in a year."
+              >
+                <SettingsRow
+                  title="Reading plan"
+                  icon="book-bible"
+                  disabled={isBusy}
+                  onPress={() => router.push('/reading-plan')}
+                  accessibilityHint="Opens the 1 year reading plan"
+                />
+              </SettingsGroup>
+            )}
+
+            {Platform.OS === 'web' ? null : (
+              <SettingsGroup
                 title="Notifications"
                 footer="Sends a reminder on the 1st at 9:00am when you have testimonies from that month in past years. Set on this device only."
               >

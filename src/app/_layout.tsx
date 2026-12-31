@@ -159,6 +159,23 @@ function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="reading-plan"
+                options={{
+                  title: 'Reading plan',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
+              />
+              <Stack.Screen
+                name="reading-day"
+                options={{
+                  // Blank, so the header has room for "Mark as read". The day's reference is the heading on the page.
+                  title: '',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
+              />
+              <Stack.Screen
                 name="recent-searches"
                 options={{
                   title: 'Recent searches',
