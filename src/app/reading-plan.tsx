@@ -29,6 +29,7 @@ import {
   getTodayDay,
   listProgress,
   listSavedDays,
+  removeSavedDay,
   setDayCompleted,
   startPlan,
   stopPlan,
@@ -201,6 +202,33 @@ export default function ReadingPlanScreen() {
       return
     }
     notifyReadingPlanChanged()
+  }
+
+  // Removing a saved copy only deletes this device's text. It can be saved again, so the confirmation is short.
+  const removeSaved = async (planId: string, day: number) => {
+    try {
+      await removeSavedDay(db, { userId, planId, day })
+    } catch {
+      showAppToast("We couldn't remove the saved copy. Try again.", 'danger')
+      return
+    }
+    showAppToast('Saved copy removed.', 'neutral')
+    notifyReadingPlanChanged()
+  }
+
+  const confirmRemoveSaved = (planId: string, day: number) => {
+    Alert.alert(
+      'Remove saved copy?',
+      "This day's text will no longer be saved on this device. You can save it again later.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => void removeSaved(planId, day),
+        },
+      ],
+    )
   }
 
   // Same rule as the day screen's "Save for offline". Only one save runs at a time.
@@ -395,17 +423,22 @@ export default function ReadingPlanScreen() {
                 )}
               </Pressable>
               {saved ? (
-                <View
-                  accessible
-                  accessibilityLabel={`Day ${day} is saved for offline`}
-                  style={styles.rowAction}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Day ${day}, ${label}, is saved for offline`}
+                  accessibilityHint="Removes the saved copy from this device"
+                  onPress={() => confirmRemoveSaved(plan.planId, day)}
+                  style={({ pressed }) => [
+                    styles.rowAction,
+                    { opacity: pressed ? 0.6 : 1 },
+                  ]}
                 >
                   <FontAwesome6
                     name="cloud-arrow-down"
                     size={18}
                     color={colors.success}
                   />
-                </View>
+                </Pressable>
               ) : isOnline ? (
                 <Pressable
                   accessibilityRole="button"

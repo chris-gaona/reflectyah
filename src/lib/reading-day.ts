@@ -97,7 +97,7 @@ export async function readDayText(
 export type ChosenSaveResult =
   | { status: 'saved' }
   | { status: 'already_saved' }
-  // All 14 slots are in use. Nothing was fetched. A slot frees up when a saved day expires after 14 days.
+  // All 14 slots are in use. Nothing was fetched. The reader frees a slot by removing a saved day in the reading plan.
   | { status: 'full' }
   | { status: 'unavailable'; reason: UnavailableReason }
 
@@ -118,7 +118,7 @@ export function saveResultMessage(result: ChosenSaveResult): string {
     case 'already_saved':
       return 'This day is already saved for offline.'
     case 'full':
-      return 'You have 14 days saved for offline on this device. A day is removed when its 14 days are up, which frees a space.'
+      return 'You have 14 days saved for offline. Remove one in the reading plan to make room.'
     case 'unavailable':
       return UNAVAILABLE_MESSAGES[result.reason] ?? UNAVAILABLE_MESSAGES.error
   }

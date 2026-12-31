@@ -439,7 +439,7 @@ Each step lists who does it and what "done" means. "Developer" means the steps t
 - Tests: Jest 605 tests pass, including the schedule and multi-run day tests. ESLint, Prettier and `tsc` pass on the touched files.
 - Deviations from the UX section:
   - Resume point: not built. The day opens at the top. Scroll tracking needs a device check first.
-  - Full set of saved days: an inline message says the set frees a space when a saved day's 14 days are up. No remove action exists yet, so there is no remove list.
+  - Full set of saved days: an inline message says to remove one in the reading plan. The plan list has a remove action on each saved day, behind a confirmation.
   - Switch plan: not shown, because only one plan exists yet. It appears with the attributes plan.
   - 5.5 reminder time setting: deferred to Phase 6, where the scheduler is built. The setting is only useful once the notifications run.
   - Verse numbers: the day shows the passage content as returned. Numbering depends on the 0.2 check.
