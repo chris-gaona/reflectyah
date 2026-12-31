@@ -163,9 +163,7 @@ export function ReadingTodayRow() {
         <Text style={[styles.eyebrow, { color: colors.textMuted }]}>
           Today’s reading
         </Text>
-        <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
-          {label}
-        </Text>
+        <Text style={[styles.title, { color: colors.text }]}>{label}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"

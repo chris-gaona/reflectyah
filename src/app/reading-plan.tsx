@@ -420,10 +420,7 @@ export default function ReadingPlanScreen() {
                 <Text style={[styles.dayNumber, { color: colors.textMuted }]}>
                   {day}
                 </Text>
-                <Text
-                  numberOfLines={2}
-                  style={[styles.rowLabel, { color: colors.text }]}
-                >
+                <Text style={[styles.rowLabel, { color: colors.text }]}>
                   {label}
                 </Text>
               </Pressable>
