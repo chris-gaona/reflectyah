@@ -9,6 +9,7 @@ import {
   type ComponentRef,
 } from 'react'
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Pressable,
   ScrollView,
@@ -299,6 +300,17 @@ function ReadingDayView({ day }: { day: number }) {
   const selectVerse = (key: string) => {
     setSelectedKey(current => (current === key ? null : key))
   }
+
+  const selectedReference = selectedVerse?.reference ?? null
+
+  // The actions bar sits at the bottom of the screen, so tell screen reader users when it appears.
+  useEffect(() => {
+    if (selectedReference !== null) {
+      AccessibilityInfo.announceForAccessibility(
+        `Actions for ${selectedReference}`,
+      )
+    }
+  }, [selectedReference])
 
   // Positions from onLayout. A run's top is relative to the scroll content, and a block's top is relative to its run.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
@@ -752,7 +764,14 @@ function ReadingDayView({ day }: { day: number }) {
             ))
           : null}
 
-        <View style={styles.markRow}>{markControl}</View>
+        {/* The same control as the one under the heading, so screen readers skip this copy. */}
+        <View
+          style={styles.markRow}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {markControl}
+        </View>
 
         <View style={styles.navRow}>
           <Pressable

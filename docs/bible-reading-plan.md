@@ -501,6 +501,11 @@ Each step lists who does it and what "done" means. "Developer" means the steps t
 - **7.1 Automated checks.** Run the `verify` skill (typecheck, Jest, ESLint, Prettier) after each phase.
 - **7.2 Device checks, iOS and Android.** Floating row above the tabs, with the keyboard up, with search results on screen, and with a scroll on the day screen. Offline: a cached day reads, an uncached day shows the offline message, and check-off still works. Sync: two devices, offline check-off then reconnect. Reminders as in 6.5.
 - **7.3 Accessibility.** VoiceOver on iOS and TalkBack on Android: checkbox state, verse order, floating row. Large text: the floating row wraps, and a 5-chapter day scrolls.
+  - **Read-only pass (2026-12-31):** done. Fixed: the Today row title and plan list day labels now wrap at large text (committed as `91d8036`); the verse actions toolbar is announced when a verse is selected, and the duplicate "Mark as read" control under the passage is hidden from screen readers (uncommitted, `src/app/reading-day.tsx`).
+  - **Still to do on device (not yet fixed):**
+    - The iOS reminder time picker in Account has no accessible name. The installed `@expo/ui` community `DateTimePicker` types expose no accessibility props, so VoiceOver may announce it unnamed. Check with VoiceOver, then choose a fix.
+    - Each verse on the day screen is a nested `Text` with `onPress`. VoiceOver and TalkBack may skip nested text spans, so the verse-button role may not be reached. Check on both platforms; if they're skipped, the verses need a different structure.
+    - Large text on device, colour contrast of the theme colours, and reading order are not checked yet.
 - **7.4 Privacy and store text.** Developer updates the privacy text for progress sync and offline caching, and the copy for reminders. Done when the text matches the behaviour.
 - **7.5 Licence gate.** Developer confirms the 0.1 terms and the translation licence before a public release.
 
