@@ -1,6 +1,6 @@
 # Bible reading plan (1 year): feature plan
 
-Status: planned, not built. No code yet. Last updated 2026-12-29. Part of the ideas in [engagement-ideas.md](engagement-ideas.md), section "Bible reading plan (1 year first)". The attributes plan follows this one and reuses its screens and rules.
+Status: Phases 1–5 built; Phase 5 screens tested by the developer on 2026-12-31. Phases 6 (reminders) and 7 (device verification and release) not started. Last updated 2026-12-31. Part of the ideas in [engagement-ideas.md](engagement-ideas.md), section "Bible reading plan (1 year first)". The attributes plan follows this one and reuses its screens and rules.
 
 ## What it is
 
@@ -250,20 +250,21 @@ No shared server cache in the first release. Offline reading comes from saving d
 - **Offline, day saved:** the day reads in full, with a quiet "Saved for offline" note.
 - **Offline, day not saved:** the reference still shows (for example "Genesis 1–3; Matthew 1"), so a reader with a printed Bible can keep going. Under it: "Not saved on this device. Connect to the internet to read this day." Check-off still works and syncs later. The reference comes from the bundled schedule, so it needs no network.
 - **Expiry:** saved copies that run out are removed without a message. No nagging.
-- **Settings (Account, Reading plan):** a list of saved days with a remove control for each, and "Remove all saved days". Removing is allowed. Downloading all is not.
+- **Plan list:** each saved day has a saved icon. Tapping it asks for confirmation, then removes this device's copy. Removing is allowed. Downloading all is not. Built 2026-12-31 as the plan list action; the Settings list and "Remove all saved days" are not built.
 - **Check-off doesn't remove the saved copy.** The reader may want to read it again within the 14 days.
 
 ### When 14 days are saved by hand
 
 Decided 2026-12-30: auto-save of opened days is on, and an opened day replaces the oldest opened day when the set is full. The full-set case below covers only chosen saves.
 
-- **Day screen, save control.** The control stays tappable at 14 of 14, so it never looks broken. Tapping it opens a short sheet: "You have 14 days saved for offline. Remove one to save this day." The sheet lists the 14 saved days, each with a "Remove" button (44 pt or more). The save doesn't happen by itself after a removal. The reader taps "Save for offline" again, so nothing is saved without their action.
-- **Plan list.** The day shows "Saved until 12 Jan" as it does now. No extra count appears in the list.
-- **Settings, Reading plan, "Saved for offline".** A heading with the count, "14 of 14 days saved", then one row per saved day: the reference, "Saved until 12 Jan", and a "Remove" button. "Remove all saved days" sits at the bottom and asks for confirmation.
-- **Opened day while the set is full of chosen saves.** Nothing auto-saves, because chosen saves are never dropped automatically. The day screen shows one quiet line the first time it happens: "Not saved offline. Your 14 saved days are full." Settings explains the same. The line doesn't repeat for the same day.
+- **Built version (2026-12-31).** When the set is full, the save action shows an inline message: "Remove one in the reading plan to make room." There is no sheet. The reader removes a saved day from the plan list (saved icon, then confirm), then saves again. Nothing is saved without their action.
+- **Not built: the save-control sheet** described in earlier drafts ("You have 14 days saved for offline…", listing the 14 days with a Remove button each). Drop it unless the developer asks for it.
+- **Plan list.** Each saved day shows a saved icon. No count appears in the list. The "Saved until 12 Jan" label is a planned addition, not confirmed as built.
+- **Not built: Settings, "Saved for offline".** The count heading, the per-day list, and "Remove all saved days" are not built. The plan list is the only place to remove saved days.
+- **Opened day while the set is full of chosen saves.** Nothing auto-saves, because chosen saves are never dropped automatically. The day screen shows one quiet line the first time it happens: "Not saved offline. Your 14 saved days are full." The plan list explains the same. The line doesn't repeat for the same day.
 - **Expiry frees a slot silently.** A chosen save that runs out drops off the list with no message, as in the expiry rule above.
 - **Offline.** Save and remove work from the saved list (removing is local). Saving a new day needs a connection. If it fails: "Couldn't save this day. Connect to the internet and try again."
-- **Screen reader.** When the sheet opens, focus moves to its title. When a removal finishes, VoiceOver and TalkBack announce "13 of 14 days saved."
+- **Screen reader.** When a removal finishes, VoiceOver and TalkBack announce "13 of 14 days saved." (Not built yet; there is no sheet to move focus into.)
 
 ### Efficiency
 
@@ -316,15 +317,23 @@ Decided 2026-12-30: auto-save of opened days is on, and an opened day replaces t
 
 - Reference as the heading, then the verses with verse numbers. Text wraps and grows with system text size.
 - The day is 1 to 5 chapters and at most 105 verses, so the screen scrolls.
-- "Mark as read" at the bottom, plus "Previous" and "Next" controls.
+- Built 2026-12-31: a "Plan" button in the header (top right) returns to the plan screen with `dismissTo('/reading-plan')`. The in-content plan button is gone.
+- Built 2026-12-31: "Mark as read" sits above the header, not at the bottom. (Replaces the bottom placement above.)
+- Built: "Previous" and "Next" controls move between days.
+- Built 2026-12-31: tapping a verse highlights it. A floating toolbar at the bottom offers Pin, Copy, Share, and an X to close. It reuses the search helpers (`pinPassage`, `copyPassage`, `sharePassage`). Colours are inverted from the page (page text as the fill, page background as the text), matching the search tip, not the gold accent. Pinning replaces any existing pin, since a device holds one pin.
 - The copyright line once at the bottom.
-- If the reader left partway through, the screen opens at the saved resume point, with a short line saying so.
+- If the reader left partway through, the screen opens at the saved resume point. Scrolling back to the top saves verse 1 as the resume point. Unchecking a day clears its resume point, as does checking it.
 - Offline with no cached text: "Connect to the internet to read today's passage." The check-off still works.
 
 ### Plan screen (Account, "Reading plan")
 
 - Start a plan (start date defaults to today).
-- All 365 days in a virtualized list (FlatList or FlashList, since the list is long), with a check mark on each completed day.
+- All 365 days in a virtualized list (FlashList, since the list is long). Each day row has:
+  - Tapping the label opens the day.
+  - A checkbox marks the day as read.
+  - A download button, shown when online and the day isn't saved.
+  - A green saved icon when the day is saved. Tapping it asks to confirm removal, and removal deletes only this device's copy.
+  - The list's bottom padding uses the safe-area inset. The last day (365) has no bottom hairline.
 - "Switch plan" and "Stop plan". Stopping clears the plan's progress: check-offs, resume points, and the card's day. A confirmation says so before the stop. Starting again begins with every day unchecked, with no start prompt. Other devices get the cleared progress on their next sync.
 - Count: "120 of 365 days read." Quiet, no streaks (engagement-ideas.md rules out streak pressure).
 
@@ -381,7 +390,7 @@ Decided 2026-12-29: daily reminders are in v1, opt-in and off by default.
 - **Layout:** New Testament chapters are spread through the year (111 days have none, 248 have one, 6 have two or more). Each day reads in canonical order, so Old Testament units come before New Testament units.
 - **Checks:** Jest (8 schedule tests), TypeScript, and ESLint pass on the new files. Prettier fails on `.claude/skills/feature-plan/references/plan-template.md` (the sandbox blocks writes to `.claude/skills`, so it couldn't be formatted) and on `docs/email-templates-plan.md`, which was already failing before this work.
 
-- **Phase 2, local store (built 2026-12-30, not committed):** `src/lib/reading-plan-schema.ts` (migration 1: `reading_plan`, `reading_progress`, `reading_saved_day`), `src/lib/reading-plan-repository.ts` (queue, check-off, resume, plan choice, saved days, clear-on-sign-out), `src/lib/reading-plan-database.ts` (native opener), and `src/lib/__tests__/reading-plan-repository.test.ts` (25 tests). The reading plan uses its own file, `reading-plan.db`, with its own `user_version`, instead of the testimonies database. This changes step 2.4: the developer confirms the file is included in the backup rules (Android `database` domain, and iOS app data), not that the tables share a file. Saved days are limited to 14 per device across all plans and users. The day-count rule for a chosen save with all 14 full returns `full`, and the UI shows the remove sheet.
+- **Phase 2, local store (built 2026-12-30, not committed):** `src/lib/reading-plan-schema.ts` (migration 1: `reading_plan`, `reading_progress`, `reading_saved_day`), `src/lib/reading-plan-repository.ts` (queue, check-off, resume, plan choice, saved days, clear-on-sign-out), `src/lib/reading-plan-database.ts` (native opener), and `src/lib/__tests__/reading-plan-repository.test.ts` (25 tests). The reading plan uses its own file, `reading-plan.db`, with its own `user_version`, instead of the testimonies database. This changes step 2.4: the developer confirms the file is included in the backup rules (Android `database` domain, and iOS app data), not that the tables share a file. Saved days are limited to 14 per device across all plans and users. The day-count rule for a chosen save with all 14 full returns `full`, and the UI shows an inline message (see "When 14 days are saved by hand").
 - **Phase 2 gap, now closed:** saved days have a fetch path (Phase 3). The repository is still not wired to any screen (Phase 5).
 - **Phase 3, passage text (built 2026-12-30, not committed, not deployed):** 3.1 is `supabase/functions/reading-passage/` (handler, index, config, 16 tests). Content options are provisional until 0.2 confirms them. 3.2 is `src/lib/reading-passage-client.ts` and `reading-passage-result.ts`. 3.3 is `src/lib/reading-day.ts` (open and save logic, 13 tests). The 14-day and 14-slot rules are in the Phase 2 repository. 3.4 (copyright line on the day screen) is not started, since there's no day screen yet.
 - **Phase 4, sync and server (built 2026-12-30, not committed, migration not applied):**
@@ -432,18 +441,25 @@ Each step lists who does it and what "done" means. "Developer" means the steps t
 - **4.4 Sync triggers.** Agent wires sync to check-off, reconnect (`use-is-online`), and app foreground.
 - **4.5 Account deletion.** Agent extends `delete-account` to remove plan rows, with a test.
 
-### Phase 5 status (built 2026-12-30, not committed, not run on a device)
+### Phase 5 status (built 2026-12-30; screens tested by the developer 2026-12-31)
 
-- Built: the Today row on the Search tab (`src/components/reading-today-row.tsx`, mounted in `src/app/(tabs)/index.tsx`). It sits at the bottom of the Search screen, just above the tabs, and is hidden while results show, while a search runs, and while the keyboard is up. The day screen (`src/app/reading-day.tsx`). The plan screen (`src/app/reading-plan.tsx`) with start, a 365-day FlashList, and stop. The Account entry "Reading plan" (hidden on web). The signed-out state for the plan and day screens.
-- Multi-run days: a day is one or two contiguous runs, and each run is one passage request. The day's saved text is a list of passages (`src/lib/reading-day.ts`, `parseStoredDay`), and a failure on any run saves nothing. Schedule helpers are in `src/lib/reading-today.ts`, with the canonical book order in `src/lib/bible-book-order.ts`, which a test checks against the server's book table.
-- Tests: Jest 605 tests pass, including the schedule and multi-run day tests. ESLint, Prettier and `tsc` pass on the touched files.
+- Built: the Today row on the Search tab (`src/components/reading-today-row.tsx`, mounted in `src/app/(tabs)/index.tsx`). It sits at the bottom of the Search screen, just above the tabs, and is hidden while results show, while a search runs, and while the keyboard is up. The day screen (`src/app/reading-day.tsx`). The plan screen (`src/app/reading-plan.tsx`) with start, a 365-day FlashList, mark, download, remove, and stop. The Account entry "Reading plan" (always opens the plan screen; the row only shows when signed in). The signed-out state for the plan and day screens (`src/components/reading-plan-signed-out.tsx`, kept on purpose and reached only by a direct or deep link).
+- Built 2026-12-31 after the first pass: resume point (see the day screen), verse selection with the Pin, Copy, and Share toolbar, the Plan header button, and stop-clears-progress with no start prompt.
+- Multi-run days: a day is one or two contiguous runs, and each run is one passage request. The day's saved text is a list of passages (`src/lib/reading-day.ts`, `parseStoredDay`), and a failure on any run saves nothing. Schedule helpers are in `src/lib/reading-today.ts` (including `bookNameOf`), with the canonical book order in `src/lib/bible-book-order.ts`, which a test checks against the server's book table. Passage parsing is in `src/lib/passage-blocks.ts` (`verseKey`, `verseSegments`, `verseUnits`).
+- Tests: Jest 641 tests in 50 suites pass, including the schedule, multi-run day, and verse-selection tests (`src/lib/__tests__/verse-selection.test.ts`). `tsc --noEmit` passes; ESLint and Prettier pass on the touched files.
 - Deviations from the UX section:
-  - Resume point: not built. The day opens at the top. Scroll tracking needs a device check first.
-  - Full set of saved days: an inline message says to remove one in the reading plan. The plan list has a remove action on each saved day, behind a confirmation.
+  - Full set of saved days: an inline message says to remove one in the reading plan. The remove action is on each saved day in the plan list, behind a confirmation. The day-screen sheet described above is not built.
+  - "Mark as read" sits above the header, not at the bottom.
   - Switch plan: not shown, because only one plan exists yet. It appears with the attributes plan.
   - 5.5 reminder time setting: deferred to Phase 6, where the scheduler is built. The setting is only useful once the notifications run.
   - Verse numbers: the day shows the passage content as returned. Numbering depends on the 0.2 check.
-- Not checked: device behaviour (layout over the search field, VoiceOver and TalkBack, large text, reduce motion, two-device sync). These need a developer run.
+- Known open items:
+  - `READING_TRANSLATION` in `src/lib/reading-day.ts` is still empty, so copied, shared, and pinned verses have no translation in brackets until the developer supplies the abbreviation.
+  - The "database is locked" error on the resume write has a root cause not yet found; the write retries 3 times.
+  - The Supabase `current_at` sync on the dev project is not verified.
+  - Passage truncation and API rate limits (0.2) are not verified.
+  - VoiceOver and TalkBack behaviour on the verse segments (nested `Text`) may not announce them as buttons. Confirm with a screen reader.
+- Device behaviour was tested by the developer on 2026-12-31. Phase 7 (VoiceOver, TalkBack, large text, reduce motion, two-device sync) still needs its full pass.
 
 ### Phase 5: Screens (depends on Phase 2; the day screen also needs Phase 3)
 

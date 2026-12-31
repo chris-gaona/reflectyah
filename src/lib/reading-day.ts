@@ -161,5 +161,5 @@ export async function saveDayForOffline(
 }
 
 // The translation's abbreviation, shown after a verse reference when it is copied, shared, or pinned.
-// Empty until it is confirmed. It must match the translation behind API_BIBLE_ID.
-export const READING_TRANSLATION = ''
+// NLT (New Living Translation), per the developer. It must match the translation behind API_BIBLE_ID.
+export const READING_TRANSLATION = 'NLT'
