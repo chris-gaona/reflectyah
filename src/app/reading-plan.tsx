@@ -15,6 +15,11 @@ import {
 import { AuthButton } from '../components/auth-form'
 import { useAppToast } from '../components/app-toast-provider'
 import { ReadingPlanSignedOut } from '../components/reading-plan-signed-out'
+import { ReadingReminderSheet } from '../components/reading-reminder-sheet'
+import {
+  enableReadingReminders,
+  takeReadingReminderOffer,
+} from '../lib/reading-reminders'
 import { useAuth } from '../hooks/use-auth'
 import { useIsOnline } from '../hooks/use-is-online'
 import { useReadingPlanDb } from '../hooks/use-reading-plan-db'
@@ -103,6 +108,8 @@ export default function ReadingPlanScreen() {
   const isOnline = useIsOnline()
   const [state, setState] = useState<PlanState | null>(null)
   const [busy, setBusy] = useState(false)
+  // The daily reminder offer, shown once after a plan starts on this device.
+  const [reminderOffer, setReminderOffer] = useState(false)
   // The day whose text is being saved for offline, so its button can show progress.
   const [savingDay, setSavingDay] = useState<number | null>(null)
 
@@ -185,6 +192,26 @@ export default function ReadingPlanScreen() {
     notifyReadingPlanChanged()
     await reload(db, userId)
     setBusy(false)
+    // The offer comes after the plan is on screen, so the sheet opens over the list.
+    setReminderOffer(await takeReadingReminderOffer().catch(() => false))
+  }
+
+  // "Remind me each evening": turns the reminder on, asking the phone for permission if needed.
+  const remindMe = async () => {
+    setReminderOffer(false)
+
+    try {
+      const on = await enableReadingReminders(db, userId)
+
+      if (!on) {
+        showAppToast(
+          'Notifications are off for ReflectYah. Turn them on in your phone settings to get reminders.',
+          'neutral',
+        )
+      }
+    } catch {
+      showAppToast("We couldn't turn on reminders. Try again.", 'danger')
+    }
   }
 
   // Same rule as the day screen's check-off. The list reloads through the change notification.
@@ -463,6 +490,12 @@ export default function ReadingPlanScreen() {
             </View>
           )
         }}
+      />
+
+      <ReadingReminderSheet
+        open={reminderOffer}
+        onRemind={() => void remindMe()}
+        onClose={() => setReminderOffer(false)}
       />
     </View>
   )

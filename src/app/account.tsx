@@ -17,6 +17,7 @@ import { useAppToast } from '../components/app-toast-provider'
 import { authContentWidth } from '../components/auth-form'
 import { AvatarImage } from '../components/avatar-image'
 import { AvatarOptionsSheet } from '../components/avatar-options-sheet'
+import { FixedWidthIcon } from '../components/fixed-width-icon'
 import {
   SettingsGroup,
   SettingsRow,
@@ -81,6 +82,15 @@ function minutesToDate(minutes: number): Date {
   const date = new Date()
   date.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0)
   return date
+}
+
+// "8:00 pm" for the Android time row. Built by hand so it reads the same on every device.
+function formatReminderTime(minutes: number): string {
+  const hour = Math.floor(minutes / 60)
+  const minute = String(minutes % 60).padStart(2, '0')
+  const period = hour < 12 ? 'am' : 'pm'
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12
+  return `${hour12}:${minute} ${period}`
 }
 
 // Which action is running. Every row is disabled until it finishes, so only one runs at a time.
@@ -232,6 +242,8 @@ export default function AccountScreen() {
   const [readingMinutes, setReadingMinutes] = useState(() =>
     getReadingReminderMinutes(),
   )
+  // Android opens the time picker as a dialog, so it's mounted only while open. Keeping it mounted leaves its fields focused.
+  const [timePickerOpen, setTimePickerOpen] = useState(false)
 
   useEffect(() => {
     reconcileReadingReminders()
@@ -242,6 +254,7 @@ export default function AccountScreen() {
   async function handleReadingChange(next: boolean) {
     if (!next) {
       setReadingOn(false)
+      setTimePickerOpen(false)
       await disableReadingReminders()
       return
     }
@@ -683,18 +696,56 @@ export default function AccountScreen() {
                   onValueChange={next => void handleReadingChange(next)}
                   accessibilityHint="Sends a reminder each evening that today's reading is ready"
                 />
-                {readingOn ? (
-                  <DateTimePicker
-                    mode="time"
-                    value={minutesToDate(readingMinutes)}
-                    presentation="inline"
-                    onValueChange={(_event, date) =>
-                      void handleReadingTimeChange(date)
-                    }
+                {readingOn && Platform.OS === 'android' ? (
+                  <SettingsRow
+                    title="Reminder time"
+                    icon="clock"
+                    value={formatReminderTime(readingMinutes)}
+                    disabled={isBusy}
+                    onPress={() => setTimePickerOpen(open => !open)}
+                    accessibilityHint="Opens the time picker for the daily reading reminder"
                   />
+                ) : null}
+                {readingOn && Platform.OS === 'ios' ? (
+                  // iOS shows the time picker in the row itself, as its compact control, so the time is the picker.
+                  <View style={styles.readingTime}>
+                    <FixedWidthIcon
+                      name="clock"
+                      size={20}
+                      color={colors.text}
+                    />
+                    <Text
+                      style={[styles.readingTimeLabel, { color: colors.text }]}
+                    >
+                      Reminder time
+                    </Text>
+                    <DateTimePicker
+                      mode="time"
+                      value={minutesToDate(readingMinutes)}
+                      presentation="inline"
+                      display="compact"
+                      onValueChange={(_event, date) =>
+                        void handleReadingTimeChange(date)
+                      }
+                    />
+                  </View>
                 ) : null}
               </SettingsGroup>
             )}
+
+            {Platform.OS === 'android' && timePickerOpen ? (
+              <DateTimePicker
+                mode="time"
+                presentation="dialog"
+                display="spinner"
+                value={minutesToDate(readingMinutes)}
+                onValueChange={(_event, date) => {
+                  setTimePickerOpen(false)
+                  void handleReadingTimeChange(date)
+                }}
+                onDismiss={() => setTimePickerOpen(false)}
+              />
+            ) : null}
 
             {Platform.OS === 'web' ? null : (
               <SettingsGroup
@@ -842,6 +893,21 @@ export default function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Matches the settings rows: same padding and minimum height, so the iOS time row lines up with its neighbours.
+  readingTime: {
+    minHeight: 52,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  readingTimeLabel: {
+    flex: 1,
+    fontFamily: fontFamily.body,
+    fontSize: 16,
+  },
   screen: {
     flex: 1,
   },

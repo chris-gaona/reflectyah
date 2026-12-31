@@ -9,6 +9,7 @@ import type { ReadingPlanDb } from './reading-plan-schema'
 import { localDateString } from './reading-today'
 import {
   planReadingReminders,
+  shouldOfferReadingReminder,
   READING_REMINDER_DEFAULT_MINUTES,
   READING_REMINDER_ID_PREFIX,
   type ReadingReminder,
@@ -20,6 +21,8 @@ import {
 const ENABLED_KEY = 'reading-reminder-enabled'
 const MINUTES_KEY = 'reading-reminder-minutes'
 const LAST_OPEN_KEY = 'reading-reminder-last-open'
+// Set once the plan-start offer has been shown on this device, so it never repeats.
+const OFFERED_KEY = 'reading-reminder-offered'
 const CHANNEL_ID = 'reading'
 export const READING_ROUTE = 'reading-today'
 const COPY = "Today's reading is ready."
@@ -44,7 +47,14 @@ function setReadingReminderEnabled(enabled: boolean): void {
 // Minutes after local midnight. Unset or unreadable values fall back to 8 pm.
 export function getReadingReminderMinutes(): number {
   try {
-    const value = Number(localStorage.getItem(MINUTES_KEY))
+    const stored = localStorage.getItem(MINUTES_KEY)
+
+    // Nothing stored yet. Checked first, because Number(null) is 0, which would read as midnight.
+    if (stored === null) {
+      return READING_REMINDER_DEFAULT_MINUTES
+    }
+
+    const value = Number(stored)
     const valid = Number.isInteger(value) && value >= 0 && value < 24 * 60
     return valid ? value : READING_REMINDER_DEFAULT_MINUTES
   } catch {
@@ -272,4 +282,42 @@ export async function reconcileReadingReminders(): Promise<boolean> {
   await disableReadingReminders()
 
   return false
+}
+
+// Whether the plan-start offer should be shown now. Shown at most once per device. Marking it shown happens here, so
+// the offer doesn't come back if the app is closed while the sheet is open.
+export async function takeReadingReminderOffer(): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    return false
+  }
+
+  const permission = await Notifications.getPermissionsAsync()
+  const show = shouldOfferReadingReminder({
+    reminderOn: getReadingReminderEnabled(),
+    permissionBlocked: permission.status === 'denied',
+    alreadyOffered: getReadingReminderOffered(),
+  })
+
+  if (show) {
+    markReadingReminderOffered()
+  }
+
+  return show
+}
+
+function getReadingReminderOffered(): boolean {
+  try {
+    return localStorage.getItem(OFFERED_KEY) === 'true'
+  } catch {
+    // Unreadable storage counts as not offered, so the offer may show again.
+    return false
+  }
+}
+
+function markReadingReminderOffered(): void {
+  try {
+    localStorage.setItem(OFFERED_KEY, 'true')
+  } catch {
+    // Storage is unavailable. The offer may show again next time.
+  }
 }

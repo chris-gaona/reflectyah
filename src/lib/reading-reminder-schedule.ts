@@ -114,3 +114,17 @@ function isPaused(
 
   return false
 }
+
+// Whether to offer the reminder when a plan starts. Offered once per device, and only when it's off and the phone
+// hasn't blocked notifications for the app (a blocked app can't be turned on from inside the app).
+export function shouldOfferReadingReminder({
+  reminderOn,
+  permissionBlocked,
+  alreadyOffered,
+}: {
+  reminderOn: boolean
+  permissionBlocked: boolean
+  alreadyOffered: boolean
+}): boolean {
+  return !reminderOn && !permissionBlocked && !alreadyOffered
+}

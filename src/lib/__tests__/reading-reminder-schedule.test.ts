@@ -1,6 +1,7 @@
 import {
   addDaysToKey,
   planReadingReminders,
+  shouldOfferReadingReminder,
   reminderIdentifier,
   type ReadingReminderInput,
 } from '../reading-reminder-schedule'
@@ -185,5 +186,35 @@ describe('planReadingReminders', () => {
       // Every pair up to 8 January includes a checked day. Days 9 and 10 are both unread, so the 11th pauses.
       expect(dateKeys(reminders)).toEqual(['2027-01-10'])
     })
+  })
+})
+
+describe('shouldOfferReadingReminder', () => {
+  const base = {
+    reminderOn: false,
+    permissionBlocked: false,
+    alreadyOffered: false,
+  }
+
+  it('offers once when the reminder is off and notifications are not blocked', () => {
+    expect(shouldOfferReadingReminder(base)).toBe(true)
+  })
+
+  it('does not offer when the reminder is already on', () => {
+    expect(shouldOfferReadingReminder({ ...base, reminderOn: true })).toBe(
+      false,
+    )
+  })
+
+  it('does not offer when the phone has blocked notifications for the app', () => {
+    expect(
+      shouldOfferReadingReminder({ ...base, permissionBlocked: true }),
+    ).toBe(false)
+  })
+
+  it('does not offer again once it has been shown on this device', () => {
+    expect(shouldOfferReadingReminder({ ...base, alreadyOffered: true })).toBe(
+      false,
+    )
   })
 })
