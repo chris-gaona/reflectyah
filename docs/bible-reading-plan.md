@@ -25,6 +25,7 @@ A 365-day plan that takes the reader through all 66 Protestant books (1,189 chap
 - **Decided 2026-12-29: daily reminders in v1, opt-in and off by default.** See the Reminders section.
 
 - **Decided 2026-12-30: verse cap of 105 per day** (the generator's default). The lowest cap that fits 365 days.
+- **Decided 2026-12-31: stopping the plan clears its progress** (check-offs, resume points, and the card's day), and starting again begins unchecked with no prompt. Replaces the 2026-12-30 "keep check-offs" choice. Progress is not kept across a stop because a restart should begin clean. The stop confirmation says so.
 - **Decided 2026-12-30: the verse-count source can be used** (developer confirmed). It is a third-party dataset with no licence stated in its repo, so keep the source note in the schedule file.
 
 **Proposed 2026-12-30, awaiting confirmation: phase 1 is online-only for passage text.** See the Online-only section. Progress check-off still works offline.
@@ -37,7 +38,7 @@ Checked 2026-12-29 and re-checked 2026-12-30 against the Terms page itself. The 
 - **Printing limit: 100 verses (Section 12).** The Terms say the DRM requirement "restricts printing the property more than 100 verses." The app doesn't print, but this is the only numeric limit in the Terms, so it is the figure the schedule uses as its reference. The Terms say nothing about on-screen display length.
 - **The "500 consecutive verses" limit from the earlier draft is not supported.** It doesn't appear in the Terms or the [API.Bible FAQ](https://docs.api.bible/common-questions). It is withdrawn. Nothing in the design depends on it now.
 - **Copyright page and attribution (Sections 7.1 and 7.2).** The app must link to a copyright page from within the app, and attribution must be given for all content from API.Bible. The copyright line on the day screen and the About or Settings notice both cover this.
-- **Request quota.** API.Bible's common-questions page gives monthly quotas, not per-second limits: the Starter plan allows 5,000 API calls a month, Pro allows 150,000, and unused calls don't roll over. Source: [API.Bible common questions](https://docs.api.bible/common-questions). One passage request covers a whole day (see Passage text), so a full-year reader uses about 365 requests a year, roughly 30 a month. Starter covers about 165 full-year readers with no cache.
+- **Request quota.** API.Bible's common-questions page gives monthly quotas, not per-second limits: the Starter plan allows 5,000 API calls a month, Pro allows 150,000, and unused calls don't roll over. Source: [API.Bible common questions](https://docs.api.bible/common-questions). A passage ID is one contiguous range, so a day takes one request per contiguous run. Measured on the schedule (2026-12-30): a day has 1 or 2 runs, 1.69 on average, so a full-year reader uses about 620 requests a year, roughly 51 a month. Starter covers about 100 full-year readers with no cache.
 - **Integrity of the text.** The Terms and the common-questions page both say the Scriptures must be shown as provided, and modifying them isn't permitted. The app shows whole verses as written, never edited or paraphrased.
 - **Sub-licensing is not permitted.** This came from API.Bible's licensing notes found in search, not from the Terms text, so confirm it in the full Terms. Passing the text to another service or party is out of scope.
 - **AI rules (Section 9.2).** AI training on the content is only allowed where the licence permits it. This plan doesn't train on the text. The Claude search function uses reference lookup only. Check it against this rule before any launch.
@@ -55,7 +56,7 @@ Your 14-day idea works and fits the rules. Changes I recommend:
 - **The window is anchored to the queue.** It starts at today's reading (the next unchecked day) and runs 14 days forward. A user who falls behind refills the window the next time they're online.
 - **When offline and the day isn't cached,** the card says "Connect to the internet to read today's passage" and the check-off still works, so progress isn't lost.
 - **Size is small.** 14 days is about 46 chapters, roughly 1,000 to 1,500 verses. At an average of about 26 verses a chapter, that's around 40 KB of plain text (estimate).
-- **Calls:** one passage request per day per active reader. That's about 30 a month for a full-year reader, so the Starter quota covers about 165 readers with no cache, and a per-device cache alone is enough at that size.
+- **Calls:** one passage request per contiguous run per day per active reader. That's about 51 a month for a full-year reader, so the Starter quota covers about 100 readers with no cache, and a per-device cache alone is enough at that size.
 - **Decision needed: shared server cache (recommended at scale).** The text is the same for every reader. The server fetches each day's passage once, stores it, and refreshes it within 30 days. Calls then don't grow with the number of readers, and devices read from our own server. The 14-day device window still applies for offline use. Storage is small: the whole canon is roughly 4 to 5 MB of plain text (estimate, not measured). Confirm that a shared server cache is within the Terms (Section 11 covers any offline or stored content, so it likely is, but check).
 
 ## Stopping mid-passage (answer to the stopping question)
@@ -129,14 +130,24 @@ No tombstones are needed. Progress is check-off state, not user content, and the
 
 - Text comes from the server, through the `bible-search` function's API.Bible setup or a sibling function. The API key stays on the server.
 - Passage requests use IDs from the schedule. No Claude call is involved, and the plan doesn't use the search quota.
-- **Passage span (confirmed in the API.Bible docs, 2026-12-30).** A passage ID is two verse IDs joined by a hyphen, such as `GEN.1.1-GEN.3.24`, and it can span chapters and books. So one request covers one day. Passages are capped at 200 verses. A longer range doesn't error: the API returns the first 200 and reports the range it served in the `id` field. The app must compare that `id` with the request and fail loudly if they differ. A day is at most 105 verses, so the cap doesn't bite. Source: [API.Bible passages guide](https://docs.api.bible/guides/passages).
+- **Passage span (confirmed in the API.Bible docs, 2026-12-30).** A passage ID is two verse IDs joined by a hyphen, such as `GEN.1.1-GEN.3.24`, and it can span chapters and books. So a day takes one request per contiguous run, and a day has at most two runs (1.69 on average, measured 2026-12-30). Passages are capped at 200 verses. A longer range doesn't error: the API returns the first 200 and reports the range it served in the `id` field. The app must compare that `id` with the request and fail loudly if they differ. A day is at most 105 verses, so the cap doesn't bite. Source: [API.Bible passages guide](https://docs.api.bible/guides/passages).
 - **Response options.** `include-verse-numbers` and `include-titles` both default to `true`. The `bible-search` function turns verse numbers off, so the new function must not reuse its setting. Section titles also come back, which helps with break points. The response includes the copyright string. Confirm all of this on the dev key (step 0.2).
 - The day's text is saved on the device for 14 days (see Offline use).
 - Copyright and attribution as listed under API.Bible terms.
 
+## Launch note: no shared cache at launch (decided 2026-12-30)
+
+- **Launch without the shared server cache.** Each online read calls API.Bible directly, through `reading-passage`. Device copies cover offline reading for 14 days.
+- **Capacity:** about 51 requests a month per full-year reader. The Starter plan (5,000 a month) covers about 100 full-year readers, less what `bible-search` uses. Search draws on the same quota.
+- **Quota alert before launch:** alert when monthly API.Bible use passes 60% of the quota. Check it daily and act on the first alert.
+- **Trigger to build the cache:** either the 60% alert fires, or the plan needs more readers than Starter covers. Whichever comes first. The alert gives time to build the cache (or move plans) before readers get quota errors.
+- **Cache build when triggered:** the design is in the shared server cache section below. It's additive. It changes only the function, not the app, and it needs one migration and a test.
+- **Still required at launch, cache or not:** the Section 10.2 purge wording and the in-app copyright link (Section 7.1). Confirm both before release.
+- **Not verified:** the current price of the Pro plan. Confirm it on the API.Bible site before recommending a move.
+
 ## Online-only text and the shared server cache (deferred 2026-12-30: not needed for the first release)
 
-Revisit when readers approach about 165 on the Starter plan, or when moving to Pro. The rest of this section is kept as the design for that point.
+Revisit when readers approach about 100 on the Starter plan, or when moving to Pro. The rest of this section is kept as the design for that point.
 
 ### Why online-only for phase 1
 
@@ -144,42 +155,45 @@ Revisit when readers approach about 165 on the Starter plan, or when moving to P
 - **It removes the device text cache from phase 3.** Offline use (below) brings back saved days, but without a rolling window.
 - **It keeps the part that matters offline.** Check-offs and resume positions are the user's own data. They still queue on the device and sync when online, as the rest of the plan does.
 - **The cost is a break from offline-first for scripture text.** The testimonies work is offline-first. The reading card would say "Connect to the internet to read today's passage" when offline, as the earlier design already said for uncached days. Name this as an exception in the product decisions.
-- **It depends on the shared cache at scale.** Without one, every online read goes to API.Bible: about 30 requests a month per full-year reader, so the Starter quota covers about 165 readers. Past that, the shared cache is needed. Online-only and the shared cache go together for a wide launch.
+- **It depends on the shared cache at scale.** Without one, every online read goes to API.Bible: about 51 requests a month per full-year reader, so the Starter quota covers about 100 readers. Past that, the shared cache is needed. Online-only and the shared cache go together for a wide launch.
 
 ### Shared server cache: plan
 
-**What it stores.** One row per day passage (365 rows) for the translation in use: the translation ID, the day number, the passage ID, the verses as returned (with verse numbers and titles), the copyright string, `fetched_at`, and `refresh_after` (the target date). The function's canon check runs before a row is written.
+**What it stores.** One row per passage run for the translation in use: the translation ID, the passage ID (a contiguous run, such as `GEN.1.1-GEN.3.24`), the verses as returned (with verse numbers and titles), the copyright string, `fetched_at`, and `refresh_after` (the target date). There are about 617 runs in the year, since a day has one or two. The function's canon check runs before a row is written. Each run is shared by every reader who reads that day.
 
 **Where.** Supabase Postgres, in a new migration. RLS is on with no grants to `anon` or `authenticated`. Only the service role reads and writes it, through the function below. Clients never query the table directly.
 
-**How the app reads it.** One Edge Function, `reading-passages`. The client sends up to 5 `{ usfm, chapter }` pairs, which is one day's worth. The function:
+**How the app reads it.** One Edge Function, `reading-passages`. The client sends one passage ID, one run of a day (a day has at most two). The function:
 
 1. Requires a signed-in, non-anonymous user (the `is_anonymous` check, as elsewhere).
-2. Checks each pair against the canon (`BOOK_CHAPTER_COUNTS`), so only real chapters are accepted.
-3. Returns the cached chapters. For any chapter missing or stale, it calls API.Bible, stores the result, then returns it.
+2. Checks the passage ID against the canon (`BOOK_CHAPTER_COUNTS`), so only real chapters and verse ranges are accepted.
+3. Returns the cached run. If it's missing or stale, it calls API.Bible, stores the result, then returns it.
 4. Returns the copyright and attribution strings with the text, so the day screen can show them.
 
 The client never holds the API.Bible key. Nothing in the logs contains verse text (the same rule as the `bible-search` function).
 
 **How it stays fresh (refresh rule).**
 
-- **Target: refresh each chapter every 14 days.** This is the API.Bible recommendation, and it is what keeps the cache well inside the 30-day obligation.
-- **Hard limit: never serve a chapter older than 30 days.** If a refresh has failed for 30 days, the function returns "temporarily unavailable" for that chapter. The copy never goes stale silently.
-- **Scheduled refresh, not on demand.** A `pg_cron` job runs daily and refreshes the chapters with the oldest `fetched_at` first, up to a daily call budget. Supabase's cron limits (under 8 concurrent jobs, under 10 minutes per job) are fine for this. Check the exact `cron.schedule` syntax in the Supabase docs before building (the testimonies plan flags this as a spike).
-- **Lazy fill as well.** A chapter requested for the first time is fetched on demand, so the cache doesn't have to be warm before launch.
+- **Target: refresh each run every 14 days.** This is the API.Bible recommendation, and it keeps the cache well inside the 30-day obligation.
+- **Hard limit: never serve a run older than 30 days.** If a refresh has failed for 30 days, the function returns "temporarily unavailable" for that run. The copy never goes stale silently.
+- **Lazy refresh at launch (recommended).** A run is fetched when a reader asks for it and it's missing or older than 14 days. Runs nobody reads in a 14-day window cost nothing, so the cache costs less while the audience is small. It doesn't need to be warm before launch.
+- **Scheduled refresh later, if needed.** A `pg_cron` job would refresh the oldest runs first, up to a daily call budget. Add it once readers cover most days and lazy refresh approaches the scheduled figure. Supabase's cron limits (under 8 concurrent jobs, under 10 minutes per job) are fine for this. Check the exact `cron.schedule` syntax before building (the testimonies plan flags this as a spike).
+- **Daily call cap** as a backstop either way, so one spike can't use the whole quota.
 
-**Call budget.**
+**Call budget.** The cache is shared, so the cost is set by the number of passage runs, not the number of readers. The figures use about 617 runs for the year (365 days at 1.69 runs a day), one translation, and a 30-day month.
 
-- Warm-up: about 365 calls, once.
-- Steady state at a 14-day refresh: about 26 a day, roughly 790 a month.
-- That leaves about 2,450 of the Starter plan's 5,000 monthly calls for other uses, including `bible-search`. The search function also uses API.Bible, so count its calls too.
-- If the budget is tight, refresh at about 25 days instead: about 440 a month. It still meets the 30-day rule with margin.
+- Warm-up: about 617 calls, once. Lazy fill can skip this.
+- Steady state at a 14-day refresh, if every run is kept fresh: about 44 a day, roughly 1,320 a month.
+- Steady state at a 25-day refresh: about 25 a day, roughly 740 a month. It still meets the 30-day rule with margin.
+- With lazy refresh, the cost is the number of runs actually read after going stale, so it sits below these figures while readers are few and approaches them as readers cover most days. Each reader's own requests stop being the cost driver.
+- On the Starter plan (5,000 a month), a 14-day refresh leaves about 3,700 for `bible-search` and any other use. A 25-day refresh leaves about 4,260. Search also draws on the same quota, so count its calls too.
+- Without the cache, each full-year reader costs about 51 requests a month, so the cache matters once readers number more than about 25 whose reading isn't overlapping. Readers who read the same day share one copy.
 - The daily call budget is a setting in the function's config, not a hard-coded number.
 
 **Limits and abuse.**
 
 - Per-user rate limit on the function (for example, 30 requests an hour), so a signed-in user can't drain the quota by hitting new chapters.
-- Only canon chapters are accepted, and at most 5 per request.
+- Only canon passage IDs are accepted, one run per request.
 
 **Terms obligations to confirm before building.**
 
@@ -189,13 +203,13 @@ The client never holds the API.Bible key. Nothing in the logs contains verse tex
 
 **Monitoring.**
 
-- Count API.Bible calls per day, failures, and the oldest `fetched_at` in the cache. Alert if the oldest chapter passes 21 days, so there's time to act before the 30-day limit.
+- Count API.Bible calls per day, failures, and the oldest `fetched_at` in the cache. Alert if the oldest run passes 21 days, so there's time to act before the 30-day limit.
 
 **Tests (when built).**
 
-- Canon validation: rejects unknown books, chapter 0, chapter over the book's count, and more than 5 pairs.
+- Canon validation: rejects unknown books, chapter 0, a chapter over the book's count, and a verse range over the verse cap.
 - Cache hit, miss, and stale paths, with a fake API.Bible.
-- Hard limit: a chapter older than 30 days is never returned.
+- Hard limit: a run older than 30 days is never returned.
 - RLS: no client can read the table directly. Anonymous users are blocked.
 - Rate limit returns a clear error.
 
@@ -222,7 +236,7 @@ No shared server cache in the first release. Offline reading comes from saving d
 ### What gets saved
 
 1. **Opened days save automatically.** When a reader opens a day online, its text is saved for 14 days. The request was going to happen anyway, so this adds no API calls. Reading today online means it still works offline for 14 days.
-2. **Chosen days can be saved ahead.** On the day screen or in the plan list, "Save for offline" saves that one day (one request), for example before a trip. Saving is one day at a time. There is no "save all" control.
+2. **Chosen days can be saved ahead.** On the day screen or in the plan list, "Save for offline" saves that one day (one or two requests, one per run), for example before a trip. Saving is one day at a time. There is no "save all" control.
 
 ### Limits
 
@@ -253,13 +267,13 @@ Decided 2026-12-30: auto-save of opened days is on, and an opened day replaces t
 
 ### Efficiency
 
-- **Requests per reader stay at about one per day read.** Saving an opened day adds no requests. A chosen save adds a request only for a day that would otherwise have been read online later, so a saved day read offline costs one request in total.
+- **Requests per reader stay at about one or two per day read.** Saving an opened day adds no requests. A chosen save adds requests only for a day that would otherwise have been read online later, so a saved day read offline costs one or two requests in total.
 - **No repeated fetches within the window.** A saved day is read from the device.
 - **Repeats happen only on reinstall, a second device, or after expiry.** These are the only ways the same day is fetched twice.
 
 ### Server
 
-- **One function, no cache.** Requests one day's passage from API.Bible (one request, as confirmed in the passages guide). Signed-in users only, with a per-user rate limit. It checks that the returned `id` matches the request and fails loudly if not, since a long range is silently cut to 200 verses.
+- **One function, no cache.** Requests each contiguous run of one day's passage from API.Bible (one request per run, at most two a day). Signed-in users only, with a per-user rate limit. It checks that the returned `id` matches the request and fails loudly if not, since a long range is silently cut to 200 verses.
 - **Usage tracking (fumsToken): skip for the initial release.** API.Bible's docs say you can skip the usage-tracking section "if you only use API.Bible for your mobile app (ie an app you download from the Apple App Store of Google Play Store and has no user-accessible web functionality)." Web is not part of the initial release, so the initial app meets that condition. Two conditions to keep: the web build must not be publicly hosted with Bible search or passages while it's excluded, and web must be revisited before any web release, when `fumsToken` handling is needed. The developer should still confirm the exemption against the full Terms.
 - **Kill switch for removed access.** Section 10.2 (paraphrased, to confirm) says content must be removed within 72 hours after API access ends. The app checks a small server flag on launch and sync, and clears saved days when a translation is switched off. The flag is a config row, not a cache.
 
@@ -311,7 +325,7 @@ Decided 2026-12-30: auto-save of opened days is on, and an opened day replaces t
 
 - Start a plan (start date defaults to today).
 - All 365 days in a virtualized list (FlatList or FlashList, since the list is long), with a check mark on each completed day.
-- "Switch plan" and "Stop plan". Stopping keeps progress, so a restart shows the same checks.
+- "Switch plan" and "Stop plan". Stopping clears the plan's progress: check-offs, resume points, and the card's day. A confirmation says so before the stop. Starting again begins with every day unchecked, with no start prompt. Other devices get the cleared progress on their next sync.
 - Count: "120 of 365 days read." Quiet, no streaks (engagement-ideas.md rules out streak pressure).
 
 ### Empty and signed-out states
@@ -348,7 +362,12 @@ Decided 2026-12-29: daily reminders are in v1, opt-in and off by default.
 **Status, 2026-12-30.** Phase 0 is partly done and Phase 1 is built, pending developer review. Nothing is committed.
 
 - **0.1 API.Bible terms:** the Terms page was read (see the terms section above). Still open for the developer: the full licence, the translation's IP holder licence, and a decision on the shared server cache.
-- **0.2 Structured content:** partly answered from the API.Bible docs (spans across chapters and books, the 200-verse cap, the response options, and copyright in the response). Still needs a live call on the dev key to confirm the response, the truncation behaviour, and the rate limits. Developer step.
+- **0.2 Structured content:** partly confirmed (developer check, 2026-12-30, via the `/passage` path in the app).
+  - Verse numbers and section titles come back, but their formatting is wrong in the app. **Open:** exact formatting problem not yet described.
+  - Copyright string is present in the response.
+  - Two separate runs in one day: looks as expected.
+  - Truncation: not tested. The plan's verse cap of 105 limits requests, so truncation past it is not expected. The 200-verse API cap is not exercised.
+  - Rate limits: not tested.
 - **0.3 Docs check:** done for expo-sqlite and expo-notifications (SDK 58 docs). FlashList not checked yet. Findings:
   - `withExclusiveTransactionAsync` uses its own connection, so `PRAGMA foreign_keys` has no effect inside it. Use `withTransactionAsync` for the reading plan's writes where foreign keys matter. This differs from the testimony sync note, which should be rechecked.
   - `DailyTriggerInput` (type `DAILY`, hour, minute) has `delivery` set to `'bestEffort'` by default. A reminder can arrive late. Set delivery explicitly, and tell users the time is approximate.
@@ -413,6 +432,19 @@ Each step lists who does it and what "done" means. "Developer" means the steps t
 - **4.4 Sync triggers.** Agent wires sync to check-off, reconnect (`use-is-online`), and app foreground.
 - **4.5 Account deletion.** Agent extends `delete-account` to remove plan rows, with a test.
 
+### Phase 5 status (built 2026-12-30, not committed, not run on a device)
+
+- Built: the Today row on the Search tab (`src/components/reading-today-row.tsx`, mounted in `src/app/(tabs)/index.tsx`). It sits at the bottom of the Search screen, just above the tabs, and is hidden while results show, while a search runs, and while the keyboard is up. The day screen (`src/app/reading-day.tsx`). The plan screen (`src/app/reading-plan.tsx`) with start, a 365-day FlashList, and stop. The Account entry "Reading plan" (hidden on web). The signed-out state for the plan and day screens.
+- Multi-run days: a day is one or two contiguous runs, and each run is one passage request. The day's saved text is a list of passages (`src/lib/reading-day.ts`, `parseStoredDay`), and a failure on any run saves nothing. Schedule helpers are in `src/lib/reading-today.ts`, with the canonical book order in `src/lib/bible-book-order.ts`, which a test checks against the server's book table.
+- Tests: Jest 605 tests pass, including the schedule and multi-run day tests. ESLint, Prettier and `tsc` pass on the touched files.
+- Deviations from the UX section:
+  - Resume point: not built. The day opens at the top. Scroll tracking needs a device check first.
+  - Full set of saved days: an inline message says to remove one in the reading plan, not a sheet with a remove list.
+  - Switch plan: not shown, because only one plan exists yet. It appears with the attributes plan.
+  - 5.5 reminder time setting: deferred to Phase 6, where the scheduler is built. The setting is only useful once the notifications run.
+  - Verse numbers: the day shows the passage content as returned. Numbering depends on the 0.2 check.
+- Not checked: device behaviour (layout over the search field, VoiceOver and TalkBack, large text, reduce motion, two-device sync). These need a developer run.
+
 ### Phase 5: Screens (depends on Phase 2; the day screen also needs Phase 3)
 
 - **5.1 Floating row.** Agent builds an absolutely positioned React Native row above the tab bar (using `tabBarHeight` from `src/theme/tab-bar.ts`), on the Search tab only. It needs a signal from the Search screen for "search active", and hides when the keyboard is up. Reduce-motion respected. Not `@expo/ui` (AGENTS.md).
@@ -462,5 +494,5 @@ Each step lists who does it and what "done" means. "Developer" means the steps t
 ## Costs
 
 - No new service. Sync uses existing Supabase tables and auth.
-- API.Bible requests: one passage request per day per active reader, plus any reopened days. About 30 a month for a full-year reader. Check the plan's request limit before launch.
+- API.Bible requests: one passage request per contiguous run per day per active reader. About 51 a month for a full-year reader. Check the plan's request limit before launch.
 - Reminders are local notifications, so no push cost.
