@@ -12,6 +12,7 @@
     "web": "expo start --web",
     "preview:ios": "npx eas-cli@latest build --profile preview --platform ios",
     "preview:android": "npx eas-cli@latest build --profile preview --platform android",
+    "preview:all": "npx eas-cli@latest build --profile preview --platform all",
     "production:ios": "npx eas-cli@latest build --profile production --platform ios",
     "production:android": "npx eas-cli@latest build --profile production --platform android",
     "scheme:android": "npx uri-scheme open reflectyah://test --android",
