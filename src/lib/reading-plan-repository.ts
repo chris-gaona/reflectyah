@@ -231,8 +231,8 @@ export async function setDayCompleted(
      VALUES (?, ?, ?, ?, NULL, NULL, ?, 1)
      ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
        completed_at = excluded.completed_at,
-       resume_chapter = CASE WHEN excluded.completed_at IS NULL THEN reading_progress.resume_chapter ELSE NULL END,
-       resume_verse = CASE WHEN excluded.completed_at IS NULL THEN reading_progress.resume_verse ELSE NULL END,
+       resume_chapter = NULL,
+       resume_verse = NULL,
        current_at = excluded.current_at,
        dirty = 1`,
     [userId, planId, day, completedAt, now.toISOString()],

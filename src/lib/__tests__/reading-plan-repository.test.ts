@@ -244,6 +244,42 @@ describe('check-off, uncheck, and resume', () => {
     ).toBe(1)
   })
 
+  it('unchecking a day clears its resume point', async () => {
+    const db = await freshDb()
+    await startPlan(db, { userId: USER, planId: PLAN, startDate: '2027-01-01' })
+    await setDayCompleted(db, {
+      userId: USER,
+      planId: PLAN,
+      day: 1,
+      completed: true,
+      now: T0,
+    })
+    await saveResumePoint(db, {
+      userId: USER,
+      planId: PLAN,
+      day: 1,
+      chapter: 2,
+      verse: 5,
+    })
+
+    await setDayCompleted(db, {
+      userId: USER,
+      planId: PLAN,
+      day: 1,
+      completed: false,
+      now: T0,
+    })
+
+    const row = await db.getFirstAsync<{
+      resume_chapter: number | null
+      resume_verse: number | null
+    }>(
+      'SELECT resume_chapter, resume_verse FROM reading_progress WHERE user_id = ? AND day = 1',
+      [USER],
+    )
+    expect(row).toEqual({ resume_chapter: null, resume_verse: null })
+  })
+
   it('a resume point does not check the day off or move the queue', async () => {
     const db = await freshDb()
     await startPlan(db, { userId: USER, planId: PLAN, startDate: '2027-01-01' })
