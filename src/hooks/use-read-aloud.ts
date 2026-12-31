@@ -9,7 +9,10 @@ import {
   SPEECH_LANGUAGE,
   type SpeechSegment,
 } from '../lib/read-aloud'
-import { allowSpeechInSilentMode } from '../lib/speech-audio-mode'
+import {
+  allowSpeechInSilentMode,
+  releaseSpeechAudioSession,
+} from '../lib/speech-audio-mode'
 
 import { useScreenReaderOn } from './use-screen-reader-on'
 import { useSpeechVoice } from './use-speech-voice'
@@ -105,11 +108,13 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
             onDone: () => {
               if (session === sessionRef.current && index === lastIndex) {
                 setPlaying(null)
+                releaseSpeechAudioSession()
               }
             },
             onError: error => {
               if (session === sessionRef.current) {
                 setPlaying(null)
+                releaseSpeechAudioSession()
               }
               Sentry.captureException(error, {
                 tags: { feature: 'read-aloud' },
@@ -133,6 +138,7 @@ export function useReadAloud({ segments, autoPlay }: Options): ReadAloud {
     sessionRef.current += 1
     Speech.stop()
     setPlaying(null)
+    releaseSpeechAudioSession()
   }, [])
 
   useEffect(() => {
