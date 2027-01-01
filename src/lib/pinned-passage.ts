@@ -2,10 +2,11 @@ import 'expo-sqlite/localStorage/install'
 import { AppState, type EventSubscription } from 'react-native'
 
 import type { SearchPassage } from './bible-search'
+import { forgetPinHistory, recordPinInHistory } from './pinned-passage-history'
 
-// The one verse a user has pinned on this device. Kept in the expo-sqlite localStorage shim,
-// so it works offline and survives restarts. Not synced yet.
-const STORAGE_KEY = 'pinned-passage'
+// The verse each signed-in user has pinned on this device. Kept in the expo-sqlite localStorage shim,
+// so it works offline and survives restarts. Not synced yet. Each user has their own pin.
+const STORAGE_PREFIX = 'pinned-passage:'
 
 // savedAt is when the verse was pinned. A pin expires at the start of the next local day,
 // so it is only kept while savedAt falls on today's date.
@@ -14,10 +15,10 @@ export type PinnedPassage = SearchPassage & { savedAt: string }
 type Listener = () => void
 
 const listeners = new Set<Listener>()
-// Undefined until the first read, so the device copy is loaded once. Kept as the same object
-// between reads, which useSyncExternalStore needs to avoid needless re-renders.
-let cached: PinnedPassage | null | undefined
-// Fires at local midnight to drop a pin that was saved the day before.
+// Keyed by user id. A user's entry is filled on their first read from the device, and is the same
+// object between reads, which useSyncExternalStore needs to avoid needless re-renders.
+const cache = new Map<string, PinnedPassage | null>()
+// Fires at local midnight to drop pins that were saved the day before.
 let expiryTimer: ReturnType<typeof setTimeout> | null = null
 let appStateSubscription: EventSubscription | null = null
 
@@ -35,9 +36,13 @@ function looksLikePinnedPassage(value: unknown): value is PinnedPassage {
   )
 }
 
-function readFromStorage(): PinnedPassage | null {
+function storageKey(userId: string): string {
+  return STORAGE_PREFIX + userId
+}
+
+function readFromStorage(userId: string): PinnedPassage | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(storageKey(userId))
     if (raw === null) {
       return null
     }
@@ -49,9 +54,9 @@ function readFromStorage(): PinnedPassage | null {
   }
 }
 
-function removeFromStorage() {
+function removeFromStorage(userId: string) {
   try {
-    localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(storageKey(userId))
   } catch {
     // Nothing to remove if storage is unavailable.
   }
@@ -71,15 +76,21 @@ function isSameLocalDay(savedAt: string, now: Date): boolean {
   )
 }
 
-// Drops the cached pin when it was saved on an earlier day. Returns true when it dropped one.
-// Does not notify listeners, so it is safe to call while React is reading the value.
-function clearIfExpired(now: Date): boolean {
-  if (cached === undefined) {
-    cached = readFromStorage()
+// Loads this user's pin into the cache on first use, and returns it.
+function loadPin(userId: string): PinnedPassage | null {
+  if (!cache.has(userId)) {
+    cache.set(userId, readFromStorage(userId))
   }
-  if (cached !== null && !isSameLocalDay(cached.savedAt, now)) {
-    cached = null
-    removeFromStorage()
+  return cache.get(userId) ?? null
+}
+
+// Drops the user's pin when it was saved on an earlier day. Returns true when it dropped one.
+// Does not notify listeners, so it is safe to call while React is reading the value.
+function clearIfExpired(userId: string, now: Date): boolean {
+  const pin = loadPin(userId)
+  if (pin !== null && !isSameLocalDay(pin.savedAt, now)) {
+    cache.set(userId, null)
+    removeFromStorage(userId)
     return true
   }
   return false
@@ -91,21 +102,25 @@ function notify() {
   }
 }
 
-// Drops an expired pin and tells listeners, so the start screen updates without a restart.
-function refreshPinnedPassage() {
-  if (clearIfExpired(new Date())) {
+// Drops expired pins and tells listeners, so the start screen updates without a restart.
+function refreshPinnedPassages() {
+  const now = new Date()
+  let changed = false
+  for (const userId of cache.keys()) {
+    if (clearIfExpired(userId, now)) {
+      changed = true
+    }
+  }
+  if (changed) {
     notify()
   }
 }
 
-// Sets a timer for local midnight, when today's pin expires. Replaces any timer already set.
+// Sets a timer for local midnight, when today's pins expire. Replaces any timer already set.
 function scheduleExpiry() {
   if (expiryTimer !== null) {
     clearTimeout(expiryTimer)
     expiryTimer = null
-  }
-  if (getPinnedPassage() === null) {
-    return
   }
   const now = new Date()
   const nextMidnight = new Date(
@@ -117,19 +132,24 @@ function scheduleExpiry() {
   const delay = nextMidnight.getTime() - now.getTime() + 1000
   expiryTimer = setTimeout(() => {
     expiryTimer = null
-    refreshPinnedPassage()
+    refreshPinnedPassages()
     scheduleExpiry()
   }, delay)
 }
 
-// Returns the pinned verse for today, or null when none is pinned or the pin is from an earlier day.
-export function getPinnedPassage(): PinnedPassage | null {
-  clearIfExpired(new Date())
-  return cached ?? null
+// Returns the user's pinned verse for today, or null when none is pinned, the pin is from an earlier day,
+// or there is no user (anonymous and signed-out users can't pin).
+export function getPinnedPassage(userId: string | null): PinnedPassage | null {
+  if (userId === null) {
+    return null
+  }
+  clearIfExpired(userId, new Date())
+  return loadPin(userId)
 }
 
-// Replaces any earlier pin. Only one verse is pinned at a time. The pin lasts until the next local midnight.
-export function pinPassage(passage: SearchPassage): void {
+// Replaces the user's earlier pin. Only one verse is pinned at a time. The pin lasts until the next local midnight.
+// The verse is also added to the user's pin history, which keeps the last 15 pinned verses.
+export function pinPassage(userId: string, passage: SearchPassage): void {
   const pin: PinnedPassage = {
     reference: passage.reference,
     text: passage.text,
@@ -137,20 +157,28 @@ export function pinPassage(passage: SearchPassage): void {
     credit: passage.credit,
     savedAt: new Date().toISOString(),
   }
-  cached = pin
+  cache.set(userId, pin)
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(pin))
+    localStorage.setItem(storageKey(userId), JSON.stringify(pin))
   } catch {
     // Saving is best effort. The pin still shows for this session.
   }
-  scheduleExpiry()
+  recordPinInHistory(userId, pin)
   notify()
 }
 
-export function unpinPassage(): void {
-  cached = null
-  removeFromStorage()
-  scheduleExpiry()
+// Removes the user's current pin. The verse stays in their pin history.
+export function unpinPassage(userId: string): void {
+  cache.set(userId, null)
+  removeFromStorage(userId)
+  notify()
+}
+
+// Removes the user's pin and pin history from this device. Call when they sign out or delete the account.
+export function forgetPinnedPassages(userId: string): void {
+  cache.set(userId, null)
+  removeFromStorage(userId)
+  forgetPinHistory(userId)
   notify()
 }
 
@@ -169,11 +197,11 @@ export function isPinnedPassage(
 export function subscribeToPinnedPassage(listener: Listener): () => void {
   listeners.add(listener)
   scheduleExpiry()
-  // Coming back to the app after midnight should clear yesterday's pin, even if no timer ran while it was closed.
+  // Coming back to the app after midnight should clear yesterday's pins, even if no timer ran while it was closed.
   if (appStateSubscription === null) {
     appStateSubscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
-        refreshPinnedPassage()
+        refreshPinnedPassages()
       }
     })
   }

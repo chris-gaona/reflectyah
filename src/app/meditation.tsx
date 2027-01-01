@@ -34,6 +34,7 @@ import { ListeningPulse } from '../components/listening-pulse'
 import { MeshBackground } from '../components/mesh-background'
 import { PassageCredit } from '../components/passage-credit'
 import { ProgressDots } from '../components/progress-dots'
+import { useAuth } from '../hooks/use-auth'
 import { useMeditationSettings } from '../hooks/use-meditation-settings'
 import { usePinnedPassage } from '../hooks/use-pinned-passage'
 import { useReduceMotion } from '../hooks/use-reduce-motion'
@@ -52,7 +53,10 @@ export default function MeditationScreen() {
   const { fontScale } = useWindowDimensions()
   const promptScale = Math.min(fontScale, PROMPT_MAX_FONT_SCALE)
   const insets = useSafeAreaInsets()
-  const pin = usePinnedPassage()
+  const { isReady, user, isAnonymous } = useAuth()
+  const pin = usePinnedPassage(
+    isReady && !isAnonymous ? (user?.id ?? null) : null,
+  )
   const [settings] = useMeditationSettings()
   const reduceMotion = useReduceMotion()
   const totalMs = settings.sessionMinutes * 60_000

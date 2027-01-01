@@ -630,10 +630,11 @@ function ReadingDayView({ day }: { day: number }) {
 
   // Pin keeps the verse on the Search tab. Only one verse can be pinned, so this replaces any pin.
   const pinSelected = () => {
-    if (selectedVerse === null) {
+    // Pins belong to a signed-in user, so nothing is pinned without one.
+    if (selectedVerse === null || userId === null) {
       return
     }
-    pinPassage(selectedVerse)
+    pinPassage(userId, selectedVerse)
     clearSelection()
     showAppToast('Verse pinned', 'success')
   }

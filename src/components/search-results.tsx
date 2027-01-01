@@ -61,6 +61,8 @@ type SearchResultsProps = {
   onStartOver?: () => void
   // True for anonymous and signed-out users. Passes through to each passage's pin button.
   pinNeedsAccount: boolean
+  // The signed-in user's id, which owns each passage's pin. Null for anonymous and signed-out users.
+  pinUserId: string | null
 }
 
 // Shows the read-aloud player (when there is a result to read), the question, the commentary
@@ -73,6 +75,7 @@ export function SearchResults({
   readAloud,
   onStartOver,
   pinNeedsAccount,
+  pinUserId,
 }: SearchResultsProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
@@ -219,6 +222,7 @@ export function SearchResults({
                 passage={passage}
                 index={index}
                 pinNeedsAccount={pinNeedsAccount}
+                pinUserId={pinUserId}
                 // The floating tip points at the first passage's pin, until the user pins something.
                 // Signed-in users only, since the tip describes a pin that they can make.
                 showPinTip={!pinNeedsAccount && !pinTipDone && index === 0}

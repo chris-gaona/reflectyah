@@ -189,12 +189,12 @@ export default function SearchScreen() {
   })
   const toast = useToast()
   const { show: showToast } = toast
-  // The verse pinned on this device. The header button opens it in a sheet.
-  const pinnedPassage = usePinnedPassage()
+  // Pins and recent searches are for signed-in accounts only. Anonymous and signed-out users get neither.
+  const signedInUserId = isAuthReady && !isAnonymous ? (user?.id ?? null) : null
+  // The signed-in user's pinned verse. The header button opens it in a sheet.
+  const pinnedPassage = usePinnedPassage(signedInUserId)
   const [pinSheetOpen, setPinSheetOpen] = useState(false)
-  // Recent searches are for signed-in accounts only. Anonymous and signed-out users get no history.
-  const recentUserId = isAuthReady && !isAnonymous ? (user?.id ?? null) : null
-  const recent = useRecentSearches(recentUserId)
+  const recent = useRecentSearches(signedInUserId)
   // Set when the account screen's recent searches open a query here. Handled once per open.
   const openedSearch = useLocalSearchParams<{ q?: string; sent?: string }>()
   const handledOpenRef = useRef<string | null>(null)
@@ -674,6 +674,7 @@ export default function SearchScreen() {
             readAloud={readAloud}
             onStartOver={startNewSearch}
             pinNeedsAccount={needsAccount}
+            pinUserId={signedInUserId}
           />
         ) : null}
       </KeyboardAwareScrollView>
@@ -742,7 +743,11 @@ export default function SearchScreen() {
         visible={pinSheetOpen}
         pin={pinnedPassage}
         onClose={() => setPinSheetOpen(false)}
-        onUnpin={unpinPassage}
+        onUnpin={() => {
+          if (signedInUserId !== null) {
+            unpinPassage(signedInUserId)
+          }
+        }}
       />
       {toast.message !== null ? (
         <Toast message={toast.message} bottomOffset={TOAST_BOTTOM_GAP} />

@@ -49,7 +49,7 @@ import {
   getCachedFullName,
   subscribeToFullNameChanges,
 } from '../lib/profile'
-import { unpinPassage } from '../lib/pinned-passage'
+import { forgetPinnedPassages } from '../lib/pinned-passage'
 import { forgetRecentSearches } from '../lib/recent-searches'
 import {
   deleteAllLocalTestimonyData,
@@ -439,8 +439,6 @@ export default function AccountScreen() {
       } else {
         await signOutEverywhere()
       }
-      // The pinned verse is for signed-in users only, so it goes when the user signs out.
-      unpinPassage()
       // Reminders are for signed-in users only. Without this, a reminder scheduled for the account would still fire after sign-out.
       await disableAnniversaryNotifications().catch(() => undefined)
       await disableReadingReminders().catch(() => undefined)
@@ -449,6 +447,8 @@ export default function AccountScreen() {
         forgetFullName(user.id)
         forgetAutoPlay(user.id)
         forgetRecentSearches(user.id)
+        // The pinned verse and its history are for signed-in users only, so they go when the user signs out.
+        forgetPinnedPassages(user.id)
       }
       showAppToast(
         kind === 'device'
@@ -474,12 +474,12 @@ export default function AccountScreen() {
     beginLeaving(user?.email ?? 'Your account')
     try {
       await deleteAccount()
-      unpinPassage()
       if (user) {
         forgetAvatar(user.id)
         forgetFullName(user.id)
         forgetAutoPlay(user.id)
         forgetRecentSearches(user.id)
+        forgetPinnedPassages(user.id)
       }
       // The server has deleted the testimonies, so the device copies go too. Their rows are keyed by
       // this user, so a failure here leaves nothing another account can see. The delete still counts.
@@ -673,6 +673,19 @@ export default function AccountScreen() {
                 icon="download"
                 onPress={() => setVoiceSetupOpen(true)}
                 accessibilityHint="Shows how to download a more natural read-aloud voice on this phone"
+              />
+            </SettingsGroup>
+
+            <SettingsGroup
+              title="Pinned verses"
+              footer="The verse you pin is shown on the Search tab until midnight. Your list keeps your last 15 pinned verses on this device."
+            >
+              <SettingsRow
+                title="Pinned history"
+                icon="thumbtack"
+                disabled={isBusy}
+                onPress={() => router.push('/pinned-history')}
+                accessibilityHint="Shows verses you pinned on this device"
               />
             </SettingsGroup>
 

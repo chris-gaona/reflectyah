@@ -5,11 +5,12 @@ import {
   subscribeToPinnedPassage,
 } from '../lib/pinned-passage'
 
-// The verse pinned on this device, or null. Re-renders when it is pinned or unpinned.
-export function usePinnedPassage() {
+// The user's pinned verse, or null. Pass null for anonymous and signed-out users.
+// Re-renders when it is pinned or unpinned.
+export function usePinnedPassage(userId: string | null) {
   return useSyncExternalStore(
     subscribeToPinnedPassage,
-    getPinnedPassage,
-    getPinnedPassage,
+    () => getPinnedPassage(userId),
+    () => getPinnedPassage(userId),
   )
 }

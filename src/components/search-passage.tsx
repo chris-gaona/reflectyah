@@ -43,6 +43,8 @@ type SearchPassageProps = {
   index: number
   // Pinning needs an account. Anonymous users still see the pin, and tapping it explains how to sign up.
   pinNeedsAccount: boolean
+  // The signed-in user's id, which owns the pin. Null for anonymous and signed-out users.
+  pinUserId: string | null
   // Shows the one-time tip above this passage's pin button. Hidden once the verse is pinned.
   showPinTip?: boolean
 }
@@ -52,13 +54,14 @@ export function SearchPassageItem({
   passage,
   index,
   pinNeedsAccount,
+  pinUserId,
   showPinTip = false,
 }: SearchPassageProps) {
   const colors = useThemeColors()
   const reduceMotion = useReducedMotion()
   const [expanded, setExpanded] = useState(false)
   const showAppToast = useAppToast()
-  const pin = usePinnedPassage()
+  const pin = usePinnedPassage(pinUserId)
   const pinned = isPinnedPassage(passage, pin)
   const isLong = passage.text.length > COLLAPSE_AFTER_CHARS
   const delay = Math.min(index, MAX_STAGGERED_INDEX) * STAGGER_MS
@@ -123,12 +126,15 @@ export function SearchPassageItem({
             hitSlop={8}
             onPress={() => {
               // Pinning needs an account. Anonymous users get the sign-up explanation instead.
-              if (pinNeedsAccount && !pinned) {
+              if ((pinNeedsAccount || pinUserId === null) && !pinned) {
                 openSignUpSheet('pin')
                 return
               }
+              if (pinUserId === null) {
+                return
+              }
               if (pinned) {
-                unpinPassage()
+                unpinPassage(pinUserId)
                 showAppToast('Verse unpinned', 'neutral')
                 AccessibilityInfo.announceForAccessibility('Verse unpinned')
                 return
@@ -137,7 +143,7 @@ export function SearchPassageItem({
               markPinTipDone()
               // Only one verse is pinned, so the earlier one is named in the message.
               const replaced = pin
-              pinPassage(passage)
+              pinPassage(pinUserId, passage)
               const message = replaced
                 ? `Pinned ${passage.reference}. It replaced ${replaced.reference}.`
                 : `Pinned ${passage.reference}`

@@ -186,6 +186,14 @@ function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="pinned-history"
+                options={{
+                  title: 'Pinned verses',
+                  headerBackTitle: 'Back',
+                  ...webPageHeader,
+                }}
+              />
+              <Stack.Screen
                 name="change-email"
                 options={{
                   title: 'Change email',
