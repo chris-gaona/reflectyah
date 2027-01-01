@@ -162,7 +162,7 @@ export function PinnedVerseSheet({
               style={[
                 styles.footer,
                 {
-                  backgroundColor: withOpacity(colors.background, 0.9),
+                  backgroundColor: withOpacity(colors.background, 0.95),
                   borderTopColor: colors.border,
                   paddingBottom: insets.bottom + 16,
                 },

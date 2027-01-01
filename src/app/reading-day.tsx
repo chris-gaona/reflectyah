@@ -86,6 +86,10 @@ export default function ReadingDayScreen() {
 
 type Resume = { chapter: number; verse: number }
 
+// Where the resume verse sits below the top of the screen after a restore. Saving reads the same offset
+// back, so the restored verse is found again. The two must use the same value, or each visit saves one line higher.
+const RESUME_INSET = 24
+
 async function loadPlanState(
   db: ReadingPlanDb,
   userId: string,
@@ -450,7 +454,7 @@ function ReadingDayView({ day }: { day: number }) {
         }
         restoredRef.current = true
         scrollRef.current?.scrollTo({
-          y: Math.max(0, runTop + blockTop - 24),
+          y: Math.max(0, runTop + blockTop - RESUME_INSET),
           animated: false,
         })
         return
@@ -488,7 +492,8 @@ function ReadingDayView({ day }: { day: number }) {
           firstAnchor = anchor
           firstTop = top
         }
-        if (top <= offsetY + 8 && top > foundTop) {
+        // A line counts as at the top when it starts within a small tolerance of the restore position.
+        if (top <= offsetY + RESUME_INSET + 8 && top > foundTop) {
           found = anchor
           foundTop = top
         }
