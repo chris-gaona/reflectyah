@@ -349,12 +349,20 @@ export default function ReadingPlanScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
-        <Text
-          accessibilityRole="header"
-          style={[styles.title, { color: colors.text }]}
-        >
-          1 year reading plan
-        </Text>
+        <View style={styles.titleRow}>
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <FontAwesome6 name="book-bible" size={22} color={colors.text} />
+          </View>
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, styles.titleText, { color: colors.text }]}
+          >
+            1 year reading plan
+          </Text>
+        </View>
         <Text style={[styles.body, { color: colors.textMuted }]}>
           {daysRead} of {PLAN_DAYS} days read.
         </Text>
@@ -563,6 +571,14 @@ const styles = StyleSheet.create({
   },
   introAction: {
     marginTop: 24,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  titleText: {
+    flexShrink: 1,
   },
   title: {
     fontFamily: fontFamily.title,

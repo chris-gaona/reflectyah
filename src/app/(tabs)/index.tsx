@@ -462,6 +462,21 @@ export default function SearchScreen() {
             </View>
           ) : null}
           <View style={styles.headerActions}>
+            {hasSearched && !IS_WEB ? (
+              // Results showing: the reading plan, so it stays reachable during a search. Hidden on web, as in account settings.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Reading plan"
+                accessibilityHint="Opens the 1 year reading plan"
+                onPress={() => router.push('/reading-plan')}
+                style={({ pressed }) => [
+                  styles.accountButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <FontAwesome6 name="book-bible" size={22} color={colors.text} />
+              </Pressable>
+            ) : null}
             {hasSearched && pinnedPassage ? (
               // Results showing: the thumbtack alone, beside the new-search button.
               <Pressable
