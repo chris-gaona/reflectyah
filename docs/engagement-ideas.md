@@ -97,6 +97,13 @@ Feature plan: [bible-reading-plan.md](bible-reading-plan.md).
 - **Short first-run explanation.** Explain offline first and the "Saved to my account" vs "Only on this device" choice in plain language. This reduces early privacy confusion.
 - **Restore reassurance.** After a sign-in on a new device, say briefly that testimonies were restored from backup. Private testimonies come back through OS backups (see the Backups section of the plan).
 
+## Home screen widget
+
+Feature plan: [home-widget-plan.md](home-widget-plan.md).
+
+- **Proposed 2027-01-01: two widgets, "Pinned verse" and "Today's reading".** Read-only in v1, showing only what is already stored on the device. Hand-written native code (bare workflow), not `expo-widgets`.
+- **Open:** whether verse text appears on the reading widget, and whether check-off from the widget comes later. See the plan's open questions.
+
 ## Suggested launch priority
 
 1. Anniversary prompts. They use data the app already stores.
