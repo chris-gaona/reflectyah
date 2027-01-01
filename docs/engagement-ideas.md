@@ -13,6 +13,8 @@ These ideas are meant to bring people back and grow the app without breaking the
 
 ## Meditation tracking and milestones
 
+Feature plan: [meditation-plan.md](meditation-plan.md). Planned 2027-01-01, not built. Its open questions (minimum counted length, grace-period counting, deletion, wording, milestone numbers, anonymous users, weekly goal) are listed there.
+
 - **Session log.** Record one row per session with the date and the minutes actually spent. A session ended early records the time spent, not the planned `sessionMinutes`.
 - **Sync to the account.** Decided direction: the log syncs to the account, so history survives a reinstall or a new device. It is never visible to anyone else.
 - **Private, no ranking.** No leaderboards, comparisons, or sharing of meditation totals. Milestones are personal only.
