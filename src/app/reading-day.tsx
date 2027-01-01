@@ -112,12 +112,62 @@ async function loadPlanState(
   }
 }
 
+type ReadingVerse = {
+  key: string
+  book: string
+  chapter: number
+  verse: number
+  text: string
+  credit: string
+}
+
+// Joins verses into one passage for copy, share, and pin. One verse keeps the plain text. Several get their
+// verse numbers before each text, and the reference lists each run of consecutive verses, such as
+// "John 3:3, John 3:7–8", so a gap in the selection stays visible.
+function combineVerses(verses: ReadingVerse[]): SearchPassage | null {
+  const first = verses[0]
+  if (first === undefined) {
+    return null
+  }
+  const spans: { start: ReadingVerse; end: ReadingVerse }[] = []
+  for (const verse of verses) {
+    const last = spans[spans.length - 1]
+    if (
+      last !== undefined &&
+      last.end.book === verse.book &&
+      last.end.chapter === verse.chapter &&
+      verse.verse === last.end.verse + 1
+    ) {
+      last.end = verse
+    } else {
+      spans.push({ start: verse, end: verse })
+    }
+  }
+  const reference = spans
+    .map(({ start, end }) => {
+      const range =
+        start === end ? `${start.verse}` : `${start.verse}–${end.verse}`
+      return `${start.book} ${start.chapter}:${range}`.trim()
+    })
+    .join(', ')
+  const text =
+    verses.length === 1
+      ? first.text
+      : verses.map(verse => `${verse.verse} ${verse.text}`).join(' ')
+  return {
+    reference,
+    text,
+    translation: READING_TRANSLATION,
+    credit: first.credit,
+  }
+}
+
 // One block of passage text. Verse numbers have no brackets, titles are headings, and a chapter
 // number stands on its own with extra space above.
 function PassageBlockView({
   block,
   segments,
-  selectedKey,
+  selectedKeys,
   onSelectVerse,
   textColor,
   mutedColor,
@@ -128,7 +178,7 @@ function PassageBlockView({
   block: PassageBlock
   // The verse segments of a line block. Empty for titles and chapter numbers.
   segments: VerseSegment[]
-  selectedKey: string | null
+  selectedKeys: ReadonlySet<string>
   onSelectVerse: (key: string) => void
   textColor: string
   mutedColor: string
@@ -210,13 +260,13 @@ function PassageBlockView({
               return <Fragment key={s}>{children}</Fragment>
             }
             const key = segment.key
-            const selected = key === selectedKey
+            const selected = selectedKeys.has(key)
             return (
               <Text
                 key={s}
                 accessibilityRole="button"
                 accessibilityLabel={`Verse ${segment.verse}`}
-                accessibilityHint="Selects this verse"
+                accessibilityHint="Selects or deselects this verse"
                 accessibilityState={{ selected }}
                 onPress={() => onSelectVerse(key)}
                 style={selected ? { backgroundColor: selectedColor } : null}
@@ -251,8 +301,8 @@ function ReadingDayView({ day }: { day: number }) {
   const [saveNote, setSaveNote] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [resume, setResume] = useState<Resume | null>(null)
-  // The selected verse's key (book, chapter, verse), or null. Tapping it again clears it.
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  // The selected verses' keys (book, chapter, verse). Tapping a verse toggles it, so several can be selected.
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
   const showAppToast = useAppToast()
   const insets = useSafeAreaInsets()
 
@@ -277,29 +327,42 @@ function ReadingDayView({ day }: { day: number }) {
     })
   }, [text, day])
 
-  // Every verse of the day by key, with the reference and text the copy, share, and pin actions use.
-  const verses = useMemo(() => {
-    const byKey = new Map<string, SearchPassage>()
-    for (const run of runs ?? []) {
-      for (const unit of verseUnits(run.blocks)) {
-        const book = bookNameOf(unit.usfm) ?? ''
-        byKey.set(unit.key, {
-          reference: `${book} ${unit.chapter}:${unit.verse}`.trim(),
+  // Every verse of the day in reading order, with the book and text the copy, share, and pin actions use.
+  const readingVerses = useMemo(
+    () =>
+      (runs ?? []).flatMap(run =>
+        verseUnits(run.blocks).map(unit => ({
+          key: unit.key,
+          book: bookNameOf(unit.usfm) ?? '',
+          chapter: unit.chapter,
+          verse: unit.verse,
           text: unit.text,
-          translation: READING_TRANSLATION,
           credit: run.copyright,
-        })
-      }
-    }
-    return byKey
-  }, [runs])
+        })),
+      ),
+    [runs],
+  )
 
-  const selectedVerse =
-    selectedKey === null ? null : (verses.get(selectedKey) ?? null)
+  // The selected verses as one passage, in reading order. Null when nothing is selected.
+  const selectedVerse = useMemo(
+    () =>
+      combineVerses(readingVerses.filter(verse => selectedKeys.has(verse.key))),
+    [readingVerses, selectedKeys],
+  )
 
   const selectVerse = (key: string) => {
-    setSelectedKey(current => (current === key ? null : key))
+    setSelectedKeys(current => {
+      const next = new Set(current)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      return next
+    })
   }
+
+  const clearSelection = () => setSelectedKeys(new Set())
 
   const selectedReference = selectedVerse?.reference ?? null
 
@@ -565,7 +628,7 @@ function ReadingDayView({ day }: { day: number }) {
       return
     }
     pinPassage(selectedVerse)
-    setSelectedKey(null)
+    clearSelection()
     showAppToast('Verse pinned', 'success')
   }
 
@@ -574,7 +637,7 @@ function ReadingDayView({ day }: { day: number }) {
       return
     }
     const copied = await copyPassage(selectedVerse).catch(() => false)
-    setSelectedKey(null)
+    clearSelection()
     showAppToast(
       copied ? 'Verse copied' : "Couldn't copy the verse",
       copied ? 'success' : 'danger',
@@ -599,7 +662,7 @@ function ReadingDayView({ day }: { day: number }) {
           copied ? 'success' : 'danger',
         )
       }
-      setSelectedKey(null)
+      clearSelection()
     } catch {
       showAppToast("Couldn't share the verse", 'danger')
     }
@@ -750,7 +813,7 @@ function ReadingDayView({ day }: { day: number }) {
                     <PassageBlockView
                       block={block}
                       segments={run.segments[b]}
-                      selectedKey={selectedKey}
+                      selectedKeys={selectedKeys}
                       onSelectVerse={selectVerse}
                       textColor={colors.text}
                       mutedColor={colors.textMuted}
@@ -875,7 +938,7 @@ function ReadingDayView({ day }: { day: number }) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Close actions for ${selectedVerse.reference}`}
-            onPress={() => setSelectedKey(null)}
+            onPress={() => clearSelection()}
             style={({ pressed }) => [
               styles.toolbarClose,
               { opacity: pressed ? 0.6 : 1 },
