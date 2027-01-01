@@ -21,6 +21,7 @@ import { FontAwesome6 } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AuthButton } from '../components/auth-form'
 import { useAppToast } from '../components/app-toast-provider'
+import { PassageSkeleton } from '../components/passage-skeleton'
 import { ReadingPlanSignedOut } from '../components/reading-plan-signed-out'
 import { useAuth } from '../hooks/use-auth'
 import {
@@ -767,13 +768,7 @@ function ReadingDayView({ day }: { day: number }) {
           <View style={styles.markRow}>{markControl}</View>
         </View>
 
-        {text === null ? (
-          <ActivityIndicator
-            color={colors.textMuted}
-            accessibilityLabel="Loading today's passage"
-            style={styles.spacer}
-          />
-        ) : null}
+        {text === null ? <PassageSkeleton /> : null}
 
         {reason !== null ? (
           <View style={styles.notice}>
@@ -1114,9 +1109,6 @@ const styles = StyleSheet.create({
   verseNumber: {
     fontFamily: fontFamily.body,
     fontSize: 12,
-  },
-  spacer: {
-    marginVertical: 16,
   },
   markRow: {
     marginTop: 12,
