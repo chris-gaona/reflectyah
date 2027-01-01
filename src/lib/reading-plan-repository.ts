@@ -1,4 +1,5 @@
 import type { ReadingPlanDb } from './reading-plan-schema'
+import { queueReadingPlanWrite } from './reading-plan-write-queue'
 
 // Local store for the reading plan: plan choice, check-offs, resume points, and saved days.
 // Pure rules (the queue, the expiry window, the replacement order) sit next to the queries that use them.
@@ -63,10 +64,12 @@ export async function markChoiceDirty(
   db: ReadingPlanDb,
   { userId }: { userId: string },
 ): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO reading_sync_state (user_id, key, value) VALUES (?, 'choice_dirty', '1')
-     ON CONFLICT (user_id, key) DO UPDATE SET value = '1'`,
-    [userId],
+  await queueReadingPlanWrite(() =>
+    db.runAsync(
+      `INSERT INTO reading_sync_state (user_id, key, value) VALUES (?, 'choice_dirty', '1')
+       ON CONFLICT (user_id, key) DO UPDATE SET value = '1'`,
+      [userId],
+    ),
   )
 }
 
@@ -79,20 +82,22 @@ export async function applyPlanChoice(
     choice,
   }: { userId: string; choice: { planId: string; startDate: string } | null },
 ): Promise<void> {
-  await db.withExclusiveTransactionAsync(async txn => {
-    await txn.runAsync(
-      'UPDATE reading_plan SET is_active = 0 WHERE user_id = ? AND is_active = 1',
-      [userId],
-    )
-    if (choice) {
+  await queueReadingPlanWrite(() =>
+    db.withExclusiveTransactionAsync(async txn => {
       await txn.runAsync(
-        `INSERT INTO reading_plan (user_id, plan_id, start_date, is_active)
-         VALUES (?, ?, ?, 1)
-         ON CONFLICT (user_id, plan_id) DO UPDATE SET is_active = 1`,
-        [userId, choice.planId, choice.startDate],
+        'UPDATE reading_plan SET is_active = 0 WHERE user_id = ? AND is_active = 1',
+        [userId],
       )
-    }
-  })
+      if (choice) {
+        await txn.runAsync(
+          `INSERT INTO reading_plan (user_id, plan_id, start_date, is_active)
+           VALUES (?, ?, ?, 1)
+           ON CONFLICT (user_id, plan_id) DO UPDATE SET is_active = 1`,
+          [userId, choice.planId, choice.startDate],
+        )
+      }
+    }),
+  )
 }
 
 // Unchecks every day of the plan and clears its resume points and card day. Rows are marked dirty, so
@@ -101,11 +106,13 @@ export async function clearPlanProgress(
   db: ReadingPlanDb,
   { userId, planId }: { userId: string; planId: string },
 ): Promise<void> {
-  await db.runAsync(
-    `UPDATE reading_progress
-     SET completed_at = NULL, resume_chapter = NULL, resume_verse = NULL, current_at = NULL, dirty = 1
-     WHERE user_id = ? AND plan_id = ?`,
-    [userId, planId],
+  await queueReadingPlanWrite(() =>
+    db.runAsync(
+      `UPDATE reading_progress
+       SET completed_at = NULL, resume_chapter = NULL, resume_verse = NULL, current_at = NULL, dirty = 1
+       WHERE user_id = ? AND plan_id = ?`,
+      [userId, planId],
+    ),
   )
 }
 
@@ -122,10 +129,12 @@ export async function startPlan(
   await markChoiceDirty(db, { userId })
   // A new start clears the card's day, so it shows the first unchecked day again. Check-offs stay.
   // The rows are marked dirty so the cleared value syncs to the other devices.
-  await db.runAsync(
-    `UPDATE reading_progress SET current_at = NULL, dirty = 1
-     WHERE user_id = ? AND plan_id = ? AND current_at IS NOT NULL`,
-    [userId, planId],
+  await queueReadingPlanWrite(() =>
+    db.runAsync(
+      `UPDATE reading_progress SET current_at = NULL, dirty = 1
+       WHERE user_id = ? AND plan_id = ? AND current_at IS NOT NULL`,
+      [userId, planId],
+    ),
   )
 }
 
@@ -226,16 +235,18 @@ export async function setDayCompleted(
   },
 ): Promise<void> {
   const completedAt = completed ? now.toISOString() : null
-  await db.runAsync(
-    `INSERT INTO reading_progress (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, current_at, dirty)
-     VALUES (?, ?, ?, ?, NULL, NULL, ?, 1)
-     ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
-       completed_at = excluded.completed_at,
-       resume_chapter = NULL,
-       resume_verse = NULL,
-       current_at = excluded.current_at,
-       dirty = 1`,
-    [userId, planId, day, completedAt, now.toISOString()],
+  await queueReadingPlanWrite(() =>
+    db.runAsync(
+      `INSERT INTO reading_progress (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, current_at, dirty)
+       VALUES (?, ?, ?, ?, NULL, NULL, ?, 1)
+       ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
+         completed_at = excluded.completed_at,
+         resume_chapter = NULL,
+         resume_verse = NULL,
+         current_at = excluded.current_at,
+         dirty = 1`,
+      [userId, planId, day, completedAt, now.toISOString()],
+    ),
   )
 }
 
@@ -256,41 +267,33 @@ export async function saveResumePoint(
     verse: number
   },
 ): Promise<void> {
-  // Scrolling saves often, so this write can meet another write on the same file. SQLite then reports
-  // "database is locked". The write is small and idempotent, so a short wait and a retry is enough.
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await db.runAsync(
-        `INSERT INTO reading_progress (user_id, plan_id, day, resume_chapter, resume_verse, dirty)
-         VALUES (?, ?, ?, ?, ?, 1)
-         ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
-           resume_chapter = excluded.resume_chapter,
-           resume_verse = excluded.resume_verse,
-           dirty = 1`,
-        [userId, planId, day, chapter, verse],
-      )
-      return
-    } catch (error) {
-      const delay = LOCK_RETRY_DELAYS_MS[attempt]
-      if (!isDatabaseLocked(error) || delay === undefined) {
-        throw error
-      }
-      await new Promise(resolve => setTimeout(resolve, delay))
-    }
-  }
+  // Scrolling saves often. The queue keeps this write from meeting another one on the same file.
+  await queueReadingPlanWrite(() =>
+    db.runAsync(
+      `INSERT INTO reading_progress (user_id, plan_id, day, resume_chapter, resume_verse, dirty)
+       VALUES (?, ?, ?, ?, ?, 1)
+       ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
+         resume_chapter = excluded.resume_chapter,
+         resume_verse = excluded.resume_verse,
+         dirty = 1`,
+      [userId, planId, day, chapter, verse],
+    ),
+  )
 }
 
-const LOCK_RETRY_DELAYS_MS = [50, 150, 400]
-
-function isDatabaseLocked(error: unknown): boolean {
-  return error instanceof Error && /database is locked/i.test(error.message)
-}
-
-// Removes expired saved days. Called before every read or write of saved days.
+// Removes expired saved days. Runs inside a write, so it doesn't queue itself.
 async function purgeExpired(db: ReadingPlanDb, nowIso: string): Promise<void> {
   await db.runAsync('DELETE FROM reading_saved_day WHERE expires_at <= ?', [
     nowIso,
   ])
+}
+
+// The read paths purge expired days first, and that purge is a write, so it goes through the queue.
+async function purgeExpiredQueued(
+  db: ReadingPlanDb,
+  nowIso: string,
+): Promise<void> {
+  await queueReadingPlanWrite(() => purgeExpired(db, nowIso))
 }
 
 // Saves a day's passage for offline reading, following the rules in bible-reading-plan.md.
@@ -318,63 +321,74 @@ export async function saveDay(
   const nowIso = now.toISOString()
   let outcome: SaveOutcome | undefined
 
-  await db.withExclusiveTransactionAsync(async txn => {
-    await purgeExpired(txn, nowIso)
+  await queueReadingPlanWrite(() =>
+    db.withExclusiveTransactionAsync(async txn => {
+      await purgeExpired(txn, nowIso)
 
-    const existing = await txn.getFirstAsync<{ source: SaveSource }>(
-      'SELECT source FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
-      [userId, planId, day],
-    )
-    if (existing) {
-      if (source === 'chosen' && existing.source === 'opened') {
-        await txn.runAsync(
-          "UPDATE reading_saved_day SET source = 'chosen' WHERE user_id = ? AND plan_id = ? AND day = ?",
-          [userId, planId, day],
-        )
-      }
-      outcome = { status: 'already_saved' }
-      return
-    }
-
-    const countRow = await txn.getFirstAsync<{ n: number }>(
-      'SELECT COUNT(*) AS n FROM reading_saved_day',
-      [],
-    )
-    const count = countRow?.n ?? 0
-    let replacedDay: number | null = null
-
-    if (count >= SAVE_LIMIT) {
-      if (source === 'chosen') {
-        outcome = { status: 'full' }
+      const existing = await txn.getFirstAsync<{ source: SaveSource }>(
+        'SELECT source FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
+        [userId, planId, day],
+      )
+      if (existing) {
+        if (source === 'chosen' && existing.source === 'opened') {
+          await txn.runAsync(
+            "UPDATE reading_saved_day SET source = 'chosen' WHERE user_id = ? AND plan_id = ? AND day = ?",
+            [userId, planId, day],
+          )
+        }
+        outcome = { status: 'already_saved' }
         return
       }
-      const oldestOpened = await txn.getFirstAsync<{
-        user_id: string
-        plan_id: string
-        day: number
-      }>(
-        `SELECT user_id, plan_id, day FROM reading_saved_day
-         WHERE source = 'opened' ORDER BY saved_at ASC LIMIT 1`,
+
+      const countRow = await txn.getFirstAsync<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM reading_saved_day',
         [],
       )
-      if (!oldestOpened) {
-        outcome = { status: 'not_saved_full' }
-        return
-      }
-      await txn.runAsync(
-        'DELETE FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
-        [oldestOpened.user_id, oldestOpened.plan_id, oldestOpened.day],
-      )
-      replacedDay = oldestOpened.day
-    }
+      const count = countRow?.n ?? 0
+      let replacedDay: number | null = null
 
-    await txn.runAsync(
-      `INSERT INTO reading_saved_day (user_id, plan_id, day, passage_id, payload, saved_at, expires_at, source)
+      if (count >= SAVE_LIMIT) {
+        if (source === 'chosen') {
+          outcome = { status: 'full' }
+          return
+        }
+        const oldestOpened = await txn.getFirstAsync<{
+          user_id: string
+          plan_id: string
+          day: number
+        }>(
+          `SELECT user_id, plan_id, day FROM reading_saved_day
+         WHERE source = 'opened' ORDER BY saved_at ASC LIMIT 1`,
+          [],
+        )
+        if (!oldestOpened) {
+          outcome = { status: 'not_saved_full' }
+          return
+        }
+        await txn.runAsync(
+          'DELETE FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
+          [oldestOpened.user_id, oldestOpened.plan_id, oldestOpened.day],
+        )
+        replacedDay = oldestOpened.day
+      }
+
+      await txn.runAsync(
+        `INSERT INTO reading_saved_day (user_id, plan_id, day, passage_id, payload, saved_at, expires_at, source)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, planId, day, passageId, payload, nowIso, expiryFor(now), source],
-    )
-    outcome = { status: 'saved', replacedDay }
-  })
+        [
+          userId,
+          planId,
+          day,
+          passageId,
+          payload,
+          nowIso,
+          expiryFor(now),
+          source,
+        ],
+      )
+      outcome = { status: 'saved', replacedDay }
+    }),
+  )
 
   return outcome ?? { status: 'not_saved_full' }
 }
@@ -385,7 +399,7 @@ export async function listSavedDays(
   { userId, now }: { userId: string; now: Date },
 ): Promise<SavedDayRow[]> {
   const nowIso = now.toISOString()
-  await purgeExpired(db, nowIso)
+  await purgeExpiredQueued(db, nowIso)
   const rows = await db.getAllAsync<{
     plan_id: string
     day: number
@@ -421,7 +435,7 @@ export async function getSavedDay(
   }: { userId: string; planId: string; day: number; now: Date },
 ): Promise<SavedDayRow | null> {
   const nowIso = now.toISOString()
-  await purgeExpired(db, nowIso)
+  await purgeExpiredQueued(db, nowIso)
   const row = await db.getFirstAsync<{
     passage_id: string
     payload: string
@@ -452,7 +466,7 @@ export async function countSavedDays(
   db: ReadingPlanDb,
   { now }: { now: Date },
 ): Promise<number> {
-  await purgeExpired(db, now.toISOString())
+  await purgeExpiredQueued(db, now.toISOString())
   const row = await db.getFirstAsync<{ n: number }>(
     'SELECT COUNT(*) AS n FROM reading_saved_day',
     [],
@@ -465,9 +479,11 @@ export async function removeSavedDay(
   db: ReadingPlanDb,
   { userId, planId, day }: { userId: string; planId: string; day: number },
 ): Promise<void> {
-  await db.runAsync(
-    'DELETE FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
-    [userId, planId, day],
+  await queueReadingPlanWrite(() =>
+    db.runAsync(
+      'DELETE FROM reading_saved_day WHERE user_id = ? AND plan_id = ? AND day = ?',
+      [userId, planId, day],
+    ),
   )
 }
 
@@ -475,7 +491,9 @@ export async function removeAllSavedDays(
   db: ReadingPlanDb,
   { userId }: { userId: string },
 ): Promise<void> {
-  await db.runAsync('DELETE FROM reading_saved_day WHERE user_id = ?', [userId])
+  await queueReadingPlanWrite(() =>
+    db.runAsync('DELETE FROM reading_saved_day WHERE user_id = ?', [userId]),
+  )
 }
 
 // Sign-out and account deletion: removes every reading-plan row on this device for the user.
@@ -483,13 +501,15 @@ export async function clearReadingPlanData(
   db: ReadingPlanDb,
   { userId }: { userId: string },
 ): Promise<void> {
-  await db.withExclusiveTransactionAsync(async txn => {
-    await txn.runAsync('DELETE FROM reading_saved_day WHERE user_id = ?', [
-      userId,
-    ])
-    await txn.runAsync('DELETE FROM reading_progress WHERE user_id = ?', [
-      userId,
-    ])
-    await txn.runAsync('DELETE FROM reading_plan WHERE user_id = ?', [userId])
-  })
+  await queueReadingPlanWrite(() =>
+    db.withExclusiveTransactionAsync(async txn => {
+      await txn.runAsync('DELETE FROM reading_saved_day WHERE user_id = ?', [
+        userId,
+      ])
+      await txn.runAsync('DELETE FROM reading_progress WHERE user_id = ?', [
+        userId,
+      ])
+      await txn.runAsync('DELETE FROM reading_plan WHERE user_id = ?', [userId])
+    }),
+  )
 }

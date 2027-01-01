@@ -1,5 +1,6 @@
 import { applyPlanChoice, getActivePlan } from './reading-plan-repository'
 import type { ReadingPlanDb } from './reading-plan-schema'
+import { queueReadingPlanWrite } from './reading-plan-write-queue'
 
 // The plan choice is one row per user. planId is null when no plan is active.
 export type RemoteChoice = {
@@ -106,19 +107,21 @@ async function pushChoice(
   const active = await getActivePlan(db, { userId })
   const written = await remote.writeChoice(userId, active)
 
-  await db.withExclusiveTransactionAsync(async txn => {
-    const current = await getActivePlan(txn, { userId })
-    const unchanged =
-      (current === null && active === null) ||
-      (current !== null &&
-        active !== null &&
-        current.planId === active.planId &&
-        current.startDate === active.startDate)
-    if (unchanged) {
-      await setSyncValue(txn, userId, CHOICE_DIRTY, '0')
-    }
-    await setSyncValue(txn, userId, CHOICE_CURSOR, written.updatedAt)
-  })
+  await queueReadingPlanWrite(() =>
+    db.withExclusiveTransactionAsync(async txn => {
+      const current = await getActivePlan(txn, { userId })
+      const unchanged =
+        (current === null && active === null) ||
+        (current !== null &&
+          active !== null &&
+          current.planId === active.planId &&
+          current.startDate === active.startDate)
+      if (unchanged) {
+        await setSyncValue(txn, userId, CHOICE_DIRTY, '0')
+      }
+      await setSyncValue(txn, userId, CHOICE_CURSOR, written.updatedAt)
+    }),
+  )
   return true
 }
 
@@ -141,7 +144,9 @@ async function pullChoice(
         ? { planId: remoteChoice.planId, startDate: remoteChoice.startDate }
         : null,
   })
-  await setSyncValue(db, userId, CHOICE_CURSOR, remoteChoice.updatedAt)
+  await queueReadingPlanWrite(() =>
+    setSyncValue(db, userId, CHOICE_CURSOR, remoteChoice.updatedAt),
+  )
   return true
 }
 
@@ -174,28 +179,30 @@ async function pushProgress(
   const sentByKey = new Map(
     dirty.map(row => [`${row.plan_id}|${row.day}`, row]),
   )
-  await db.withExclusiveTransactionAsync(async txn => {
-    for (const ack of written) {
-      const sent = sentByKey.get(`${ack.planId}|${ack.day}`)
-      if (!sent) continue
-      await txn.runAsync(
-        `UPDATE reading_progress
-         SET dirty = 0, server_updated_at = ?
-         WHERE user_id = ? AND plan_id = ? AND day = ? AND dirty = 1
-           AND completed_at IS ? AND resume_chapter IS ? AND resume_verse IS ? AND current_at IS ?`,
-        [
-          ack.updatedAt,
-          userId,
-          sent.plan_id,
-          sent.day,
-          sent.completed_at,
-          sent.resume_chapter,
-          sent.resume_verse,
-          sent.current_at,
-        ],
-      )
-    }
-  })
+  await queueReadingPlanWrite(() =>
+    db.withExclusiveTransactionAsync(async txn => {
+      for (const ack of written) {
+        const sent = sentByKey.get(`${ack.planId}|${ack.day}`)
+        if (!sent) continue
+        await txn.runAsync(
+          `UPDATE reading_progress
+           SET dirty = 0, server_updated_at = ?
+           WHERE user_id = ? AND plan_id = ? AND day = ? AND dirty = 1
+             AND completed_at IS ? AND resume_chapter IS ? AND resume_verse IS ? AND current_at IS ?`,
+          [
+            ack.updatedAt,
+            userId,
+            sent.plan_id,
+            sent.day,
+            sent.completed_at,
+            sent.resume_chapter,
+            sent.resume_verse,
+            sent.current_at,
+          ],
+        )
+      }
+    }),
+  )
   return written.length
 }
 
@@ -209,39 +216,43 @@ async function pullProgress(
   const rows = await remote.fetchProgressSince(userId, since)
   if (rows.length === 0) return 0
 
-  await db.withExclusiveTransactionAsync(async txn => {
-    for (const row of rows) {
-      await txn.runAsync(
-        `INSERT INTO reading_progress
-           (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, current_at, dirty, server_updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-         ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
-           completed_at = excluded.completed_at,
-           resume_chapter = excluded.resume_chapter,
-           resume_verse = excluded.resume_verse,
-           current_at = excluded.current_at,
-           server_updated_at = excluded.server_updated_at,
-           dirty = 0
-         WHERE reading_progress.dirty = 0`,
-        [
-          userId,
-          row.planId,
-          row.day,
-          row.completedAt,
-          row.resumeChapter,
-          row.resumeVerse,
-          row.currentAt,
-          row.updatedAt,
-        ],
-      )
-    }
-  })
+  await queueReadingPlanWrite(() =>
+    db.withExclusiveTransactionAsync(async txn => {
+      for (const row of rows) {
+        await txn.runAsync(
+          `INSERT INTO reading_progress
+             (user_id, plan_id, day, completed_at, resume_chapter, resume_verse, current_at, dirty, server_updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+           ON CONFLICT (user_id, plan_id, day) DO UPDATE SET
+             completed_at = excluded.completed_at,
+             resume_chapter = excluded.resume_chapter,
+             resume_verse = excluded.resume_verse,
+             current_at = excluded.current_at,
+             server_updated_at = excluded.server_updated_at,
+             dirty = 0
+           WHERE reading_progress.dirty = 0`,
+          [
+            userId,
+            row.planId,
+            row.day,
+            row.completedAt,
+            row.resumeChapter,
+            row.resumeVerse,
+            row.currentAt,
+            row.updatedAt,
+          ],
+        )
+      }
+    }),
+  )
 
   const newest = rows.reduce(
     (latest, row) => (isNewer(row.updatedAt, latest) ? row.updatedAt : latest),
     since as string,
   )
-  await setSyncValue(db, userId, PROGRESS_CURSOR, newest)
+  await queueReadingPlanWrite(() =>
+    setSyncValue(db, userId, PROGRESS_CURSOR, newest),
+  )
   return rows.length
 }
 
