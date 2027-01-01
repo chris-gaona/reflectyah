@@ -43,6 +43,8 @@ Feature plan: [bible-reading-plan.md](bible-reading-plan.md).
 
 ### Attributes of God plan (6 months, next after the 1-year plan)
 
+Feature plan: [attributes-of-god-plan.md](attributes-of-god-plan.md). Planned 2027-01-01, not built.
+
 - **Decided: a second plan of about 6 months.** It focuses on passages about the attributes of God, and it is built after the 1-year plan ships.
 - **Decided: start on any day,** the same as the 1-year plan. Missed days roll forward with no penalty.
 - **Decided: one attribute per week.** 26 attributes × 7 days = 182 days, about 6 months.
