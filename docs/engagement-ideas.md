@@ -43,45 +43,18 @@ Feature plan: [bible-reading-plan.md](bible-reading-plan.md).
 - **Decided: show the verses each day, with the reference.** Use the same text source and display as the pinned verse and other passages, so no new translation license is needed.
 - **Decided 2026-12-29: the whole day's text is shown** in a scrolling day screen, not a preview. Proposed 2026-12-30 (awaiting confirmation): no shared server cache in the first release. Opened days are saved on the device for 14 days, up to 14 days at a time, and the reader can save a chosen day ahead. Progress works offline. Details in [bible-reading-plan.md](bible-reading-plan.md). This meets API.Bible's rule to refresh cached content within 30 days, and its advice to clear the cache every 14 days or less. Each day stays at or under 105 verses, the lowest cap that fits 365 days (the only published API.Bible figure is 100, for printing). Details and sources are in [bible-reading-plan.md](bible-reading-plan.md).
 
-### Attributes of God plan (6 months, next after the 1-year plan)
+### Attributes of God plan (about 2 months, next after the 1-year plan)
 
 Feature plan: [attributes-of-god-plan.md](attributes-of-god-plan.md). Planned 2027-01-01, not built.
 
-- **Decided: a second plan of about 6 months.** It focuses on passages about the attributes of God, and it is built after the 1-year plan ships.
+- **Decided: a second plan, built after the 1-year plan ships.** It focuses on passages about the attributes of God.
+- **Decided: an exhaustive list of the attributes of God, one new attribute each day, with verses.** The draft list has 58 attributes in three groups (who God is, what God is like, what God does for us). The list and order are a draft until the developer confirms them.
 - **Decided: start on any day,** the same as the 1-year plan. Missed days roll forward with no penalty.
-- **Decided: one attribute per week.** 26 attributes × 7 days = 182 days, about 6 months.
-- **Decided: one short passage a day** (about 3 to 8 verses), shown in full on the card. Verse ranges, not chapters, so no scrollable reader is needed for this plan.
-- **Decided: each week's shape.** Day 1 is a defining passage, days 2 to 6 are 2 Old Testament, 2 New Testament, and 1 Psalm, and day 7 is a praise passage.
-- **Decided: attributes, in this order** (anchor passage in brackets):
-  1. Holy (Isaiah 6:1-3)
-  2. Love (1 John 4:7-16)
-  3. Faithful (Lamentations 3:22-26)
-  4. Good (Psalm 145:8-13)
-  5. Merciful and gracious (Exodus 34:6-7)
-  6. Just and righteous (Deuteronomy 32:3-4)
-  7. Judge (Psalm 96:10-13)
-  8. Sovereign (Daniel 4:34-35)
-  9. Almighty (Jeremiah 32:17, 26-27)
-  10. All-knowing and wise (Psalm 139:1-6)
-  11. Present everywhere (Psalm 139:7-12)
-  12. Truthful (Numbers 23:19)
-  13. Patient (2 Peter 3:8-9)
-  14. Unchanging (Malachi 3:6, Hebrews 13:8)
-  15. Compassionate (Psalm 103:8-14)
-  16. Forgiving (Micah 7:18-19)
-  17. Light (1 John 1:5-7)
-  18. Provider (Genesis 22:13-14, Philippians 4:19)
-  19. Shepherd (Ezekiel 34:11-16)
-  20. Peace (Isaiah 26:3-4)
-  21. Refuge (Psalm 46:1-3)
-  22. Redeemer (Isaiah 43:1-3)
-  23. Healer (Exodus 15:26)
-  24. Father (Psalm 68:5-6)
-  25. I AM (Exodus 3:13-15)
-  26. Creator (Isaiah 40:26-28)
+- **Decided: one short passage a day** (about 3 to 8 verses), shown on the day screen. Verse ranges, not chapters, so no scrollable reader is needed.
 - **Decided: progress and privacy** work like the 1-year plan: private, on the device and synced to the account, with no ranking or sharing.
 - **Decided: one active plan at a time.** The Today card shows only the active plan. Switching plans is a user choice, and the other plan's progress is kept.
-- **Open: whether the attribute order should change.** The list above is the proposed order.
+- **Superseded 2027-01-01:** the earlier 26-week structure (one attribute per week, with a fixed weekly shape and 26 attributes in a set order). See the feature plan for the history.
+- **Open: whether the list and its order are final.** Recommendation: the developer confirms them before any passage is chosen.
 
 ## Growth through sharing (fits the decided link design)
 
