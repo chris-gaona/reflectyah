@@ -1,6 +1,13 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router'
+import {
+  router,
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router'
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import {
   Fragment,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -30,6 +37,7 @@ import {
 } from '../hooks/use-reading-plan-sync'
 import { useReadingPlanDb } from '../hooks/use-reading-plan-db'
 import { useIsOnline } from '../hooks/use-is-online'
+import { useKeepScreenAwake } from '../hooks/use-keep-screen-awake'
 import { createDayDeps } from '../lib/reading-day-deps'
 import {
   READING_TRANSLATION,
@@ -292,6 +300,23 @@ function ReadingDayView({ day }: { day: number }) {
   const { db } = useReadingPlanDb()
   const isOnline = useIsOnline()
   const userId = isReady && !isAnonymous ? (user?.id ?? null) : null
+  const { enabled: keepScreenAwake, setEnabled: setKeepScreenAwake } =
+    useKeepScreenAwake()
+
+  // Only while this screen is focused, so a screen pushed on top of it can let the display sleep.
+  useFocusEffect(
+    useCallback(() => {
+      if (!keepScreenAwake) {
+        return
+      }
+      const tag = 'reading-day'
+      // If the device refuses, the screen just sleeps as usual.
+      activateKeepAwakeAsync(tag).catch(() => {})
+      return () => {
+        deactivateKeepAwake(tag).catch(() => {})
+      }
+    }, [keepScreenAwake]),
+  )
 
   const entry = scheduleDay(day)
   const reference = dayReference(day)

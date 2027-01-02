@@ -28,6 +28,7 @@ import { VoiceSetupSheet } from '../components/voice-setup-sheet'
 import { WebSiteFooter } from '../components/web-site-footer'
 import { useAuth } from '../hooks/use-auth'
 import { useAutoPlaySetting } from '../hooks/use-auto-play-setting'
+import { useKeepScreenAwake } from '../hooks/use-keep-screen-awake'
 import { useIsOnline } from '../hooks/use-is-online'
 import { forgetAvatar, useAvatar, type AvatarState } from '../hooks/use-avatar'
 import { useSpeechVoice } from '../hooks/use-speech-voice'
@@ -132,6 +133,8 @@ export default function AccountScreen() {
   const avatar = useAvatar(signedIn ? (user?.id ?? null) : null)
   const { enabled: autoPlayResults, setEnabled: setAutoPlayResults } =
     useAutoPlaySetting(signedIn ? (user?.id ?? null) : null)
+  const { enabled: keepScreenAwake, setEnabled: setKeepScreenAwake } =
+    useKeepScreenAwake()
   // Set only while leaving; otherwise the live avatar is shown.
   const shownAvatar =
     leaving !== undefined && leavingAvatar ? leavingAvatar : avatar
@@ -692,7 +695,7 @@ export default function AccountScreen() {
             {Platform.OS === 'web' ? null : (
               <SettingsGroup
                 title="Reading plan"
-                footer="The daily reminder comes each evening while a plan is active, and stays quiet on days you've already read. Set on this device only."
+                footer="The daily reminder comes each evening while a plan is active, and stays quiet on days you've already read. Keep screen on stops the display sleeping while you're on the reading day. Set on this device only."
               >
                 <SettingsRow
                   title="Reading plan"
@@ -743,6 +746,14 @@ export default function AccountScreen() {
                     />
                   </View>
                 ) : null}
+                <SettingsSwitchRow
+                  title="Keep screen on"
+                  icon="mobile-screen"
+                  value={keepScreenAwake}
+                  disabled={isBusy}
+                  onValueChange={next => setKeepScreenAwake(next)}
+                  accessibilityHint="Stops the screen from going to sleep while you're on the reading day. Uses more battery."
+                />
               </SettingsGroup>
             )}
 
